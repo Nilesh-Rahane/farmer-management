@@ -51,6 +51,36 @@ const FarmerDashboard = (() => {
     const btnAddSale = document.getElementById('btn-add-sale');
     if (btnAddSale) btnAddSale.addEventListener('click', () => openSaleModal());
 
+    // Active Worker Filter Listeners
+    const searchFilterWorker = document.getElementById('filter-worker-search');
+    const statusFilterWorker = document.getElementById('filter-worker-status');
+    const btnResetWorker = document.getElementById('btn-worker-filter-reset');
+
+    if (searchFilterWorker) searchFilterWorker.addEventListener('input', debounce(loadWorkersGrid, 300));
+    if (statusFilterWorker) statusFilterWorker.addEventListener('change', loadWorkersGrid);
+    if (btnResetWorker) {
+      btnResetWorker.addEventListener('click', () => {
+        if (searchFilterWorker) searchFilterWorker.value = '';
+        if (statusFilterWorker) statusFilterWorker.value = '';
+        loadWorkersGrid();
+      });
+    }
+
+    // Archived Worker Filter Listeners
+    const searchFilterArchived = document.getElementById('filter-archived-search');
+    const statusFilterArchived = document.getElementById('filter-archived-status');
+    const btnResetArchived = document.getElementById('btn-archived-filter-reset');
+
+    if (searchFilterArchived) searchFilterArchived.addEventListener('input', debounce(loadArchivedWorkers, 300));
+    if (statusFilterArchived) statusFilterArchived.addEventListener('change', loadArchivedWorkers);
+    if (btnResetArchived) {
+      btnResetArchived.addEventListener('click', () => {
+        if (searchFilterArchived) searchFilterArchived.value = '';
+        if (statusFilterArchived) statusFilterArchived.value = '';
+        loadArchivedWorkers();
+      });
+    }
+
     // Crop Filter Listeners
     const statusFilterCrop = document.getElementById('filter-crop-status');
     const seasonFilterCrop = document.getElementById('filter-crop-season');
@@ -194,6 +224,26 @@ const FarmerDashboard = (() => {
 
     const formSale = document.getElementById('form-modal-sale');
     if (formSale) formSale.addEventListener('submit', handleSaleSubmit);
+
+    const formArchiveWorker = document.getElementById('form-modal-archive-worker');
+    if (formArchiveWorker) formArchiveWorker.addEventListener('submit', handleArchiveWorkerSubmit);
+
+    // History Modal Tab Switching
+    document.querySelectorAll('.history-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sub = btn.dataset.subtab;
+        document.querySelectorAll('.history-tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const paneAtt = document.getElementById('history-subtab-att');
+        const panePay = document.getElementById('history-subtab-pay');
+        const paneCorr = document.getElementById('history-subtab-corr');
+
+        if (paneAtt) paneAtt.style.display = sub === 'att' ? 'block' : 'none';
+        if (panePay) panePay.style.display = sub === 'pay' ? 'block' : 'none';
+        if (paneCorr) paneCorr.style.display = sub === 'corr' ? 'block' : 'none';
+      });
+    });
   };
 
   const calculateModalWage = () => {
@@ -228,6 +278,7 @@ const FarmerDashboard = (() => {
       overview: { title: 'Farm Financial Overview', sub: 'Comprehensive KPIs, Revenue, Expenses & Real-time Analytics' },
       crops: { title: 'Crop Records & Cultivation Ledger', sub: 'Track Planting Dates, Sowing Schedules, Acreage & Expected Harvests' },
       workers: { title: 'Worker Directory & Wage Ledgers', sub: 'Manage Farm Hands, Daily Wage Rates & Outstanding Balances' },
+      'archived-workers': { title: 'Archived Workers & Historical Ledgers', sub: 'Audit Trail of Settled & Inactive Farm Hands with Complete Historical Ledgers' },
       attendance: { title: 'Attendance & Workday Register', sub: 'Record Daily Field Presence, Shifts, Activities & Earned Wages' },
       payments: { title: 'Wage Disbursements & Payouts', sub: 'Record Payments, Settle Pending Dues & Print Vouchers' },
       expenses: { title: 'Crop Expenses & Input Costs', sub: 'Log Seeds, Fertilizers, Fuel, Machinery & Field Expenses' },
@@ -257,6 +308,7 @@ const FarmerDashboard = (() => {
     if (active === 'overview') await loadSummary();
     else if (active === 'crops') await loadCropsTable();
     else if (active === 'workers') await loadWorkersGrid();
+    else if (active === 'archived-workers') await loadArchivedWorkers();
     else if (active === 'attendance') await loadAttendanceTable();
     else if (active === 'payments') await loadPaymentsTable();
     else if (active === 'expenses') await loadExpensesTable();
@@ -543,6 +595,8 @@ const FarmerDashboard = (() => {
     });
   };
 
+  let archivedWorkersList = [];
+
   const loadWorkersGrid = async () => {
     const gridEl = document.getElementById('workers-grid');
     if (!gridEl) return;
@@ -550,7 +604,14 @@ const FarmerDashboard = (() => {
     gridEl.innerHTML = '<div style="padding:40px; text-align:center;"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
 
     try {
-      const res = await API.farmer.getWorkers();
+      const search = document.getElementById('filter-worker-search')?.value || '';
+      const status = document.getElementById('filter-worker-status')?.value || '';
+
+      let queryParams = '?';
+      if (search && search.trim()) queryParams += `search=${encodeURIComponent(search.trim())}&`;
+      if (status) queryParams += `status=${encodeURIComponent(status)}&`;
+
+      const res = await API.farmer.getWorkers(queryParams);
       workersList = res.workers || [];
       populateWorkerDropdowns();
 
@@ -566,15 +627,30 @@ const FarmerDashboard = (() => {
       if (elPaid) elPaid.textContent = `₹${(summary.totalAmountPaid || 0).toLocaleString('en-IN')}`;
       if (elPending) elPending.textContent = `₹${(summary.totalPendingSalary || 0).toLocaleString('en-IN')}`;
 
+      // Update badge counts
+      const meta = res.meta || {};
+      const badgeNav = document.getElementById('nav-archived-workers-badge');
+      const badgeBtn = document.getElementById('workers-archived-badge');
+      const countLabel = document.getElementById('workers-count-label');
+
+      if (badgeNav) badgeNav.textContent = meta.archivedCount || 0;
+      if (badgeBtn) badgeBtn.textContent = meta.archivedCount || 0;
+      if (countLabel) countLabel.textContent = workersList.length;
+
       if (workersList.length === 0) {
         gridEl.innerHTML = `
           <div class="empty-state" style="grid-column: 1 / -1;">
             <div class="empty-icon"><i class="fas fa-users"></i></div>
-            <h4>No Farm Workers Added Yet</h4>
+            <h4>No Active Farm Workers Found</h4>
             <p>Add your farm workers to record their daily attendance, calculate wages, and manage payouts.</p>
-            <button class="btn btn-primary" onclick="FarmerDashboard.openWorkerModal()">
-              <i class="fas fa-user-plus"></i> Add First Worker
-            </button>
+            <div style="display:flex; gap:10px; justify-content:center; margin-top:10px;">
+              <button class="btn btn-primary" onclick="FarmerDashboard.openWorkerModal()">
+                <i class="fas fa-user-plus"></i> Add New Worker
+              </button>
+              <button class="btn btn-secondary" onclick="FarmerDashboard.switchTab('archived-workers')">
+                <i class="fas fa-box-archive"></i> View Archived Workers (${meta.archivedCount || 0})
+              </button>
+            </div>
           </div>`;
         return;
       }
@@ -583,7 +659,8 @@ const FarmerDashboard = (() => {
         .map((w) => {
           const initials = w.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
           const pending = w.pendingWages || 0;
-          const statusClass = w.status === 'active' ? 'badge-success' : 'badge-secondary';
+          const isSettled = Math.abs(pending) < 0.01;
+          const statusClass = w.status === 'active' ? 'badge-success' : w.status === 'settled' ? 'badge-settled' : 'badge-warning';
 
           return `
             <div class="worker-card">
@@ -596,7 +673,7 @@ const FarmerDashboard = (() => {
                     <div style="font-size:0.75rem; color:var(--slate-500);"><i class="fas fa-phone fa-xs"></i> ${w.phone || 'No phone'}</div>
                   </div>
                 </div>
-                <span class="badge ${statusClass}">${w.status.toUpperCase()}</span>
+                <span class="badge ${statusClass}">${(w.status || 'active').toUpperCase()}</span>
               </div>
 
               <div class="worker-card-stats">
@@ -618,19 +695,33 @@ const FarmerDashboard = (() => {
                 </div>
               </div>
 
-              <div style="display:flex; gap:8px; margin-top:auto;">
-                <button class="btn btn-outline-primary btn-sm btn-block" onclick="FarmerDashboard.openPaymentForWorker('${w._id}', '${w.name}', ${pending})">
-                  <i class="fas fa-money-bill-wave"></i> Pay Wages
-                </button>
-                <button class="btn btn-secondary btn-sm" title="Mark Attendance" onclick="FarmerDashboard.openAttendanceForWorker('${w._id}', ${w.dailyWageRate})">
-                  <i class="fas fa-calendar-check"></i>
-                </button>
-                <button class="btn btn-secondary btn-sm" title="Edit Worker" onclick="FarmerDashboard.editWorker('${w._id}')">
-                  <i class="fas fa-edit"></i>
-                </button>
-                <button class="btn btn-secondary btn-sm" title="Deactivate Worker" onclick="FarmerDashboard.deleteWorker('${w._id}', '${w.name}')">
-                  <i class="fas fa-trash-alt text-danger"></i>
-                </button>
+              <div style="display:flex; gap:8px; margin-top:auto; flex-wrap:wrap;">
+                ${
+                  pending > 0
+                    ? `<button class="btn btn-outline-primary btn-sm btn-block" onclick="FarmerDashboard.openPaymentForWorker('${w._id}', '${w.name}', ${pending})">
+                        <i class="fas fa-money-bill-wave"></i> Pay Wages (₹${pending.toLocaleString('en-IN')})
+                      </button>`
+                    : `<button class="btn btn-secondary btn-sm btn-block" style="background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; cursor:default;" disabled>
+                        <i class="fas fa-check-circle"></i> Settled (₹0 Dues)
+                      </button>`
+                }
+                <div style="display:flex; gap:6px; width:100%; margin-top:4px;">
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="Mark Attendance" onclick="FarmerDashboard.openAttendanceForWorker('${w._id}', ${w.dailyWageRate})">
+                    <i class="fas fa-calendar-check"></i>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="Complete History & Ledgers" onclick="FarmerDashboard.openWorkerHistory('${w._id}')">
+                    <i class="fas fa-history text-primary"></i>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="${isSettled ? 'Archive Settled Worker' : 'Archive Worker (Must settle dues first)'}" onclick="FarmerDashboard.promptArchiveWorker('${w._id}', '${w.name}', ${pending})">
+                    <i class="fas fa-box-archive ${isSettled ? 'text-primary' : 'text-secondary'}"></i>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="Edit Worker Details" onclick="FarmerDashboard.editWorker('${w._id}')">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="Deactivate Worker" onclick="FarmerDashboard.deleteWorker('${w._id}', '${w.name}')">
+                    <i class="fas fa-power-off text-warning"></i>
+                  </button>
+                </div>
               </div>
             </div>
           `;
@@ -638,6 +729,423 @@ const FarmerDashboard = (() => {
         .join('');
     } catch (err) {
       gridEl.innerHTML = `<div class="empty-state text-danger">Failed to load workers: ${err.message}</div>`;
+    }
+  };
+
+  const loadArchivedWorkers = async () => {
+    const gridEl = document.getElementById('archived-workers-grid');
+    if (!gridEl) return;
+
+    gridEl.innerHTML = '<div style="padding:40px; text-align:center;"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
+
+    try {
+      const search = document.getElementById('filter-archived-search')?.value || '';
+      const status = document.getElementById('filter-archived-status')?.value || '';
+
+      let queryParams = '?';
+      if (search && search.trim()) queryParams += `search=${encodeURIComponent(search.trim())}&`;
+      if (status) queryParams += `status=${encodeURIComponent(status)}&`;
+
+      const res = await API.farmer.getArchivedWorkers(queryParams);
+      archivedWorkersList = res.workers || [];
+
+      // Update Summary Cards
+      const summary = res.summary || {};
+      const elCount = document.getElementById('archived-summary-count');
+      const elDays = document.getElementById('archived-summary-days');
+      const elPaid = document.getElementById('archived-summary-paid');
+      const elPending = document.getElementById('archived-summary-pending');
+      const countLabel = document.getElementById('archived-count-label');
+      const badgeNav = document.getElementById('nav-archived-workers-badge');
+      const badgeBtn = document.getElementById('workers-archived-badge');
+
+      const totalArchived = summary.totalArchivedWorkers || archivedWorkersList.length;
+      if (elCount) elCount.textContent = totalArchived;
+      if (elDays) elDays.textContent = `${summary.totalAttendance || 0} Days`;
+      if (elPaid) elPaid.textContent = `₹${(summary.totalLifetimePaid || 0).toLocaleString('en-IN')}`;
+      if (elPending) elPending.textContent = `₹0 (Settled)`;
+      if (countLabel) countLabel.textContent = archivedWorkersList.length;
+      if (badgeNav) badgeNav.textContent = totalArchived;
+      if (badgeBtn) badgeBtn.textContent = totalArchived;
+
+      if (archivedWorkersList.length === 0) {
+        gridEl.innerHTML = `
+          <div class="empty-state" style="grid-column: 1 / -1;">
+            <div class="empty-icon"><i class="fas fa-box-archive"></i></div>
+            <h4>No Archived Workers Found</h4>
+            <p>Workers whose seasonal contracts or work duties have concluded and had all accounts fully settled will appear here with full historical audit ledger preservation.</p>
+            <button class="btn btn-outline-primary btn-sm" onclick="FarmerDashboard.switchTab('workers')">
+              <i class="fas fa-users"></i> Return to Active Workers
+            </button>
+          </div>`;
+        return;
+      }
+
+      gridEl.innerHTML = archivedWorkersList
+        .map((w) => {
+          const initials = w.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+          const archiveDateStr = w.archivedAt
+            ? new Date(w.archivedAt).toLocaleDateString('en-IN', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })
+            : 'Previously archived';
+          const statusClass = w.status === 'settled' ? 'badge-settled' : 'badge-secondary';
+
+          return `
+            <div class="worker-card" style="border-top: 4px solid var(--slate-400); background: #fcfcfd;">
+              <div class="worker-card-header">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <div class="worker-avatar-box" style="background: var(--slate-600);">${initials}</div>
+                  <div>
+                    <h4 style="font-size:1.05rem; font-weight:800; color:var(--slate-800);">${w.name}</h4>
+                    <div style="font-size:0.75rem; color:var(--slate-600); font-weight:600;">${w.specialization || 'Farm Worker'}</div>
+                    <div style="font-size:0.75rem; color:var(--slate-500);"><i class="fas fa-phone fa-xs"></i> ${w.phone || 'No phone'}</div>
+                  </div>
+                </div>
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+                  <span class="badge ${statusClass}">${(w.status || 'settled').toUpperCase()}</span>
+                  <span class="badge badge-archived" style="font-size:0.68rem;"><i class="fas fa-box-archive fa-xs"></i> ARCHIVED</span>
+                </div>
+              </div>
+
+              <!-- Archival Details Pill -->
+              <div style="background: var(--slate-100); border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 12px; font-size: 0.76rem; color: var(--slate-600);">
+                <div><strong>Archived:</strong> ${archiveDateStr}</div>
+                ${w.archiveReason ? `<div style="color:var(--slate-500); margin-top:2px; font-style:italic;">"${w.archiveReason}"</div>` : ''}
+              </div>
+
+              <div class="worker-card-stats">
+                <div class="worker-stat-item">
+                  <span class="worker-stat-label">Total Attendance</span>
+                  <span class="worker-stat-val">${w.daysWorked || 0} days</span>
+                </div>
+                <div class="worker-stat-item">
+                  <span class="worker-stat-label">Lifetime Earned</span>
+                  <span class="worker-stat-val">₹${(w.totalEarned || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div class="worker-stat-item">
+                  <span class="worker-stat-label">Lifetime Paid</span>
+                  <span class="worker-stat-val text-success">₹${(w.totalPaid || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div class="worker-stat-item">
+                  <span class="worker-stat-label">Settlement Status</span>
+                  <span class="worker-stat-val text-success"><i class="fas fa-check-circle fa-xs"></i> ₹0 Dues</span>
+                </div>
+              </div>
+
+              <div style="display:flex; gap:8px; margin-top:auto;">
+                <button class="btn btn-outline-primary btn-sm btn-block" onclick="FarmerDashboard.openWorkerHistory('${w._id}')">
+                  <i class="fas fa-history"></i> View Full History
+                </button>
+                <button class="btn btn-success btn-sm" onclick="FarmerDashboard.reactivateWorker('${w._id}', '${w.name}')" title="Reactivate Worker">
+                  <i class="fas fa-user-check"></i> Reactivate
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } catch (err) {
+      gridEl.innerHTML = `<div class="empty-state text-danger">Failed to load archived workers: ${err.message}</div>`;
+    }
+  };
+
+  const promptArchiveWorker = (workerId, workerName, pendingWages) => {
+    if (pendingWages > 0.01) {
+      if (confirm(`Cannot archive worker "${workerName}".\n\nThere is an outstanding wage balance of ₹${pendingWages.toLocaleString('en-IN')}.\n\nAll wages, advances, and financial transactions must be settled (balance = ₹0) before archiving.\n\nWould you like to record a payment to settle this balance now?`)) {
+        openPaymentForWorker(workerId, workerName, pendingWages);
+      }
+      return;
+    }
+
+    if (pendingWages < -0.01) {
+      App.showToast(`Cannot archive worker "${workerName}". Outstanding advance balance of ₹${Math.abs(pendingWages).toLocaleString('en-IN')} must be settled before archiving.`, 'warning');
+      return;
+    }
+
+    // Open Archive Confirmation Modal
+    const form = document.getElementById('form-modal-archive-worker');
+    if (form) form.reset();
+
+    document.getElementById('modal-archive-worker-id').value = workerId;
+    document.getElementById('modal-archive-worker-name').value = workerName;
+    document.getElementById('modal-archive-worker-balance').value = '₹0.00 (Fully Settled)';
+    document.getElementById('modal-archive-worker-status').value = 'settled';
+    document.getElementById('modal-archive-worker-reason').value = 'Completed seasonal work and all accounts settled';
+
+    const alertBox = document.getElementById('modal-archive-alert-box');
+    if (alertBox) {
+      alertBox.innerHTML = `
+        <div class="banner-settlement-notice">
+          <i class="fas fa-check-circle fa-lg"></i>
+          <div>
+            <strong>100% Settled Ledger Verified:</strong> All wages, hours worked, and disbursement vouchers are balanced with zero outstanding dues. Worker is ready to be archived.
+          </div>
+        </div>
+      `;
+    }
+
+    App.openModal('modal-archive-worker');
+  };
+
+  const handleArchiveWorkerSubmit = async (e) => {
+    e.preventDefault();
+    const workerId = document.getElementById('modal-archive-worker-id')?.value;
+    const status = document.getElementById('modal-archive-worker-status')?.value || 'settled';
+    const reason = document.getElementById('modal-archive-worker-reason')?.value || 'Settled and archived';
+
+    if (!workerId) return;
+
+    try {
+      const res = await API.farmer.archiveWorker(workerId, { status, reason });
+      App.showToast(res.message || 'Worker archived successfully', 'success');
+      App.closeModal('modal-archive-worker');
+
+      await refreshWorkersCache();
+      await loadWorkersGrid();
+      await loadSummary();
+      if (getActiveTab() === 'archived-workers') {
+        await loadArchivedWorkers();
+      }
+    } catch (err) {
+      App.showToast(err.message || 'Error archiving worker', 'error');
+    }
+  };
+
+  const reactivateWorker = async (workerId, workerName) => {
+    if (!confirm(`Are you sure you want to reactivate worker "${workerName}"?\n\nThey will be restored to the Active Workers directory with active status. All historical records remain intact.`)) {
+      return;
+    }
+
+    try {
+      const res = await API.farmer.reactivateWorker(workerId);
+      App.showToast(res.message || `Worker "${workerName}" reactivated successfully!`, 'success');
+
+      // Close history modal if open
+      App.closeModal('modal-worker-history');
+
+      await refreshWorkersCache();
+      if (getActiveTab() === 'archived-workers') {
+        await loadArchivedWorkers();
+      } else {
+        await loadWorkersGrid();
+      }
+      await loadSummary();
+    } catch (err) {
+      App.showToast(err.message || 'Error reactivating worker', 'error');
+    }
+  };
+
+  const openWorkerHistory = async (workerId) => {
+    const modal = document.getElementById('modal-worker-history');
+    if (!modal) return;
+
+    const heroEl = document.getElementById('modal-history-hero');
+    const kpisEl = document.getElementById('modal-history-kpis');
+    const attTbody = document.getElementById('history-att-tbody');
+    const payTbody = document.getElementById('history-pay-tbody');
+    const corrTbody = document.getElementById('history-corr-tbody');
+    const footerActions = document.getElementById('modal-history-footer-actions');
+
+    heroEl.innerHTML = '<div style="text-align:center; width:100%;"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
+    kpisEl.innerHTML = '';
+    attTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">Loading records...</td></tr>';
+    payTbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px;">Loading records...</td></tr>';
+    corrTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">Loading records...</td></tr>';
+    footerActions.innerHTML = '';
+
+    // Reset tabs to attendance
+    document.querySelectorAll('.history-tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.subtab === 'att');
+    });
+    document.getElementById('history-subtab-att').style.display = 'block';
+    document.getElementById('history-subtab-pay').style.display = 'none';
+    document.getElementById('history-subtab-corr').style.display = 'none';
+
+    App.openModal('modal-worker-history');
+
+    try {
+      const res = await API.farmer.getWorkerHistory(workerId);
+      const w = res.worker;
+      const s = res.summary || {};
+      const att = res.attendance || [];
+      const pay = res.payments || [];
+      const corr = res.corrections || [];
+
+      // Update Subtab counts
+      document.getElementById('history-att-count').textContent = att.length;
+      document.getElementById('history-pay-count').textContent = pay.length;
+      document.getElementById('history-corr-count').textContent = corr.length;
+
+      const initials = w.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+      const statusBadge = w.isArchived
+        ? `<span class="badge badge-archived"><i class="fas fa-box-archive"></i> ARCHIVED</span> <span class="badge ${w.status === 'settled' ? 'badge-settled' : 'badge-secondary'}">${(w.status || 'settled').toUpperCase()}</span>`
+        : `<span class="badge ${w.status === 'active' ? 'badge-success' : w.status === 'settled' ? 'badge-settled' : 'badge-warning'}">${(w.status || 'active').toUpperCase()}</span>`;
+
+      const archiveInfo = w.isArchived && w.archivedAt
+        ? `<div style="font-size:0.8rem; color:#cbd5e1; margin-top:4px;"><i class="fas fa-calendar-day"></i> Archived on ${new Date(w.archivedAt).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })}${w.archiveReason ? ` • <em>"${w.archiveReason}"</em>` : ''}</div>`
+        : '';
+
+      // Populate Hero Card
+      heroEl.innerHTML = `
+        <div class="history-profile">
+          <div class="history-avatar">${initials}</div>
+          <div>
+            <h3 style="font-size: 1.35rem; font-weight: 800; color: white; margin-bottom: 2px;">${w.name}</h3>
+            <div style="font-size: 0.85rem; color: #a7f3d0; font-weight: 600;">
+              ${w.specialization || 'Farm Worker'} • Daily Wage: ₹${w.dailyWageRate}/day
+            </div>
+            <div style="font-size: 0.8rem; color: #94a3b8; margin-top: 4px;">
+              <i class="fas fa-envelope fa-xs"></i> ${w.email} &nbsp;|&nbsp; <i class="fas fa-phone fa-xs"></i> ${w.phone || 'No phone'}
+            </div>
+            ${archiveInfo}
+          </div>
+        </div>
+        <div>
+          ${statusBadge}
+        </div>
+      `;
+
+      // Populate Lifetime KPIs
+      kpisEl.innerHTML = `
+        <div class="history-kpi-card">
+          <div class="history-kpi-label">Workdays</div>
+          <div class="history-kpi-val">${s.totalWorkdays || 0}</div>
+          <div style="font-size:0.68rem; color:var(--slate-500);">${s.overtimeDays || 0} overtime</div>
+        </div>
+        <div class="history-kpi-card">
+          <div class="history-kpi-label">Hours Logged</div>
+          <div class="history-kpi-val">${s.totalHours || 0} hrs</div>
+        </div>
+        <div class="history-kpi-card">
+          <div class="history-kpi-label">Gross Wages</div>
+          <div class="history-kpi-val">₹${(s.totalEarned || 0).toLocaleString('en-IN')}</div>
+        </div>
+        <div class="history-kpi-card">
+          <div class="history-kpi-label">Amount Paid</div>
+          <div class="history-kpi-val text-success">₹${(s.totalPaid || 0).toLocaleString('en-IN')}</div>
+        </div>
+        <div class="history-kpi-card">
+          <div class="history-kpi-label">Balance</div>
+          <div class="history-kpi-val ${s.pendingWages > 0 ? 'text-danger' : 'text-success'}">
+            ₹${(s.pendingWages || 0).toLocaleString('en-IN')}
+          </div>
+          <div style="font-size:0.68rem; color:${s.pendingWages === 0 ? 'var(--success)' : 'var(--danger)'};">
+            ${s.pendingWages === 0 ? '100% Settled' : 'Outstanding'}
+          </div>
+        </div>
+      `;
+
+      // Populate Attendance Table
+      if (att.length === 0) {
+        attTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--slate-500);">No attendance records found for this worker.</td></tr>';
+      } else {
+        attTbody.innerHTML = att
+          .map((a) => {
+            const dStr = new Date(a.date).toLocaleDateString('en-IN', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            });
+            let bClass = 'badge-secondary';
+            if (a.status === 'present') bClass = 'badge-success';
+            else if (a.status === 'half_day') bClass = 'badge-warning';
+            else if (a.status === 'overtime') bClass = 'badge-info';
+            else if (a.status === 'absent') bClass = 'badge-danger';
+
+            return `
+              <tr>
+                <td><strong>${dStr}</strong></td>
+                <td><span class="badge ${bClass}">${a.status.toUpperCase()}</span></td>
+                <td>${a.hoursWorked || 0} hrs</td>
+                <td>₹${a.wageRate || 0}</td>
+                <td><strong>₹${(a.dailyWage || 0).toLocaleString('en-IN')}</strong></td>
+                <td>${a.cropField || 'General Field'}</td>
+                <td><span style="font-size:0.8rem; color:var(--slate-600);">${a.activity || ''} ${a.notes ? `(${a.notes})` : ''}</span></td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      // Populate Payments Table
+      if (pay.length === 0) {
+        payTbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:var(--slate-500);">No wage payment records found for this worker.</td></tr>';
+      } else {
+        payTbody.innerHTML = pay
+          .map((p) => {
+            const dStr = new Date(p.date).toLocaleDateString('en-IN', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            });
+            return `
+              <tr>
+                <td><strong>${dStr}</strong></td>
+                <td><strong class="text-success" style="font-size:1.05rem;">₹${(p.amount || 0).toLocaleString('en-IN')}</strong></td>
+                <td><span class="badge badge-secondary">${(p.paymentMode || 'cash').toUpperCase()}</span></td>
+                <td><code>${p.referenceNumber || '-'}</code></td>
+                <td><span style="font-size:0.82rem; color:var(--slate-600);">${p.notes || '-'}</span></td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      // Populate Corrections Table
+      if (corr.length === 0) {
+        corrTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--slate-500);">No correction requests logged for this worker.</td></tr>';
+      } else {
+        corrTbody.innerHTML = corr
+          .map((c) => {
+            const subStr = new Date(c.createdAt).toLocaleDateString('en-IN', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            });
+            const targetStr = new Date(c.targetDate).toLocaleDateString('en-IN', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            });
+            const cClass = c.status === 'approved' ? 'badge-success' : c.status === 'rejected' ? 'badge-danger' : 'badge-warning';
+            const changeText = c.requestType === 'attendance'
+              ? `${c.currentStatus} → <strong>${c.requestedStatus}</strong> (${c.requestedHours} hrs)`
+              : `₹${c.currentAmount} → <strong>₹${c.requestedAmount}</strong>`;
+
+            return `
+              <tr>
+                <td>${subStr}</td>
+                <td><span class="badge badge-secondary">${c.requestType.toUpperCase()}</span></td>
+                <td><strong>${targetStr}</strong></td>
+                <td>${changeText}</td>
+                <td style="font-size:0.8rem;">${c.reason}</td>
+                <td><span class="badge ${cClass}">${c.status.toUpperCase()}</span></td>
+                <td style="font-size:0.8rem; color:var(--slate-600);">${c.farmerRemarks || '-'}</td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      // Footer Action: Reactivate button if archived, or Archive button if active
+      if (w.isArchived) {
+        footerActions.innerHTML = `
+          <button type="button" class="btn btn-success btn-sm" onclick="FarmerDashboard.reactivateWorker('${w._id}', '${w.name}')">
+            <i class="fas fa-user-check"></i> Reactivate Worker
+          </button>
+        `;
+      } else {
+        footerActions.innerHTML = `
+          <button type="button" class="btn btn-outline-primary btn-sm" onclick="FarmerDashboard.promptArchiveWorker('${w._id}', '${w.name}', ${s.pendingWages || 0})">
+            <i class="fas fa-box-archive"></i> Archive Worker
+          </button>
+        `;
+      }
+    } catch (err) {
+      heroEl.innerHTML = `<div class="empty-state text-danger">Failed to load history: ${err.message}</div>`;
     }
   };
 
@@ -1366,7 +1874,7 @@ const FarmerDashboard = (() => {
   };
 
   const editWorker = (workerId) => {
-    const worker = workersList.find((w) => w._id === workerId);
+    const worker = workersList.find((w) => w._id === workerId) || archivedWorkersList.find((w) => w._id === workerId);
     if (worker) openWorkerModal(worker);
   };
 
@@ -1804,6 +2312,11 @@ const FarmerDashboard = (() => {
     loadCorrectionsTable,
     editWorker,
     deleteWorker,
+    promptArchiveWorker,
+    reactivateWorker,
+    openWorkerHistory,
+    loadArchivedWorkers,
+    loadWorkersGrid,
     editCrop,
     deleteCrop,
     deleteAttendance,

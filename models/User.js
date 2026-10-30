@@ -72,14 +72,33 @@ const userSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['active', 'inactive'],
+      enum: {
+        values: ['active', 'inactive', 'settled'],
+        message: '{VALUE} is not a valid worker status',
+      },
       default: 'active',
+    },
+    isArchived: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    archivedAt: {
+      type: Date,
+      default: null,
+    },
+    archiveReason: {
+      type: String,
+      trim: true,
+      default: '',
     },
   },
   {
     timestamps: true,
   }
 );
+
+userSchema.index({ farmerId: 1, role: 1, isArchived: 1 });
 
 // Hash password before saving if modified
 userSchema.pre('save', async function () {

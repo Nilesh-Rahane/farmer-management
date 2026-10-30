@@ -184,6 +184,10 @@
         <div class="nav-link farmer-nav-btn" data-tab="workers">
           <i class="fas fa-users"></i> Workers & Wages
         </div>
+        <div class="nav-link farmer-nav-btn" data-tab="archived-workers">
+          <i class="fas fa-box-archive"></i> <span data-i18n="navArchivedWorkers">Archived Workers</span>
+          <span id="nav-archived-workers-badge" class="badge badge-secondary" style="margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
+        </div>
         <div class="nav-link farmer-nav-btn" data-tab="attendance">
           <i class="fas fa-calendar-check"></i> Attendance Register
         </div>
@@ -505,14 +509,121 @@
                 <h3>Farm Hands & Workforce Directory</h3>
                 <p>Manage worker credentials, daily wage rates, active status, and outstanding balances</p>
               </div>
-              <div class="data-card-actions">
+              <div class="data-card-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button id="btn-view-archived-workers" class="btn btn-secondary btn-sm" onclick="FarmerDashboard.switchTab('archived-workers')">
+                  <i class="fas fa-box-archive"></i> Archived Workers (<span id="workers-archived-badge">0</span>)
+                </button>
                 <button id="btn-add-worker" class="btn btn-primary btn-sm">
                   <i class="fas fa-user-plus"></i> Add New Worker
                 </button>
               </div>
             </div>
+
+            <!-- Active Workers Search & Status Filter Toolbar -->
+            <div class="filter-bar" style="padding: 14px 20px; border-bottom: 1px solid var(--slate-100); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #fafafa;">
+              <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1;">
+                <div class="search-box" style="max-width: 280px; width: 100%;">
+                  <i class="fas fa-search"></i>
+                  <input type="text" id="filter-worker-search" class="form-control form-control-sm" placeholder="Search active workers...">
+                </div>
+                <select id="filter-worker-status" class="form-control form-control-sm" style="max-width: 170px;">
+                  <option value="">All Statuses</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="settled">Settled</option>
+                </select>
+                <button id="btn-worker-filter-reset" class="btn btn-secondary btn-sm" title="Reset Filters">
+                  <i class="fas fa-undo"></i> Reset
+                </button>
+              </div>
+              <div style="font-size: 0.82rem; color: var(--slate-500); font-weight: 600;">
+                Showing: <span id="workers-count-label" style="color: var(--slate-900);">0</span> active workers
+              </div>
+            </div>
+
             <div id="workers-grid" class="worker-grid">
               <!-- Dynamically populated with worker cards -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2.2: ARCHIVED WORKERS -->
+        <div id="farmer-tab-archived-workers" class="farmer-tab-pane" style="display: none;">
+          <!-- Archived Workers Summary Stat Cards -->
+          <div class="stat-grid" style="margin-bottom: 24px;">
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-label">Archived Workers</span>
+                <div class="stat-icon"><i class="fas fa-box-archive text-secondary"></i></div>
+              </div>
+              <div id="archived-summary-count" class="stat-value">0</div>
+              <div class="stat-subtext">Total archived & settled workers</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-label">Total Workdays Logged</span>
+                <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
+              </div>
+              <div id="archived-summary-days" class="stat-value">0 Days</div>
+              <div class="stat-subtext">Historical workdays preserved</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-label">Lifetime Wages Paid</span>
+                <div class="stat-icon"><i class="fas fa-hand-holding-dollar"></i></div>
+              </div>
+              <div id="archived-summary-paid" class="stat-value text-success">₹0</div>
+              <div class="stat-subtext">Cumulative payments disbursed</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-label">Pending Dues Balance</span>
+                <div class="stat-icon"><i class="fas fa-shield-halved"></i></div>
+              </div>
+              <div id="archived-summary-pending" class="stat-value" style="color: var(--primary-700);">₹0</div>
+              <div class="stat-subtext">100% Fully Settled</div>
+            </div>
+          </div>
+
+          <div class="data-card">
+            <div class="data-card-header">
+              <div class="data-card-title">
+                <h3 data-i18n="archivedWorkersHeader">Archived Farm Hands & Worker Records</h3>
+                <p data-i18n="archivedWorkersSub">Audit trail of settled and inactive workers with complete historical work and wage ledger preservation</p>
+              </div>
+              <div class="data-card-actions">
+                <button class="btn btn-outline-primary btn-sm" onclick="FarmerDashboard.switchTab('workers')">
+                  <i class="fas fa-users"></i> Back to Active Workers
+                </button>
+              </div>
+            </div>
+
+            <!-- Archived Workers Search & Filter Toolbar -->
+            <div class="filter-bar" style="padding: 14px 20px; border-bottom: 1px solid var(--slate-100); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #fafafa;">
+              <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1;">
+                <div class="search-box" style="max-width: 320px; width: 100%;">
+                  <i class="fas fa-search"></i>
+                  <input type="text" id="filter-archived-search" class="form-control form-control-sm" placeholder="Search by name, phone, specialization...">
+                </div>
+                <select id="filter-archived-status" class="form-control form-control-sm" style="max-width: 170px;">
+                  <option value="">All Archived</option>
+                  <option value="settled">Settled Only</option>
+                  <option value="inactive">Inactive Only</option>
+                </select>
+                <button id="btn-archived-filter-reset" class="btn btn-secondary btn-sm" title="Reset Filters">
+                  <i class="fas fa-undo"></i> Reset
+                </button>
+              </div>
+              <div style="font-size: 0.82rem; color: var(--slate-500); font-weight: 600;">
+                Archived: <span id="archived-count-label" style="color: var(--slate-900);">0</span> workers
+              </div>
+            </div>
+
+            <div id="archived-workers-grid" class="worker-grid">
+              <!-- Dynamically populated with archived worker cards -->
             </div>
           </div>
         </div>
@@ -1397,6 +1508,7 @@
               <select id="modal-worker-status" class="form-control">
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+                <option value="settled">Settled</option>
               </select>
             </div>
           </div>
@@ -1411,6 +1523,167 @@
           <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Save Worker</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ARCHIVE WORKER -->
+  <div id="modal-archive-worker" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h3 id="modal-archive-title">Archive Farm Worker</h3>
+          <p>Settle and move worker to permanent archival records</p>
+        </div>
+        <button class="modal-close-btn">&times;</button>
+      </div>
+      <form id="form-modal-archive-worker">
+        <div class="modal-body">
+          <input type="hidden" id="modal-archive-worker-id">
+          
+          <div id="modal-archive-alert-box">
+            <!-- Dynamically populated banner with settlement verification -->
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Worker Name</label>
+            <input type="text" id="modal-archive-worker-name" class="form-control" readonly style="font-weight: 700; color: var(--slate-900);">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="modal-archive-worker-status">Archival Status *</label>
+              <select id="modal-archive-worker-status" class="form-control" required>
+                <option value="settled" selected>Settled (All dues cleared)</option>
+                <option value="inactive">Inactive (Seasonal pause)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Settlement Balance</label>
+              <input type="text" id="modal-archive-worker-balance" class="form-control text-success" readonly value="₹0 (Settled)" style="font-weight: 700;">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="modal-archive-worker-reason">Archival / Settlement Reason *</label>
+            <input type="text" id="modal-archive-worker-reason" class="form-control" placeholder="e.g. Completed harvest season, Relocated, Resigned" required value="Completed seasonal work and all accounts settled">
+          </div>
+
+          <div style="font-size: 0.78rem; color: var(--slate-600); background: var(--slate-50); padding: 12px 14px; border-radius: var(--radius-sm); border-left: 3px solid var(--primary-500); line-height: 1.5;">
+            <i class="fas fa-shield-halved text-primary"></i> <strong>Audit Guarantee:</strong> Historical attendance, daily wages, and payment vouchers remain permanently stored in MongoDB and can be audited or reactivated at any time.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
+          <button type="submit" id="btn-confirm-archive-worker" class="btn btn-primary"><i class="fas fa-box-archive"></i> Confirm & Archive</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: WORKER COMPLETE HISTORY & AUDIT LEDGER -->
+  <div id="modal-worker-history" class="modal-backdrop">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h3 id="modal-history-title">Worker History & Financial Ledger</h3>
+          <p id="modal-history-subtitle">Comprehensive lifetime attendance, payouts, and correction audit trail</p>
+        </div>
+        <button class="modal-close-btn">&times;</button>
+      </div>
+      <div class="modal-body" style="padding-top: 18px;">
+        <!-- Hero Header Box -->
+        <div id="modal-history-hero" class="history-header-box">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Lifetime KPI Metrics Bar -->
+        <div id="modal-history-kpis" class="history-kpi-grid">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- History Section Nav Tabs -->
+        <div class="history-nav-tabs">
+          <button type="button" class="history-tab-btn active" data-subtab="att">
+            <i class="fas fa-calendar-check"></i> Attendance History (<span id="history-att-count">0</span>)
+          </button>
+          <button type="button" class="history-tab-btn" data-subtab="pay">
+            <i class="fas fa-hand-holding-dollar"></i> Payment Vouchers (<span id="history-pay-count">0</span>)
+          </button>
+          <button type="button" class="history-tab-btn" data-subtab="corr">
+            <i class="fas fa-clipboard-question"></i> Correction Requests (<span id="history-corr-count">0</span>)
+          </button>
+        </div>
+
+        <!-- Subtab 1: Attendance Log -->
+        <div id="history-subtab-att" class="history-subtab-pane">
+          <div class="worker-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Hours</th>
+                  <th>Wage Rate</th>
+                  <th>Daily Wage</th>
+                  <th>Field / Crop</th>
+                  <th>Activity / Notes</th>
+                </tr>
+              </thead>
+              <tbody id="history-att-tbody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Subtab 2: Payment Disbursements -->
+        <div id="history-subtab-pay" class="history-subtab-pane" style="display: none;">
+          <div class="worker-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Payment Date</th>
+                  <th>Amount Disbursed</th>
+                  <th>Mode</th>
+                  <th>Reference Number</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody id="history-pay-tbody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Subtab 3: Correction Requests -->
+        <div id="history-subtab-corr" class="history-subtab-pane" style="display: none;">
+          <div class="worker-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date Submitted</th>
+                  <th>Type</th>
+                  <th>Target Date</th>
+                  <th>Requested Change</th>
+                  <th>Worker Reason</th>
+                  <th>Status</th>
+                  <th>Farmer Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="history-corr-tbody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <div id="modal-history-footer-actions">
+          <!-- Reactivate button dynamically populated if archived -->
+        </div>
+        <button type="button" class="btn btn-secondary btn-modal-cancel">Close</button>
+      </div>
     </div>
   </div>
 

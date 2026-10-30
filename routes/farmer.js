@@ -83,11 +83,12 @@ router.get('/dashboard-summary', async (req, res) => {
     const netProfitLoss = totalRevenue - totalOperationalExpenses;
     const profitMargin = totalRevenue > 0 ? ((netProfitLoss / totalRevenue) * 100).toFixed(1) : 0;
 
-    // 7. Active Worker Count
+    // 7. Active Worker Count (only unarchived active workers)
     const activeWorkersCount = await User.countDocuments({
       farmerId,
       role: 'worker',
       status: 'active',
+      isArchived: { $ne: true },
     });
 
     // 8. Expense Breakdown by Category
@@ -276,15 +277,32 @@ router.get('/dashboard-summary', async (req, res) => {
 });
 
 // ==========================================
-// 2. WORKER MANAGEMENT
+// 2. WORKER MANAGEMENT & ARCHIVE
 // ==========================================
 
-// GET /api/farmer/workers - List all workers for this farmer with financial balance
+// GET /api/farmer/workers - List active/unarchived workers for this farmer with financial balance
 router.get('/workers', async (req, res) => {
   try {
     const farmerId = req.user._id;
+    const { status, search } = req.query;
 
-    const workers = await User.find({ farmerId, role: 'worker' })
+    const query = { farmerId, role: 'worker', isArchived: { $ne: true } };
+
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      query.status = status;
+    }
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      query.$or = [
+        { name: searchRegex },
+        { phone: searchRegex },
+        { specialization: searchRegex },
+        { email: searchRegex },
+      ];
+    }
+
+    const workers = await User.find(query)
       .sort({ createdAt: -1 })
       .lean();
 
@@ -320,6 +338,11 @@ router.get('/workers', async (req, res) => {
           },
         ]);
 
+        const pendingCorrections = await CorrectionRequest.countDocuments({
+          worker: worker._id,
+          status: 'pending',
+        });
+
         const totalEarned = attendanceData[0]?.totalEarned || 0;
         const totalPaid = paymentData[0]?.totalPaid || 0;
         const pendingWages = totalEarned - totalPaid;
@@ -332,6 +355,8 @@ router.get('/workers', async (req, res) => {
           daysWorked: attendanceData[0]?.totalDaysWorked || 0,
           overtimeDays: attendanceData[0]?.overtimeCount || 0,
           lastPaymentDate: paymentData[0]?.lastPaymentDate || null,
+          pendingCorrections,
+          isSettled: Math.abs(pendingWages) < 0.01 && pendingCorrections === 0,
         };
       })
     );
@@ -352,16 +377,343 @@ router.get('/workers', async (req, res) => {
       }
     );
 
+    // Farm-wide worker metadata counts
+    const [activeCount, inactiveCount, settledCount, archivedCount] = await Promise.all([
+      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'active' }),
+      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'inactive' }),
+      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'settled' }),
+      User.countDocuments({ farmerId, role: 'worker', isArchived: true }),
+    ]);
+
     res.json({
       success: true,
       count: workerStats.length,
       workforceSummary,
       workers: workerStats,
+      meta: {
+        totalUnarchived: workerStats.length,
+        activeCount,
+        inactiveCount,
+        settledCount,
+        archivedCount,
+      },
     });
   } catch (error) {
     res.status(500).json({
       success: false,
       message: error.message || 'Error fetching workers',
+    });
+  }
+});
+
+// GET /api/farmer/workers/archived - List archived workers with search & lifetime historical totals
+router.get('/workers/archived', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const { status, search } = req.query;
+
+    const query = { farmerId, role: 'worker', isArchived: true };
+
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      query.status = status;
+    }
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      query.$or = [
+        { name: searchRegex },
+        { phone: searchRegex },
+        { specialization: searchRegex },
+        { email: searchRegex },
+      ];
+    }
+
+    const archivedWorkers = await User.find(query)
+      .sort({ archivedAt: -1, updatedAt: -1 })
+      .lean();
+
+    const workerStats = await Promise.all(
+      archivedWorkers.map(async (worker) => {
+        const attendanceData = await Attendance.aggregate([
+          { $match: { worker: worker._id } },
+          {
+            $group: {
+              _id: null,
+              totalEarned: { $sum: '$dailyWage' },
+              totalDaysWorked: {
+                $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 0, 1] },
+              },
+              overtimeCount: {
+                $sum: { $cond: [{ $eq: ['$status', 'overtime'] }, 1, 0] },
+              },
+            },
+          },
+        ]);
+
+        const paymentData = await Payment.aggregate([
+          { $match: { worker: worker._id } },
+          {
+            $group: {
+              _id: null,
+              totalPaid: { $sum: '$amount' },
+              lastPaymentDate: { $max: '$date' },
+            },
+          },
+        ]);
+
+        const totalEarned = attendanceData[0]?.totalEarned || 0;
+        const totalPaid = paymentData[0]?.totalPaid || 0;
+        const pendingWages = totalEarned - totalPaid;
+
+        return {
+          ...worker,
+          totalEarned,
+          totalPaid,
+          pendingWages,
+          daysWorked: attendanceData[0]?.totalDaysWorked || 0,
+          overtimeDays: attendanceData[0]?.overtimeCount || 0,
+          lastPaymentDate: paymentData[0]?.lastPaymentDate || null,
+        };
+      })
+    );
+
+    const summary = workerStats.reduce(
+      (acc, w) => {
+        acc.totalArchivedWorkers += 1;
+        acc.totalAttendance += w.daysWorked || 0;
+        acc.totalLifetimeEarned += w.totalEarned || 0;
+        acc.totalLifetimePaid += w.totalPaid || 0;
+        return acc;
+      },
+      {
+        totalArchivedWorkers: 0,
+        totalAttendance: 0,
+        totalLifetimeEarned: 0,
+        totalLifetimePaid: 0,
+      }
+    );
+
+    res.json({
+      success: true,
+      count: workerStats.length,
+      summary,
+      workers: workerStats,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error fetching archived workers',
+    });
+  }
+});
+
+// GET /api/farmer/workers/:id/history - Comprehensive historical audit trail for worker
+router.get('/workers/:id/history', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const worker = await User.findOne({
+      _id: req.params.id,
+      farmerId,
+      role: 'worker',
+    }).lean();
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found or does not belong to your farm',
+      });
+    }
+
+    // Historical Attendance Records
+    const attendance = await Attendance.find({ worker: worker._id, farmer: farmerId })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+
+    // Historical Payments Records
+    const payments = await Payment.find({ worker: worker._id, farmer: farmerId })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+
+    // Historical Correction Requests
+    const corrections = await CorrectionRequest.find({ worker: worker._id, farmer: farmerId })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Cumulative stats
+    const totalEarned = attendance.reduce((sum, a) => sum + (a.dailyWage || 0), 0);
+    const totalPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const pendingWages = totalEarned - totalPaid;
+
+    const totalWorkdays = attendance.filter((a) => a.status !== 'absent').length;
+    const presentDays = attendance.filter((a) => a.status === 'present').length;
+    const halfDays = attendance.filter((a) => a.status === 'half_day').length;
+    const overtimeDays = attendance.filter((a) => a.status === 'overtime').length;
+    const absentDays = attendance.filter((a) => a.status === 'absent').length;
+    const totalHours = attendance.reduce((sum, a) => sum + (a.hoursWorked || 0), 0);
+
+    const summary = {
+      totalEarned,
+      totalPaid,
+      pendingWages,
+      totalWorkdays,
+      presentDays,
+      halfDays,
+      overtimeDays,
+      absentDays,
+      totalHours,
+      totalAttendanceLogs: attendance.length,
+      totalPaymentLogs: payments.length,
+      totalCorrections: corrections.length,
+      isSettled: Math.abs(pendingWages) < 0.01,
+    };
+
+    res.json({
+      success: true,
+      worker,
+      summary,
+      attendance,
+      payments,
+      corrections,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error fetching worker history',
+    });
+  }
+});
+
+// POST /api/farmer/workers/:id/archive - Archive worker only when all financial balances are settled
+router.post('/workers/:id/archive', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const worker = await User.findOne({
+      _id: req.params.id,
+      farmerId,
+      role: 'worker',
+    });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found or does not belong to your farm',
+      });
+    }
+
+    if (worker.isArchived) {
+      return res.status(400).json({
+        success: false,
+        message: `Worker "${worker.name}" is already archived`,
+      });
+    }
+
+    // 1. Calculate financial settlement (all earned wages vs all paid disbursements)
+    const attendanceData = await Attendance.aggregate([
+      { $match: { worker: worker._id } },
+      { $group: { _id: null, totalEarned: { $sum: '$dailyWage' } } },
+    ]);
+
+    const paymentData = await Payment.aggregate([
+      { $match: { worker: worker._id } },
+      { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
+    ]);
+
+    const totalEarned = attendanceData[0]?.totalEarned || 0;
+    const totalPaid = paymentData[0]?.totalPaid || 0;
+    const pendingWages = totalEarned - totalPaid;
+
+    // Must be completely settled!
+    if (Math.abs(pendingWages) > 0.01) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot archive worker "${worker.name}". Outstanding financial balance is ₹${pendingWages.toLocaleString('en-IN')}. All wages, advances, and financial transactions must be settled before archiving.`,
+        pendingWages,
+        totalEarned,
+        totalPaid,
+      });
+    }
+
+    // 2. Check for open correction requests
+    const pendingCorrections = await CorrectionRequest.countDocuments({
+      worker: worker._id,
+      status: 'pending',
+    });
+
+    if (pendingCorrections > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot archive worker "${worker.name}". There are ${pendingCorrections} unresolved attendance/salary correction requests. Please review and resolve them before archiving.`,
+        pendingCorrections,
+      });
+    }
+
+    // 3. Mark as archived and set status to settled (or user specified: 'settled' or 'inactive')
+    const { reason, status } = req.body;
+    worker.isArchived = true;
+    worker.archivedAt = new Date();
+    worker.status = status && ['settled', 'inactive'].includes(status) ? status : 'settled';
+    worker.archiveReason = reason ? reason.trim() : 'Accounts fully settled and worker archived';
+
+    await worker.save();
+
+    res.json({
+      success: true,
+      message: `Worker "${worker.name}" has been successfully archived with settled status.`,
+      worker,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error archiving worker',
+    });
+  }
+});
+
+// POST /api/farmer/workers/:id/reactivate - Reactivate an archived worker
+router.post('/workers/:id/reactivate', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const worker = await User.findOne({
+      _id: req.params.id,
+      farmerId,
+      role: 'worker',
+    });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found or does not belong to your farm',
+      });
+    }
+
+    if (!worker.isArchived) {
+      return res.status(400).json({
+        success: false,
+        message: `Worker "${worker.name}" is already active and not archived`,
+      });
+    }
+
+    const { dailyWageRate } = req.body;
+
+    worker.isArchived = false;
+    worker.status = 'active';
+    worker.archivedAt = null;
+    worker.archiveReason = '';
+    if (dailyWageRate !== undefined && !isNaN(dailyWageRate)) {
+      worker.dailyWageRate = Math.max(0, Number(dailyWageRate));
+    }
+
+    await worker.save();
+
+    res.json({
+      success: true,
+      message: `Worker "${worker.name}" reactivated successfully and returned to Active Workers list`,
+      worker,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error reactivating worker',
     });
   }
 });
@@ -386,6 +738,8 @@ router.post('/workers', async (req, res) => {
       });
     }
 
+    const validStatus = ['active', 'inactive', 'settled'].includes(status) ? status : 'active';
+
     const worker = await User.create({
       name: name.trim(),
       email: email.toLowerCase().trim(),
@@ -395,7 +749,8 @@ router.post('/workers', async (req, res) => {
       phone: phone ? phone.trim() : '',
       dailyWageRate: dailyWageRate ? Number(dailyWageRate) : 500,
       specialization: specialization ? specialization.trim() : 'General Labor',
-      status: status || 'active',
+      status: validStatus,
+      isArchived: false,
     });
 
     res.status(201).json({
@@ -433,7 +788,9 @@ router.put('/workers/:id', async (req, res) => {
     if (phone !== undefined) worker.phone = phone.trim();
     if (dailyWageRate !== undefined) worker.dailyWageRate = Number(dailyWageRate);
     if (specialization) worker.specialization = specialization.trim();
-    if (status) worker.status = status;
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      worker.status = status;
+    }
     if (password && password.trim().length >= 6) {
       worker.password = password.trim();
     }
@@ -473,13 +830,13 @@ router.delete('/workers/:id', async (req, res) => {
     const attendanceCount = await Attendance.countDocuments({ worker: worker._id });
     const paymentCount = await Payment.countDocuments({ worker: worker._id });
 
-    if (attendanceCount > 0 || paymentCount > 0) {
-      // Deactivate instead of hard delete to preserve financial history integrity
+    // Enforce "Never permanently delete historical financial records"
+    if (attendanceCount > 0 || paymentCount > 0 || worker.isArchived) {
       worker.status = 'inactive';
       await worker.save();
       return res.json({
         success: true,
-        message: 'Worker marked as inactive to preserve financial and attendance ledger history',
+        message: 'Worker historical financial and attendance records are permanently preserved. Worker marked as inactive.',
         deactivated: true,
       });
     }
@@ -769,6 +1126,13 @@ router.post('/attendance', async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Worker not found or not assigned to your farm',
+      });
+    }
+
+    if (worker.isArchived) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot record attendance for archived worker "${worker.name}". Please reactivate the worker first if they have returned for work.`,
       });
     }
 

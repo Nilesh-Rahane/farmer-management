@@ -96,7 +96,19 @@ const API = (() => {
     // Farmer-specific endpoints
     farmer: {
       getDashboard: () => request('/api/farmer/dashboard-summary'),
-      getWorkers: () => request('/api/farmer/workers'),
+      getWorkers: (params = '') => request(`/api/farmer/workers${params}`),
+      getArchivedWorkers: (params = '') => request(`/api/farmer/workers/archived${params}`),
+      archiveWorker: (id, data = {}) =>
+        request(`/api/farmer/workers/${id}/archive`, {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      reactivateWorker: (id, data = {}) =>
+        request(`/api/farmer/workers/${id}/reactivate`, {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      getWorkerHistory: (id) => request(`/api/farmer/workers/${id}/history`),
       createWorker: (data) =>
         request('/api/farmer/workers', {
           method: 'POST',

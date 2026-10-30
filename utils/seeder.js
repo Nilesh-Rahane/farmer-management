@@ -512,10 +512,15 @@ const seedData = async () => {
     console.log('Worker Login (Sample 1):');
     console.log('  Email:    ramesh@farmledger.com');
     console.log('  Password: password123');
-    console.log('Worker Login (Sample 2):');
-    console.log('  Email:    suresh@farmledger.com');
-    console.log('  Password: password123');
     console.log('=========================================\n');
+
+    // Also seed Nilesh Rahane's farm, workers, crops, attendance, and financial records
+    try {
+      const seedNileshData = require('./seedNilesh');
+      await seedNileshData();
+    } catch (nileshErr) {
+      console.warn('⚠️ Note: seedNileshData had an issue:', nileshErr.message);
+    }
 
     return {
       farmer,

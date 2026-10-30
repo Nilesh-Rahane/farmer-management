@@ -47,7 +47,7 @@ async function seedNileshData() {
 
     const farmerId = farmer._id;
 
-    // 2. Define the 5 Workers for Nilesh Rahane
+    // 2. Define the Workers for Nilesh Rahane (all passwords set to Nilesh@2006)
     const workersDefinitions = [
       {
         name: 'Pranav Mudgul',
@@ -55,7 +55,9 @@ async function seedNileshData() {
         phone: '+91 98220 11223',
         dailyWageRate: 600,
         specialization: 'Tractor & Machinery Operator',
-        password: 'password123',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
       },
       {
         name: 'Aditya Bare',
@@ -63,7 +65,9 @@ async function seedNileshData() {
         phone: '+91 98220 22334',
         dailyWageRate: 550,
         specialization: 'Drip Irrigation & Fertigation Setup',
-        password: 'password123',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
       },
       {
         name: 'Sambhaji Shinde',
@@ -71,7 +75,9 @@ async function seedNileshData() {
         phone: '+91 98220 33445',
         dailyWageRate: 520,
         specialization: 'Sugarcane & Field Cultivation',
-        password: 'password123',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
       },
       {
         name: 'Ganesh Pawar',
@@ -79,7 +85,9 @@ async function seedNileshData() {
         phone: '+91 98220 44556',
         dailyWageRate: 500,
         specialization: 'Pest Management & Crop Spraying',
-        password: 'password123',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
       },
       {
         name: 'Sunita Gaikwad',
@@ -87,7 +95,41 @@ async function seedNileshData() {
         phone: '+91 98220 55667',
         dailyWageRate: 480,
         specialization: 'Harvesting, Grading & Storage',
-        password: 'password123',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
+      },
+      {
+        name: 'Nilesh Rahane (Worker)',
+        email: 'nilesh.worker@gmail.com',
+        phone: '+91 82088 87664',
+        dailyWageRate: 600,
+        specialization: 'Senior Farm Supervisor & Logistics',
+        password: 'Nilesh@2006',
+        status: 'active',
+        isArchived: false,
+      },
+      {
+        name: 'Kisan Dhangar',
+        email: 'kisan.rahane@gmail.com',
+        phone: '+91 98220 66778',
+        dailyWageRate: 450,
+        specialization: 'Organic Compost & Soil Preparation',
+        password: 'Nilesh@2006',
+        status: 'settled',
+        isArchived: false,
+      },
+      {
+        name: 'Baburao Kale',
+        email: 'baburao.rahane@gmail.com',
+        phone: '+91 98220 77889',
+        dailyWageRate: 500,
+        specialization: 'Seasonal Sugarcane Cane Harvester',
+        password: 'Nilesh@2006',
+        status: 'settled',
+        isArchived: true,
+        archivedAt: new Date(Date.now() - 25 * 86400000),
+        archiveReason: 'Seasonal harvest contract completed and all accounts fully settled',
       },
     ];
 
@@ -104,7 +146,10 @@ async function seedNileshData() {
           phone: wDef.phone,
           dailyWageRate: wDef.dailyWageRate,
           specialization: wDef.specialization,
-          status: 'active',
+          status: wDef.status || 'active',
+          isArchived: wDef.isArchived || false,
+          archivedAt: wDef.archivedAt || null,
+          archiveReason: wDef.archiveReason || '',
         });
         console.log(`  ➕ Created worker: ${worker.name} (${worker.email})`);
       } else {
@@ -114,7 +159,11 @@ async function seedNileshData() {
         worker.phone = wDef.phone;
         worker.dailyWageRate = wDef.dailyWageRate;
         worker.specialization = wDef.specialization;
-        worker.status = 'active';
+        worker.status = wDef.status || 'active';
+        worker.password = wDef.password;
+        worker.isArchived = wDef.isArchived || false;
+        worker.archivedAt = wDef.archivedAt || null;
+        worker.archiveReason = wDef.archiveReason || '';
         await worker.save();
         console.log(`  🔄 Updated worker: ${worker.name} (${worker.email})`);
       }
@@ -222,6 +271,9 @@ async function seedNileshData() {
     const attendanceRecords = [];
     const today = new Date();
 
+    // 4.1 Attendance for active and settled workers across the last 18 days
+    const activeAndSettledWorkers = workers.filter((w) => !w.isArchived);
+
     for (let dayOffset = 18; dayOffset >= 0; dayOffset--) {
       const recordDate = new Date(today);
       recordDate.setDate(recordDate.getDate() - dayOffset);
@@ -230,7 +282,7 @@ async function seedNileshData() {
       // Skip Sundays
       if (recordDate.getDay() === 0) continue;
 
-      workers.forEach((worker, wIndex) => {
+      activeAndSettledWorkers.forEach((worker, wIndex) => {
         let status = 'present';
         let hoursWorked = 8;
         let wageMultiplier = 1;
@@ -274,8 +326,45 @@ async function seedNileshData() {
       });
     }
 
+    // 4.2 Past historical attendance for archived worker Baburao Kale (workers[7])
+    const archivedWorker = workers.find((w) => w.email === 'baburao.rahane@gmail.com');
+    if (archivedWorker) {
+      for (let dayOffset = 45; dayOffset >= 35; dayOffset--) {
+        const pastDate = new Date(today);
+        pastDate.setDate(pastDate.getDate() - dayOffset);
+        pastDate.setHours(9, 0, 0, 0);
+
+        if (pastDate.getDay() === 0) continue;
+
+        attendanceRecords.push({
+          worker: archivedWorker._id,
+          farmer: farmerId,
+          date: pastDate,
+          status: 'present',
+          hoursWorked: 8,
+          wageRate: archivedWorker.dailyWageRate,
+          dailyWage: archivedWorker.dailyWageRate,
+          cropField: 'North River Block A (Sugarcane)',
+          activity: 'Sugarcane harvesting, bundling and transport loading',
+          notes: 'Seasonal sugarcane contract work',
+        });
+      }
+    }
+
     const insertedAttendance = await Attendance.create(attendanceRecords);
     console.log(`✅ Created ${insertedAttendance.length} Attendance records in cloud DB`);
+
+    // Calculate total earned for settled and archived workers so payments match 100%
+    const getWorkerEarned = (wId) => {
+      return attendanceRecords
+        .filter((a) => a.worker.toString() === wId.toString())
+        .reduce((sum, a) => sum + (a.dailyWage || 0), 0);
+    };
+
+    const kisanWorker = workers.find((w) => w.email === 'kisan.rahane@gmail.com');
+    const nileshWorker = workers.find((w) => w.email === 'nilesh.worker@gmail.com');
+    const kisanTotalEarned = kisanWorker ? getWorkerEarned(kisanWorker._id) : 4500;
+    const baburaoTotalEarned = archivedWorker ? getWorkerEarned(archivedWorker._id) : 5000;
 
     // 5. Create Payment Disbursement Records
     const paymentRecords = [
@@ -378,6 +467,69 @@ async function seedNileshData() {
         referenceNumber: 'VOUCHER-VR-104',
         notes: 'Harvest season wage handout',
       },
+
+      // Worker 6: Nilesh Rahane (Worker)
+      ...(nileshWorker
+        ? [
+            {
+              worker: nileshWorker._id,
+              farmer: farmerId,
+              amount: 5400,
+              date: new Date(Date.now() - 10 * 86400000),
+              paymentMode: 'bank_transfer',
+              referenceNumber: 'NEFT/MAHB9928123',
+              notes: 'Fortnightly supervision allowance and field wage',
+            },
+            {
+              worker: nileshWorker._id,
+              farmer: farmerId,
+              amount: 2400,
+              date: new Date(Date.now() - 2 * 86400000),
+              paymentMode: 'upi',
+              referenceNumber: 'UPI/8208887664@okhdfcbank',
+              notes: 'Overtime and farm logistics payout',
+            },
+          ]
+        : []),
+
+      // Worker 7: Kisan Dhangar (100% Settled)
+      ...(kisanWorker
+        ? [
+            {
+              worker: kisanWorker._id,
+              farmer: farmerId,
+              amount: kisanTotalEarned,
+              date: new Date(Date.now() - 2 * 86400000),
+              paymentMode: 'upi',
+              referenceNumber: 'UPI/9822066778@paytm',
+              notes: 'Complete wage settlement for compost & soil prep',
+            },
+          ]
+        : []),
+
+      // Worker 8: Baburao Kale (Archived & 100% Settled)
+      ...(archivedWorker
+        ? [
+            {
+              worker: archivedWorker._id,
+              farmer: farmerId,
+              amount: Math.round(baburaoTotalEarned * 0.6),
+              date: new Date(Date.now() - 35 * 86400000),
+              paymentMode: 'cash',
+              referenceNumber: 'VOUCHER-ARCH-01',
+              notes: 'Mid-contract harvest wages',
+            },
+            {
+              worker: archivedWorker._id,
+              farmer: farmerId,
+              amount: baburaoTotalEarned - Math.round(baburaoTotalEarned * 0.6),
+              date: new Date(Date.now() - 26 * 86400000),
+              paymentMode: 'cash',
+              referenceNumber: 'VOUCHER-ARCH-02',
+              notes: 'Final zero-balance settlement before seasonal archival',
+            },
+          ]
+        : []),
     ];
 
     const insertedPayments = await Payment.create(paymentRecords);
@@ -413,6 +565,20 @@ async function seedNileshData() {
         reason: 'Overtime 2 hours worked during soybean threshing bag loading.',
         status: 'pending',
       },
+      ...(nileshWorker
+        ? [
+            {
+              worker: nileshWorker._id, // Nilesh Rahane (Worker)
+              farmer: farmerId,
+              requestType: 'salary',
+              targetDate: new Date(Date.now() - 3 * 86400000),
+              currentAmount: 600,
+              requestedAmount: 750,
+              reason: 'Overtime 2.5 hours on canal pump electrical repair and pipeline valve overhaul.',
+              status: 'pending',
+            },
+          ]
+        : []),
     ];
 
     await CorrectionRequest.create(correctionRecords);
@@ -577,9 +743,9 @@ async function seedNileshData() {
     console.log('Farmer Credentials:');
     console.log('  Email:    nileshrahane8@gmail.com');
     console.log('  Password: Nilesh@2006');
-    console.log('\n5 Workers Created / Linked:');
+    console.log(`\n${workers.length} Workers Created / Linked:`);
     workers.forEach((w, i) => {
-      console.log(`  ${i + 1}. ${w.name} | ${w.email} | Pass: password123 | Rate: ₹${w.dailyWageRate}/day | ${w.specialization}`);
+      console.log(`  ${i + 1}. ${w.name} | ${w.email} | Pass: Nilesh@2006 | Status: ${w.status}${w.isArchived ? ' [ARCHIVED]' : ''} | Rate: ₹${w.dailyWageRate}/day | ${w.specialization}`);
     });
     console.log('\nCrops Added:');
     insertedCrops.forEach((c) => {
