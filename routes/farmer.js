@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 const User = require('../models/User');
 const Attendance = require('../models/Attendance');
 const Payment = require('../models/Payment');
@@ -8,8 +11,38 @@ const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
 const CorrectionRequest = require('../models/CorrectionRequest');
+const WorkerConnection = require('../models/WorkerConnection');
+const { syncLegacyConnections, isWorkerConnected } = require('../utils/connectionHelper');
+const { extractReceiptData } = require('../utils/receiptOcr');
+const {
+  uploadReceiptToGridFS,
+  findReceiptFile,
+  openDownloadStream,
+  deleteReceiptFile,
+  BUCKET_NAME,
+} = require('../utils/gridfs');
 const { protect } = require('../middleware/auth');
 const { requireFarmer } = require('../middleware/roles');
+
+// Backward compatibility: ensure legacy local upload directory exists
+const uploadDir = path.join(__dirname, '..', 'uploads', 'receipts');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+// Multer memory storage for MongoDB GridFS receipts (validates MIME and 15MB limit)
+const receiptUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Please upload a receipt photo (JPG, PNG, WebP) or PDF document.'));
+    }
+  },
+});
 
 // Apply protection & Farmer role check to all routes in this router
 router.use(protect, requireFarmer);
@@ -84,10 +117,10 @@ router.get('/dashboard-summary', async (req, res) => {
     const profitMargin = totalRevenue > 0 ? ((netProfitLoss / totalRevenue) * 100).toFixed(1) : 0;
 
     // 7. Active Worker Count (only unarchived active workers)
-    const activeWorkersCount = await User.countDocuments({
-      farmerId,
-      role: 'worker',
-      status: 'active',
+    await syncLegacyConnections(farmerId);
+    const activeWorkersCount = await WorkerConnection.countDocuments({
+      farmer: farmerId,
+      status: 'approved',
       isArchived: { $ne: true },
     });
 
@@ -286,32 +319,47 @@ router.get('/workers', async (req, res) => {
     const farmerId = req.user._id;
     const { status, search } = req.query;
 
-    const query = { farmerId, role: 'worker', isArchived: { $ne: true } };
+    await syncLegacyConnections(farmerId);
 
-    if (status && ['active', 'inactive', 'settled'].includes(status)) {
-      query.status = status;
-    }
+    const connQuery = {
+      farmer: farmerId,
+      status: 'approved',
+      isArchived: { $ne: true },
+    };
 
-    if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
-      query.$or = [
-        { name: searchRegex },
-        { phone: searchRegex },
-        { specialization: searchRegex },
-        { email: searchRegex },
-      ];
-    }
-
-    const workers = await User.find(query)
+    const connections = await WorkerConnection.find(connQuery)
+      .populate('worker')
       .sort({ createdAt: -1 })
       .lean();
 
-    // Calculate balances for each worker
+    // Filter valid worker accounts
+    let validConnections = connections.filter((c) => c.worker && c.worker.role === 'worker');
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      validConnections = validConnections.filter(
+        (c) =>
+          searchRegex.test(c.worker.name) ||
+          searchRegex.test(c.worker.phone || '') ||
+          searchRegex.test(c.specialization || c.worker.specialization || '') ||
+          searchRegex.test(c.worker.email)
+      );
+    }
+
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      validConnections = validConnections.filter(
+        (c) => (c.worker.status || 'active') === status
+      );
+    }
+
+    // Calculate balances for each worker STRICTLY ISOLATED to this farmer!
     const workerStats = await Promise.all(
-      workers.map(async (worker) => {
-        // Total attendance days & earned wages
+      validConnections.map(async (conn) => {
+        const worker = conn.worker;
+
+        // Total attendance days & earned wages for THIS farmer
         const attendanceData = await Attendance.aggregate([
-          { $match: { worker: worker._id } },
+          { $match: { worker: worker._id, farmer: farmerId } },
           {
             $group: {
               _id: null,
@@ -326,9 +374,9 @@ router.get('/workers', async (req, res) => {
           },
         ]);
 
-        // Total payments received
+        // Total payments received from THIS farmer
         const paymentData = await Payment.aggregate([
-          { $match: { worker: worker._id } },
+          { $match: { worker: worker._id, farmer: farmerId } },
           {
             $group: {
               _id: null,
@@ -340,6 +388,7 @@ router.get('/workers', async (req, res) => {
 
         const pendingCorrections = await CorrectionRequest.countDocuments({
           worker: worker._id,
+          farmer: farmerId,
           status: 'pending',
         });
 
@@ -349,6 +398,10 @@ router.get('/workers', async (req, res) => {
 
         return {
           ...worker,
+          dailyWageRate: conn.dailyWageRate !== undefined ? conn.dailyWageRate : (worker.dailyWageRate || 500),
+          specialization: conn.specialization || worker.specialization || 'General Labor',
+          connectionId: conn._id,
+          connectionStatus: conn.status,
           totalEarned,
           totalPaid,
           pendingWages,
@@ -379,10 +432,10 @@ router.get('/workers', async (req, res) => {
 
     // Farm-wide worker metadata counts
     const [activeCount, inactiveCount, settledCount, archivedCount] = await Promise.all([
-      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'active' }),
-      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'inactive' }),
-      User.countDocuments({ farmerId, role: 'worker', isArchived: { $ne: true }, status: 'settled' }),
-      User.countDocuments({ farmerId, role: 'worker', isArchived: true }),
+      WorkerConnection.countDocuments({ farmer: farmerId, status: 'approved', isArchived: { $ne: true } }),
+      WorkerConnection.countDocuments({ farmer: farmerId, status: 'revoked' }),
+      WorkerConnection.countDocuments({ farmer: farmerId, isArchived: true, status: 'settled' }),
+      WorkerConnection.countDocuments({ farmer: farmerId, isArchived: true }),
     ]);
 
     res.json({
@@ -412,30 +465,40 @@ router.get('/workers/archived', async (req, res) => {
     const farmerId = req.user._id;
     const { status, search } = req.query;
 
-    const query = { farmerId, role: 'worker', isArchived: true };
+    await syncLegacyConnections(farmerId);
 
-    if (status && ['active', 'inactive', 'settled'].includes(status)) {
-      query.status = status;
-    }
-
-    if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
-      query.$or = [
-        { name: searchRegex },
-        { phone: searchRegex },
-        { specialization: searchRegex },
-        { email: searchRegex },
-      ];
-    }
-
-    const archivedWorkers = await User.find(query)
+    const connections = await WorkerConnection.find({
+      farmer: farmerId,
+      isArchived: true,
+    })
+      .populate('worker')
       .sort({ archivedAt: -1, updatedAt: -1 })
       .lean();
 
+    let validConnections = connections.filter((c) => c.worker && c.worker.role === 'worker');
+
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(search.trim(), 'i');
+      validConnections = validConnections.filter(
+        (c) =>
+          searchRegex.test(c.worker.name) ||
+          searchRegex.test(c.worker.phone || '') ||
+          searchRegex.test(c.specialization || c.worker.specialization || '') ||
+          searchRegex.test(c.worker.email)
+      );
+    }
+
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      validConnections = validConnections.filter(
+        (c) => (c.worker.status || 'settled') === status
+      );
+    }
+
     const workerStats = await Promise.all(
-      archivedWorkers.map(async (worker) => {
+      validConnections.map(async (conn) => {
+        const worker = conn.worker;
         const attendanceData = await Attendance.aggregate([
-          { $match: { worker: worker._id } },
+          { $match: { worker: worker._id, farmer: farmerId } },
           {
             $group: {
               _id: null,
@@ -451,7 +514,7 @@ router.get('/workers/archived', async (req, res) => {
         ]);
 
         const paymentData = await Payment.aggregate([
-          { $match: { worker: worker._id } },
+          { $match: { worker: worker._id, farmer: farmerId } },
           {
             $group: {
               _id: null,
@@ -467,12 +530,18 @@ router.get('/workers/archived', async (req, res) => {
 
         return {
           ...worker,
+          isArchived: true,
+          archivedAt: conn.archivedAt,
+          archiveReason: conn.archiveReason,
+          dailyWageRate: conn.dailyWageRate || worker.dailyWageRate || 500,
+          specialization: conn.specialization || worker.specialization || 'General Labor',
           totalEarned,
           totalPaid,
           pendingWages,
           daysWorked: attendanceData[0]?.totalDaysWorked || 0,
           overtimeDays: attendanceData[0]?.overtimeCount || 0,
           lastPaymentDate: paymentData[0]?.lastPaymentDate || null,
+          isSettled: Math.abs(pendingWages) < 0.01,
         };
       })
     );
@@ -507,34 +576,390 @@ router.get('/workers/archived', async (req, res) => {
   }
 });
 
-// GET /api/farmer/workers/:id/history - Comprehensive historical audit trail for worker
-router.get('/workers/:id/history', async (req, res) => {
+// GET /api/farmer/workers/connections - List all connection requests, active connections & revocations
+router.get('/workers/connections', async (req, res) => {
   try {
     const farmerId = req.user._id;
-    const worker = await User.findOne({
-      _id: req.params.id,
-      farmerId,
-      role: 'worker',
-    }).lean();
+    await syncLegacyConnections(farmerId);
 
-    if (!worker) {
-      return res.status(404).json({
+    const [pending, approved, revoked] = await Promise.all([
+      WorkerConnection.find({ farmer: farmerId, status: 'pending' })
+        .populate('worker', 'name email phone specialization dailyWageRate')
+        .sort({ createdAt: -1 })
+        .lean(),
+      WorkerConnection.find({ farmer: farmerId, status: 'approved', isArchived: { $ne: true } })
+        .populate('worker', 'name email phone specialization dailyWageRate')
+        .sort({ createdAt: -1 })
+        .lean(),
+      WorkerConnection.find({ farmer: farmerId, status: 'revoked' })
+        .populate('worker', 'name email phone specialization dailyWageRate')
+        .sort({ updatedAt: -1 })
+        .lean(),
+    ]);
+
+    res.json({
+      success: true,
+      counts: {
+        pending: pending.length,
+        approved: approved.length,
+        revoked: revoked.length,
+      },
+      pending,
+      approved,
+      revoked,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error fetching worker connections',
+    });
+  }
+});
+
+// GET /api/farmer/workers/search - Farmer searches for registered workers by Name or Email
+router.get('/workers/search', async (req, res) => {
+  try {
+    const rawQuery = (req.query.query || req.query.search || req.query.email || req.query.q || '').trim();
+    if (!rawQuery) {
+      return res.status(400).json({
         success: false,
-        message: 'Worker not found or does not belong to your farm',
+        message: 'Please provide a worker name or email address to search',
       });
     }
 
-    // Historical Attendance Records
+    const escaped = rawQuery.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    const searchRegex = new RegExp(escaped, 'i');
+
+    const workers = await User.find({
+      role: 'worker',
+      $or: [
+        { name: searchRegex },
+        { email: searchRegex },
+      ],
+    })
+      .select('_id name email phone specialization status dailyWageRate')
+      .limit(20)
+      .lean();
+
+    if (!workers || workers.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: `No registered worker found matching "${rawQuery}". Workers must register their own account first on Farm Ledger.`,
+        workers: [],
+      });
+    }
+
+    // Check existing connections with this farmer for all matched workers
+    const workerIds = workers.map(w => w._id);
+    const connections = await WorkerConnection.find({
+      farmer: req.user._id,
+      worker: { $in: workerIds },
+    }).lean();
+
+    const connectionMap = new Map();
+    connections.forEach(conn => {
+      connectionMap.set(conn.worker.toString(), conn);
+    });
+
+    const enrichedWorkers = workers.map(worker => {
+      const conn = connectionMap.get(worker._id.toString());
+      return {
+        ...worker,
+        connectionStatus: conn ? conn.status : 'not_connected',
+        connection: conn || null,
+      };
+    });
+
+    res.json({
+      success: true,
+      count: enrichedWorkers.length,
+      workers: enrichedWorkers,
+      // Backward compatibility for existing code/tests expecting single worker response:
+      worker: enrichedWorkers[0] || null,
+      connectionStatus: enrichedWorkers[0] ? enrichedWorkers[0].connectionStatus : 'not_connected',
+      connection: enrichedWorkers[0] ? enrichedWorkers[0].connection : null,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error searching for worker',
+    });
+  }
+});
+
+// POST /api/farmer/workers/invite - Farmer sends invitation to a registered worker by email or workerId
+router.post('/workers/invite', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const { email, workerId, dailyWageRate, specialization, notes } = req.body;
+
+    if ((!email || !email.trim()) && !workerId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide the worker email address or ID to invite',
+      });
+    }
+
+    let worker = null;
+    if (workerId) {
+      worker = await User.findById(workerId);
+    } else if (email) {
+      const cleanEmail = email.toLowerCase().trim();
+      worker = await User.findOne({ email: cleanEmail });
+    }
+
+    if (!worker) {
+      const searchTarget = email ? email.trim() : workerId;
+      return res.status(404).json({
+        success: false,
+        message: `No worker found with "${searchTarget}". Ask the worker to register their account first on Farm Ledger using their name, email, and password.`,
+      });
+    }
+
+    if (worker.role !== 'worker') {
+      return res.status(400).json({
+        success: false,
+        message: `The user "${worker.name}" (${worker.email}) is not a Worker account. Only worker accounts can be invited.`,
+      });
+    }
+
+    let connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: worker._id,
+    });
+
+    if (connection && connection.status === 'approved' && !connection.isArchived) {
+      return res.status(400).json({
+        success: false,
+        message: `Worker "${worker.name}" (${worker.email}) is already connected and active on your farm.`,
+      });
+    }
+
+    if (connection && connection.status === 'pending') {
+      return res.status(400).json({
+        success: false,
+        message: `An invitation is already pending for worker "${worker.name}" (${worker.email}). Waiting for their acceptance.`,
+      });
+    }
+
+    const wageRate = dailyWageRate ? Number(dailyWageRate) : (worker.dailyWageRate || 500);
+    const spec = specialization ? specialization.trim() : (worker.specialization || 'General Labor');
+
+    if (connection) {
+      connection.status = 'pending';
+      connection.initiatedBy = 'farmer';
+      connection.isArchived = false;
+      connection.archivedAt = null;
+      connection.archiveReason = '';
+      connection.dailyWageRate = wageRate;
+      connection.specialization = spec;
+      if (notes) connection.notes = notes.trim();
+      await connection.save();
+    } else {
+      connection = await WorkerConnection.create({
+        farmer: farmerId,
+        worker: worker._id,
+        status: 'pending',
+        initiatedBy: 'farmer',
+        dailyWageRate: wageRate,
+        specialization: spec,
+        notes: notes ? notes.trim() : '',
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `Invitation sent to worker "${worker.name}" (${worker.email}) successfully! Waiting for worker to accept from their dashboard.`,
+      worker: {
+        _id: worker._id,
+        name: worker.name,
+        email: worker.email,
+        phone: worker.phone,
+        specialization: spec,
+        dailyWageRate: wageRate,
+      },
+      connection,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error inviting worker',
+    });
+  }
+});
+
+// POST /api/farmer/workers/connections/:id/approve - Approve pending worker connection request
+router.post('/workers/connections/:id/approve', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const connection = await WorkerConnection.findOne({
+      _id: req.params.id,
+      farmer: farmerId,
+    }).populate('worker', 'name email phone');
+
+    if (!connection) {
+      return res.status(404).json({
+        success: false,
+        message: 'Connection request not found',
+      });
+    }
+
+    connection.status = 'approved';
+    connection.isArchived = false;
+    await connection.save();
+
+    res.json({
+      success: true,
+      message: `Connection request from worker "${connection.worker?.name || 'Worker'}" approved successfully!`,
+      connection,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error approving connection request',
+    });
+  }
+});
+
+// POST /api/farmer/workers/connections/:id/reject - Reject pending worker connection request
+router.post('/workers/connections/:id/reject', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const connection = await WorkerConnection.findOne({
+      _id: req.params.id,
+      farmer: farmerId,
+    }).populate('worker', 'name email phone');
+
+    if (!connection) {
+      return res.status(404).json({
+        success: false,
+        message: 'Connection request not found',
+      });
+    }
+
+    connection.status = 'rejected';
+    await connection.save();
+
+    res.json({
+      success: true,
+      message: `Connection request rejected`,
+      connection,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error rejecting connection request',
+    });
+  }
+});
+
+// POST /api/farmer/workers/:id/revoke - Farmers can revoke worker access at any time
+router.post('/workers/:id/revoke', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const workerId = req.params.id;
+
+    let connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    if (!connection) {
+      const worker = await User.findById(workerId);
+      if (!worker) {
+        return res.status(404).json({ success: false, message: 'Worker not found' });
+      }
+      connection = await WorkerConnection.create({
+        farmer: farmerId,
+        worker: workerId,
+        status: 'revoked',
+        initiatedBy: 'farmer',
+      });
+    } else {
+      connection.status = 'revoked';
+      await connection.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Worker access to your farm has been revoked. The worker can no longer view or access your farm records.',
+      connection,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error revoking worker access',
+    });
+  }
+});
+
+// POST /api/farmer/workers/:id/reconnect - Restore access for a revoked worker
+router.post('/workers/:id/reconnect', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const workerId = req.params.id;
+
+    const connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    if (!connection) {
+      return res.status(404).json({ success: false, message: 'Connection record not found' });
+    }
+
+    connection.status = 'approved';
+    connection.isArchived = false;
+    await connection.save();
+
+    res.json({
+      success: true,
+      message: 'Worker access restored successfully!',
+      connection,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error reconnecting worker',
+    });
+  }
+});
+
+// GET /api/farmer/workers/:id/history - Comprehensive historical audit trail for worker on THIS farm
+router.get('/workers/:id/history', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const workerId = req.params.id;
+
+    const worker = await User.findById(workerId).lean();
+    if (!worker || worker.role !== 'worker') {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found',
+      });
+    }
+
+    const isConnected = await isWorkerConnected(farmerId, workerId);
+    const connection = await WorkerConnection.findOne({ farmer: farmerId, worker: workerId }).lean();
+
+    if (!isConnected && !connection) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker is not connected to your farm',
+      });
+    }
+
+    // Historical Attendance Records strictly isolated to this farmer
     const attendance = await Attendance.find({ worker: worker._id, farmer: farmerId })
       .sort({ date: -1, createdAt: -1 })
       .lean();
 
-    // Historical Payments Records
+    // Historical Payments Records strictly isolated to this farmer
     const payments = await Payment.find({ worker: worker._id, farmer: farmerId })
       .sort({ date: -1, createdAt: -1 })
       .lean();
 
-    // Historical Correction Requests
+    // Historical Correction Requests strictly isolated to this farmer
     const corrections = await CorrectionRequest.find({ worker: worker._id, farmer: farmerId })
       .sort({ createdAt: -1 })
       .lean();
@@ -569,7 +994,12 @@ router.get('/workers/:id/history', async (req, res) => {
 
     res.json({
       success: true,
-      worker,
+      worker: {
+        ...worker,
+        dailyWageRate: connection?.dailyWageRate || worker.dailyWageRate || 500,
+        specialization: connection?.specialization || worker.specialization || 'General Labor',
+        connectionStatus: connection?.status || 'approved',
+      },
       summary,
       attendance,
       payments,
@@ -583,38 +1013,57 @@ router.get('/workers/:id/history', async (req, res) => {
   }
 });
 
-// POST /api/farmer/workers/:id/archive - Archive worker only when all financial balances are settled
+// POST /api/farmer/workers/:id/archive - Archive worker on THIS farm when all financial balances are settled
 router.post('/workers/:id/archive', async (req, res) => {
   try {
     const farmerId = req.user._id;
-    const worker = await User.findOne({
-      _id: req.params.id,
-      farmerId,
-      role: 'worker',
-    });
+    const workerId = req.params.id;
 
-    if (!worker) {
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
       return res.status(404).json({
         success: false,
-        message: 'Worker not found or does not belong to your farm',
+        message: 'Worker not found',
       });
     }
 
-    if (worker.isArchived) {
+    let connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    if (!connection) {
+      if (worker.farmerId && worker.farmerId.equals(farmerId)) {
+        connection = await WorkerConnection.create({
+          farmer: farmerId,
+          worker: workerId,
+          status: 'approved',
+          dailyWageRate: worker.dailyWageRate,
+          specialization: worker.specialization,
+        });
+      } else {
+        return res.status(404).json({
+          success: false,
+          message: 'Worker not connected to your farm',
+        });
+      }
+    }
+
+    if (connection.isArchived) {
       return res.status(400).json({
         success: false,
-        message: `Worker "${worker.name}" is already archived`,
+        message: `Worker "${worker.name}" is already archived for your farm`,
       });
     }
 
-    // 1. Calculate financial settlement (all earned wages vs all paid disbursements)
+    // 1. Calculate financial settlement for THIS farm
     const attendanceData = await Attendance.aggregate([
-      { $match: { worker: worker._id } },
+      { $match: { worker: worker._id, farmer: farmerId } },
       { $group: { _id: null, totalEarned: { $sum: '$dailyWage' } } },
     ]);
 
     const paymentData = await Payment.aggregate([
-      { $match: { worker: worker._id } },
+      { $match: { worker: worker._id, farmer: farmerId } },
       { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
     ]);
 
@@ -622,46 +1071,62 @@ router.post('/workers/:id/archive', async (req, res) => {
     const totalPaid = paymentData[0]?.totalPaid || 0;
     const pendingWages = totalEarned - totalPaid;
 
-    // Must be completely settled!
     if (Math.abs(pendingWages) > 0.01) {
       return res.status(400).json({
         success: false,
-        message: `Cannot archive worker "${worker.name}". Outstanding financial balance is ₹${pendingWages.toLocaleString('en-IN')}. All wages, advances, and financial transactions must be settled before archiving.`,
+        message: `Cannot archive worker "${worker.name}". Outstanding financial balance for your farm is ₹${pendingWages.toLocaleString('en-IN')}. All wages and transactions must be settled before archiving.`,
         pendingWages,
         totalEarned,
         totalPaid,
       });
     }
 
-    // 2. Check for open correction requests
+    // 2. Check for open correction requests for THIS farm
     const pendingCorrections = await CorrectionRequest.countDocuments({
       worker: worker._id,
+      farmer: farmerId,
       status: 'pending',
     });
 
     if (pendingCorrections > 0) {
       return res.status(400).json({
         success: false,
-        message: `Cannot archive worker "${worker.name}". There are ${pendingCorrections} unresolved attendance/salary correction requests. Please review and resolve them before archiving.`,
+        message: `Cannot archive worker "${worker.name}". There are ${pendingCorrections} unresolved attendance/salary correction requests for your farm. Please review and resolve them before archiving.`,
         pendingCorrections,
       });
     }
 
-    // 3. Mark as archived and set status to settled (or user specified: 'settled' or 'inactive')
+    // 3. Mark connection as archived
     const { reason, status } = req.body;
-    worker.isArchived = true;
-    worker.archivedAt = new Date();
-    worker.status = status && ['settled', 'inactive'].includes(status) ? status : 'settled';
-    worker.archiveReason = reason ? reason.trim() : 'Accounts fully settled and worker archived';
+    connection.isArchived = true;
+    connection.archivedAt = new Date();
+    connection.status = status && ['settled', 'inactive'].includes(status) ? status : 'settled';
+    connection.archiveReason = reason ? reason.trim() : 'Accounts fully settled and worker archived';
+    await connection.save();
 
-    await worker.save();
+    // If legacy primary worker, maintain flag on User model as well
+    if (worker.farmerId && worker.farmerId.equals(farmerId)) {
+      worker.isArchived = true;
+      worker.archivedAt = connection.archivedAt;
+      worker.archiveReason = connection.archiveReason;
+      worker.status = connection.status;
+      await worker.save();
+    }
 
     res.json({
       success: true,
       message: `Worker "${worker.name}" has been successfully archived with settled status.`,
-      worker,
+      worker: {
+        ...worker.toJSON(),
+        isArchived: true,
+        archivedAt: connection.archivedAt,
+        archiveReason: connection.archiveReason,
+        status: connection.status,
+      },
+      connection,
     });
   } catch (error) {
+    console.error('Error archiving worker:', error);
     res.status(500).json({
       success: false,
       message: error.message || 'Error archiving worker',
@@ -669,24 +1134,42 @@ router.post('/workers/:id/archive', async (req, res) => {
   }
 });
 
-// POST /api/farmer/workers/:id/reactivate - Reactivate an archived worker
+// POST /api/farmer/workers/:id/reactivate - Reactivate an archived worker on THIS farm
 router.post('/workers/:id/reactivate', async (req, res) => {
   try {
     const farmerId = req.user._id;
-    const worker = await User.findOne({
-      _id: req.params.id,
-      farmerId,
-      role: 'worker',
-    });
+    const workerId = req.params.id;
 
-    if (!worker) {
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
       return res.status(404).json({
         success: false,
-        message: 'Worker not found or does not belong to your farm',
+        message: 'Worker not found',
       });
     }
 
-    if (!worker.isArchived) {
+    let connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    if (!connection && worker.farmerId && worker.farmerId.equals(farmerId)) {
+      connection = await WorkerConnection.create({
+        farmer: farmerId,
+        worker: workerId,
+        status: 'approved',
+        isArchived: worker.isArchived,
+      });
+    }
+
+    if (!connection) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not connected to your farm',
+      });
+    }
+
+    if (!connection.isArchived) {
       return res.status(400).json({
         success: false,
         message: `Worker "${worker.name}" is already active and not archived`,
@@ -695,20 +1178,36 @@ router.post('/workers/:id/reactivate', async (req, res) => {
 
     const { dailyWageRate } = req.body;
 
-    worker.isArchived = false;
-    worker.status = 'active';
-    worker.archivedAt = null;
-    worker.archiveReason = '';
+    connection.isArchived = false;
+    connection.status = 'approved';
+    connection.archivedAt = null;
+    connection.archiveReason = '';
     if (dailyWageRate !== undefined && !isNaN(dailyWageRate)) {
-      worker.dailyWageRate = Math.max(0, Number(dailyWageRate));
+      connection.dailyWageRate = Math.max(0, Number(dailyWageRate));
     }
+    await connection.save();
 
-    await worker.save();
+    if (worker.farmerId && worker.farmerId.equals(farmerId)) {
+      worker.isArchived = false;
+      worker.status = 'active';
+      worker.archivedAt = null;
+      worker.archiveReason = '';
+      if (dailyWageRate !== undefined && !isNaN(dailyWageRate)) {
+        worker.dailyWageRate = Math.max(0, Number(dailyWageRate));
+      }
+      await worker.save();
+    }
 
     res.json({
       success: true,
       message: `Worker "${worker.name}" reactivated successfully and returned to Active Workers list`,
-      worker,
+      worker: {
+        ...worker.toJSON(),
+        isArchived: false,
+        status: 'active',
+        dailyWageRate: connection.dailyWageRate,
+      },
+      connection,
     });
   } catch (error) {
     res.status(500).json({
@@ -718,67 +1217,130 @@ router.post('/workers/:id/reactivate', async (req, res) => {
   }
 });
 
-// POST /api/farmer/workers - Add new worker
+// POST /api/farmer/workers - Send invitation to registered worker by email
 router.post('/workers', async (req, res) => {
   try {
-    const { name, email, password, phone, dailyWageRate, specialization, status } = req.body;
+    const { email, dailyWageRate, specialization, notes } = req.body;
 
-    if (!name || !email || !password) {
+    if (!email || !email.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Name, email, and password are required',
+        message: 'Worker email address is required',
       });
     }
 
-    const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
-    if (existingUser) {
+    const cleanEmail = email.toLowerCase().trim();
+    const existingUser = await User.findOne({ email: cleanEmail });
+
+    if (!existingUser) {
       return res.status(400).json({
         success: false,
-        message: 'An account with this email already exists',
+        message: `No registered worker found with email "${cleanEmail}". Workers must register their own account independently before they can be added or invited to your farm.`,
       });
     }
 
-    const validStatus = ['active', 'inactive', 'settled'].includes(status) ? status : 'active';
+    if (existingUser.role !== 'worker') {
+      return res.status(400).json({
+        success: false,
+        message: `The account with email ${cleanEmail} is a registered farmer, not a worker.`,
+      });
+    }
 
-    const worker = await User.create({
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      password,
-      role: 'worker',
-      farmerId: req.user._id,
-      phone: phone ? phone.trim() : '',
-      dailyWageRate: dailyWageRate ? Number(dailyWageRate) : 500,
-      specialization: specialization ? specialization.trim() : 'General Labor',
-      status: validStatus,
-      isArchived: false,
+    let connection = await WorkerConnection.findOne({
+      farmer: req.user._id,
+      worker: existingUser._id,
     });
 
-    res.status(201).json({
+    if (connection && connection.status === 'approved' && !connection.isArchived) {
+      return res.status(400).json({
+        success: false,
+        message: `Worker "${existingUser.name}" (${existingUser.email}) is already connected to your farm.`,
+      });
+    }
+
+    if (connection && connection.status === 'pending') {
+      return res.status(400).json({
+        success: false,
+        message: `An invitation is already pending for worker "${existingUser.name}". Waiting for worker acceptance.`,
+      });
+    }
+
+    const wageRate = dailyWageRate ? Number(dailyWageRate) : (existingUser.dailyWageRate || 500);
+    const spec = specialization ? specialization.trim() : (existingUser.specialization || 'General Labor');
+
+    if (connection) {
+      connection.status = 'pending';
+      connection.initiatedBy = 'farmer';
+      connection.isArchived = false;
+      connection.archivedAt = null;
+      connection.archiveReason = '';
+      connection.dailyWageRate = wageRate;
+      connection.specialization = spec;
+      if (notes) connection.notes = notes.trim();
+      await connection.save();
+    } else {
+      connection = await WorkerConnection.create({
+        farmer: req.user._id,
+        worker: existingUser._id,
+        status: 'pending',
+        dailyWageRate: wageRate,
+        specialization: spec,
+        initiatedBy: 'farmer',
+        notes: notes ? notes.trim() : '',
+      });
+    }
+
+    return res.status(201).json({
       success: true,
-      message: `Worker "${worker.name}" added successfully`,
-      worker,
+      message: `Invitation sent to "${existingUser.name}" (${existingUser.email}) successfully! Waiting for worker acceptance.`,
+      worker: {
+        ...existingUser.toJSON(),
+        dailyWageRate: connection.dailyWageRate,
+        specialization: connection.specialization,
+      },
+      connection,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || 'Error creating worker',
+      message: error.message || 'Error processing worker invitation',
     });
   }
 });
 
-// PUT /api/farmer/workers/:id - Update worker
+// PUT /api/farmer/workers/:id - Update worker and connection details
 router.put('/workers/:id', async (req, res) => {
   try {
-    const worker = await User.findOne({
-      _id: req.params.id,
-      farmerId: req.user._id,
-      role: 'worker',
-    });
+    const farmerId = req.user._id;
+    const workerId = req.params.id;
 
-    if (!worker) {
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
       return res.status(404).json({
         success: false,
-        message: 'Worker not found or does not belong to your farm',
+        message: 'Worker not found',
+      });
+    }
+
+    let connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    if (!connection && worker.farmerId && worker.farmerId.equals(farmerId)) {
+      connection = await WorkerConnection.create({
+        farmer: farmerId,
+        worker: workerId,
+        status: 'approved',
+        dailyWageRate: worker.dailyWageRate,
+        specialization: worker.specialization,
+      });
+    }
+
+    if (!connection) {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker is not connected to your farm',
       });
     }
 
@@ -786,21 +1348,31 @@ router.put('/workers/:id', async (req, res) => {
 
     if (name) worker.name = name.trim();
     if (phone !== undefined) worker.phone = phone.trim();
-    if (dailyWageRate !== undefined) worker.dailyWageRate = Number(dailyWageRate);
-    if (specialization) worker.specialization = specialization.trim();
-    if (status && ['active', 'inactive', 'settled'].includes(status)) {
-      worker.status = status;
-    }
     if (password && password.trim().length >= 6) {
       worker.password = password.trim();
     }
-
     await worker.save();
+
+    if (dailyWageRate !== undefined) connection.dailyWageRate = Number(dailyWageRate);
+    if (specialization) connection.specialization = specialization.trim();
+    if (status && ['active', 'inactive', 'settled'].includes(status)) {
+      connection.status = status === 'inactive' ? 'revoked' : 'approved';
+      if (worker.farmerId && worker.farmerId.equals(farmerId)) {
+        worker.status = status;
+        await worker.save();
+      }
+    }
+    await connection.save();
 
     res.json({
       success: true,
       message: 'Worker details updated successfully',
-      worker,
+      worker: {
+        ...worker.toJSON(),
+        dailyWageRate: connection.dailyWageRate,
+        specialization: connection.specialization,
+      },
+      connection,
     });
   } catch (error) {
     res.status(500).json({
@@ -810,15 +1382,13 @@ router.put('/workers/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/farmer/workers/:id - Remove or deactivate worker
+// DELETE /api/farmer/workers/:id - Remove or revoke worker connection
 router.delete('/workers/:id', async (req, res) => {
   try {
-    const worker = await User.findOne({
-      _id: req.params.id,
-      farmerId: req.user._id,
-      role: 'worker',
-    });
+    const farmerId = req.user._id;
+    const workerId = req.params.id;
 
+    const worker = await User.findById(workerId);
     if (!worker) {
       return res.status(404).json({
         success: false,
@@ -826,26 +1396,35 @@ router.delete('/workers/:id', async (req, res) => {
       });
     }
 
-    // Check if worker has existing attendance or payment records
-    const attendanceCount = await Attendance.countDocuments({ worker: worker._id });
-    const paymentCount = await Payment.countDocuments({ worker: worker._id });
+    const connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+    });
+
+    // Check if worker has existing attendance or payment records on THIS farm
+    const attendanceCount = await Attendance.countDocuments({ worker: worker._id, farmer: farmerId });
+    const paymentCount = await Payment.countDocuments({ worker: worker._id, farmer: farmerId });
 
     // Enforce "Never permanently delete historical financial records"
-    if (attendanceCount > 0 || paymentCount > 0 || worker.isArchived) {
-      worker.status = 'inactive';
-      await worker.save();
+    if (attendanceCount > 0 || paymentCount > 0 || (connection && connection.isArchived)) {
+      if (connection) {
+        connection.status = 'revoked';
+        await connection.save();
+      }
       return res.json({
         success: true,
-        message: 'Worker historical financial and attendance records are permanently preserved. Worker marked as inactive.',
+        message: 'Worker historical financial and attendance records for your farm are permanently preserved. Worker access revoked.',
         deactivated: true,
       });
     }
 
-    await User.findByIdAndDelete(worker._id);
+    if (connection) {
+      await WorkerConnection.findByIdAndDelete(connection._id);
+    }
 
     res.json({
       success: true,
-      message: 'Worker deleted successfully',
+      message: 'Worker connection removed successfully',
       deleted: true,
     });
   } catch (error) {
@@ -1115,21 +1694,31 @@ router.post('/attendance', async (req, res) => {
       });
     }
 
-    // Verify worker belongs to this farmer
-    const worker = await User.findOne({
-      _id: workerId,
-      farmerId: req.user._id,
-      role: 'worker',
+    // Verify worker belongs to this farmer via approved connection or legacy assignment
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found',
+      });
+    }
+
+    const connection = await WorkerConnection.findOne({
+      farmer: req.user._id,
+      worker: workerId,
+      status: 'approved',
     });
 
-    if (!worker) {
+    const isLegacy = worker.farmerId && worker.farmerId.equals(req.user._id);
+
+    if (!connection && !isLegacy) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found or not assigned to your farm',
       });
     }
 
-    if (worker.isArchived) {
+    if ((connection && connection.isArchived) || (!connection && worker.isArchived)) {
       return res.status(400).json({
         success: false,
         message: `Cannot record attendance for archived worker "${worker.name}". Please reactivate the worker first if they have returned for work.`,
@@ -1138,7 +1727,7 @@ router.post('/attendance', async (req, res) => {
 
     const wageRate = customWageRate !== undefined && customWageRate !== ''
       ? Number(customWageRate)
-      : worker.dailyWageRate || 500;
+      : (connection?.dailyWageRate || worker.dailyWageRate || 500);
 
     // Calculate dailyWage based on status
     let calculatedWage = 0;
@@ -1351,13 +1940,23 @@ router.post('/payments', async (req, res) => {
       });
     }
 
-    const worker = await User.findOne({
-      _id: workerId,
-      farmerId: req.user._id,
-      role: 'worker',
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
+      return res.status(404).json({
+        success: false,
+        message: 'Worker not found',
+      });
+    }
+
+    const connection = await WorkerConnection.findOne({
+      farmer: req.user._id,
+      worker: workerId,
+      status: 'approved',
     });
 
-    if (!worker) {
+    const isLegacy = worker.farmerId && worker.farmerId.equals(req.user._id);
+
+    if (!connection && !isLegacy) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found or not assigned to your farm',
@@ -1669,7 +2268,198 @@ router.get('/sales', async (req, res) => {
   }
 });
 
-// POST /api/farmer/sales - Record crop sale
+// POST /api/farmer/sales/scan-receipt - Upload and extract crop sale receipt details using GridFS and OCR
+router.post('/sales/scan-receipt', (req, res) => {
+  receiptUpload.single('receipt')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'File upload failed',
+      });
+    }
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a receipt image or PDF file to scan',
+      });
+    }
+
+    try {
+      const ext = path.extname(req.file.originalname).toLowerCase();
+      const cleanBase = path.basename(req.file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 30);
+      const uniqueName = `receipt_${req.user._id}_${Date.now()}_${cleanBase}${ext}`;
+
+      // 1. Store in MongoDB GridFS bucket 'receipts'
+      const gridfsDoc = await uploadReceiptToGridFS({
+        buffer: req.file.buffer,
+        filename: uniqueName,
+        mimetype: req.file.mimetype,
+        farmerId: req.user._id,
+        originalName: req.file.originalname,
+        size: req.file.size,
+      });
+
+      // 2. Extract OCR data using buffer directly
+      const extracted = await extractReceiptData(req.file.buffer, req.file.mimetype, req.file.originalname);
+
+      const receiptUrl = `/api/farmer/sales/receipts/${gridfsDoc._id}`;
+
+      res.json({
+        success: true,
+        message: 'Receipt scanned and data extracted successfully!',
+        receipt: {
+          fileId: gridfsDoc._id,
+          receiptFileId: gridfsDoc._id,
+          url: receiptUrl,
+          filename: gridfsDoc.filename,
+          originalName: req.file.originalname,
+          mimeType: req.file.mimetype,
+          size: req.file.size,
+        },
+        extracted,
+      });
+    } catch (ocrErr) {
+      console.error('[CropSale OCR Scan Error]', ocrErr);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to process receipt OCR: ' + (ocrErr.message || 'Unknown error'),
+      });
+    }
+  });
+});
+
+// GET /api/farmer/sales/receipts/:filename - Securely stream receipt from GridFS (or legacy disk fallback) with farmer isolation
+router.get('/sales/receipts/:filename', async (req, res) => {
+  try {
+    const rawIdentifier = req.params.filename;
+    const farmerIdStr = req.user._id.toString();
+
+    // 1. Check MongoDB GridFS bucket 'receipts' first
+    const gridFile = await findReceiptFile(rawIdentifier);
+    if (gridFile) {
+      const ownerFarmerId = gridFile.metadata?.farmerId ? gridFile.metadata.farmerId.toString() : null;
+      let isAuthorized = (ownerFarmerId === farmerIdStr);
+
+      if (!isAuthorized) {
+        // Also check if any CropSale owned by this farmer links to this GridFS file
+        const saleWithGridReceipt = await CropSale.findOne({
+          farmer: req.user._id,
+          $or: [
+            { receiptFileId: gridFile._id },
+            { receiptUrl: { $regex: gridFile._id.toString() } },
+            { receiptUrl: { $regex: (gridFile.filename || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } },
+          ],
+        }).lean();
+        if (saleWithGridReceipt) isAuthorized = true;
+      }
+
+      if (!isAuthorized) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: You are not authorized to view this receipt document.',
+        });
+      }
+
+      const contentType = gridFile.contentType || gridFile.metadata?.mimeType || 'application/octet-stream';
+      const originalName = (gridFile.metadata?.originalName || gridFile.filename || 'receipt').replace(/[^\w.-]/g, '_');
+
+      res.setHeader('Content-Type', contentType);
+      if (gridFile.length) {
+        res.setHeader('Content-Length', gridFile.length);
+      }
+
+      if (req.query.download === '1' || req.query.download === 'true') {
+        res.setHeader('Content-Disposition', `attachment; filename="${originalName}"`);
+      } else {
+        res.setHeader('Content-Disposition', `inline; filename="${originalName}"`);
+      }
+
+      const downloadStream = openDownloadStream(gridFile._id);
+      downloadStream.on('error', (streamErr) => {
+        console.error('[GridFS Download Stream Error]', streamErr);
+        if (!res.headersSent) {
+          res.status(500).json({ success: false, message: 'Stream error: ' + streamErr.message });
+        }
+      });
+
+      return downloadStream.pipe(res);
+    }
+
+    // 2. Backward Compatibility: Check legacy local file on server disk
+    const rawFilename = path.basename(rawIdentifier);
+    const fullPath = path.join(uploadDir, rawFilename);
+
+    // Check if filename was created for this farmer OR belongs to a CropSale for this farmer
+    const isOwnerByPrefix = rawFilename.includes(`_${farmerIdStr}_`);
+    const safeRegex = rawFilename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const saleWithReceipt = await CropSale.findOne({
+      farmer: req.user._id,
+      receiptUrl: { $regex: safeRegex },
+    }).lean();
+
+    if (!isOwnerByPrefix && !saleWithReceipt) {
+      // Check if file belongs to another farmer -> 403 Forbidden
+      const otherFarmerSale = await CropSale.findOne({
+        receiptUrl: { $regex: safeRegex },
+      }).lean();
+      if (otherFarmerSale || fs.existsSync(fullPath)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: You are not authorized to view this receipt document.',
+        });
+      }
+
+      return res.status(404).json({
+        success: false,
+        message: 'Receipt file not found on server or GridFS.',
+      });
+    }
+
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Receipt file not found on server or GridFS.',
+      });
+    }
+
+    const ext = path.extname(rawFilename).toLowerCase();
+    const mimeTypes = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.pdf': 'application/pdf',
+    };
+    const contentType = saleWithReceipt?.receiptMimeType || mimeTypes[ext] || 'application/octet-stream';
+    const originalName = (saleWithReceipt?.receiptOriginalName || rawFilename).replace(/[^\w.-]/g, '_');
+
+    if (req.query.download === '1' || req.query.download === 'true') {
+      return res.download(fullPath, originalName, (err) => {
+        if (err && !res.headersSent) {
+          console.error('[Receipt Download Error]', err);
+          res.status(500).json({
+            success: false,
+            message: 'Download failed: ' + err.message,
+          });
+        }
+      });
+    }
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${originalName}"`);
+    return res.sendFile(fullPath);
+  } catch (error) {
+    console.error('[Receipt Retrieval Error]', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching receipt: ' + error.message,
+    });
+  }
+});
+
+// POST /api/farmer/sales - Record crop sale (manual or OCR confirmed)
 router.post('/sales', async (req, res) => {
   try {
     const {
@@ -1685,6 +2475,13 @@ router.post('/sales', async (req, res) => {
       paymentStatus,
       amountReceived,
       notes,
+      receiptUrl,
+      receiptFileId,
+      receiptOriginalName,
+      receiptMimeType,
+      receiptSize,
+      ocrExtracted,
+      ocrData,
     } = req.body;
 
     if (!cropName || !quantity || !unitPrice) {
@@ -1697,10 +2494,19 @@ router.post('/sales', async (req, res) => {
     const qty = Number(quantity);
     const price = Number(unitPrice);
     const calculatedRevenue = Math.round(qty * price * 100) / 100;
+    const finalRevenue = (req.body.totalRevenue !== undefined && req.body.totalRevenue !== null && !isNaN(Number(req.body.totalRevenue)) && Number(req.body.totalRevenue) > 0)
+      ? Number(req.body.totalRevenue)
+      : calculatedRevenue;
 
     let received = amountReceived !== undefined ? Number(amountReceived) : 0;
     if (paymentStatus === 'received' && received === 0) {
-      received = calculatedRevenue;
+      received = finalRevenue;
+    }
+
+    let finalReceiptFileId = receiptFileId || null;
+    if (!finalReceiptFileId && receiptUrl) {
+      const match = String(receiptUrl).match(/\/receipts\/([a-f\d]{24})/i);
+      if (match) finalReceiptFileId = match[1];
     }
 
     const sale = await CropSale.create({
@@ -1712,12 +2518,19 @@ router.post('/sales', async (req, res) => {
       quantity: qty,
       unit: unit || 'quintal',
       unitPrice: price,
-      totalRevenue: calculatedRevenue,
-      buyerName: buyerName ? buyerName.trim() : 'Local APMC Mandi',
+      totalRevenue: finalRevenue,
+      buyerName: buyerName ? buyerName.trim() : '',
       buyerContact: buyerContact ? buyerContact.trim() : '',
       paymentStatus: paymentStatus || 'received',
       amountReceived: received,
       notes: notes ? notes.trim() : '',
+      receiptUrl: receiptUrl ? receiptUrl.trim() : '',
+      receiptFileId: finalReceiptFileId,
+      receiptOriginalName: receiptOriginalName ? receiptOriginalName.trim() : '',
+      receiptMimeType: receiptMimeType ? receiptMimeType.trim() : '',
+      receiptSize: receiptSize ? Number(receiptSize) : 0,
+      ocrExtracted: Boolean(ocrExtracted),
+      ocrData: ocrData || null,
     });
 
     res.status(201).json({
@@ -1761,6 +2574,12 @@ router.put('/sales/:id', async (req, res) => {
       paymentStatus,
       amountReceived,
       notes,
+      receiptUrl,
+      receiptOriginalName,
+      receiptMimeType,
+      receiptSize,
+      ocrExtracted,
+      ocrData,
     } = req.body;
 
     if (cropName) sale.cropName = cropName.trim();
@@ -1774,6 +2593,18 @@ router.put('/sales/:id', async (req, res) => {
     if (buyerContact !== undefined) sale.buyerContact = buyerContact.trim();
     if (paymentStatus) sale.paymentStatus = paymentStatus;
     if (notes !== undefined) sale.notes = notes.trim();
+    if (receiptUrl !== undefined) sale.receiptUrl = receiptUrl.trim();
+    if (req.body.receiptFileId !== undefined) {
+      sale.receiptFileId = req.body.receiptFileId || null;
+    } else if (receiptUrl !== undefined && receiptUrl) {
+      const match = String(receiptUrl).match(/\/receipts\/([a-f\d]{24})/i);
+      if (match) sale.receiptFileId = match[1];
+    }
+    if (receiptOriginalName !== undefined) sale.receiptOriginalName = receiptOriginalName.trim();
+    if (receiptMimeType !== undefined) sale.receiptMimeType = receiptMimeType.trim();
+    if (receiptSize !== undefined) sale.receiptSize = Number(receiptSize);
+    if (ocrExtracted !== undefined) sale.ocrExtracted = Boolean(ocrExtracted);
+    if (ocrData !== undefined) sale.ocrData = ocrData;
 
     sale.totalRevenue = Math.round(sale.quantity * sale.unitPrice * 100) / 100;
     if (amountReceived !== undefined) {

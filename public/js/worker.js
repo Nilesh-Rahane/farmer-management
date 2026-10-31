@@ -3,9 +3,13 @@
  */
 const WorkerDashboard = (() => {
   let workerChartInstance = null;
+  let farmConnections = [];
+  let currentActiveFarmerId = null;
 
   const init = async () => {
     bindEvents();
+    await loadWorkerInvitations();
+    await loadFarmerConnections();
     await loadWorkerData();
   };
 
@@ -23,10 +27,39 @@ const WorkerDashboard = (() => {
     if (refreshBtn) {
       refreshBtn.addEventListener('click', async () => {
         refreshBtn.classList.add('spin-anim');
+        await loadWorkerInvitations();
+        await loadFarmerConnections();
         await loadActiveTab();
         setTimeout(() => refreshBtn.classList.remove('spin-anim'), 600);
         App.showToast('Your attendance & wage balance synced with MongoDB', 'success');
       });
+    }
+
+    // Farm Switcher Dropdown Listener
+    const farmSelect = document.getElementById('worker-farm-select');
+    if (farmSelect) {
+      farmSelect.addEventListener('change', async (e) => {
+        const farmerId = e.target.value;
+        if (farmerId && farmerId !== currentActiveFarmerId) {
+          await switchFarmer(farmerId);
+        }
+      });
+    }
+
+    // Connect to Farm Modals
+    const btnRequestFarm = document.getElementById('btn-worker-request-farm');
+    if (btnRequestFarm) {
+      btnRequestFarm.addEventListener('click', () => openRequestFarmModal());
+    }
+
+    const btnRequestFarmAlert = document.getElementById('btn-worker-request-farm-alert');
+    if (btnRequestFarmAlert) {
+      btnRequestFarmAlert.addEventListener('click', () => openRequestFarmModal());
+    }
+
+    const formRequestFarm = document.getElementById('form-worker-request-farm');
+    if (formRequestFarm) {
+      formRequestFarm.addEventListener('submit', handleRequestFarmSubmit);
     }
 
     // Attendance Filters
@@ -63,6 +96,154 @@ const WorkerDashboard = (() => {
     });
   };
 
+  const loadFarmerConnections = async () => {
+    try {
+      const res = await API.worker.getFarmers();
+      farmConnections = res.connections || [];
+      currentActiveFarmerId = res.activeFarmerId || API.worker.getSelectedFarmerId();
+
+      const approved = res.approvedFarms || [];
+      const pending = res.pendingFarms || [];
+      const revoked = res.revokedFarms || [];
+
+      const selectEl = document.getElementById('worker-farm-select');
+      const chipsEl = document.getElementById('worker-farm-chips');
+      const alertEl = document.getElementById('worker-no-farm-alert');
+      const emailEl = document.getElementById('worker-alert-email');
+
+      if (emailEl && App.currentUser) {
+        emailEl.textContent = App.currentUser.email || '';
+      }
+
+      if (approved.length === 0) {
+        if (alertEl) alertEl.style.display = 'block';
+        if (selectEl) {
+          selectEl.innerHTML = '<option value="">No Approved Farms</option>';
+          selectEl.disabled = true;
+        }
+        if (chipsEl) {
+          chipsEl.innerHTML = `
+            <div style="font-size:0.82rem; color:var(--slate-500); padding: 4px 8px;">
+              ${pending.length > 0 ? `<i class="fas fa-clock text-warning"></i> ${pending.length} pending connection request(s) awaiting farmer approval` : 'No farm connections yet. Click "Connect Farm" to send a request.'}
+            </div>`;
+        }
+        return false;
+      }
+
+      if (alertEl) alertEl.style.display = 'none';
+
+      // Ensure active farmer is one of the approved
+      const hasActive = approved.some((c) => String(c.farmer._id) === String(currentActiveFarmerId));
+      if (!hasActive && approved.length > 0) {
+        currentActiveFarmerId = String(approved[0].farmer._id);
+        API.worker.setSelectedFarmerId(currentActiveFarmerId);
+      }
+
+      // Populate Select
+      if (selectEl) {
+        selectEl.disabled = false;
+        selectEl.innerHTML = approved
+          .map((c) => {
+            const f = c.farmer;
+            const isSelected = String(f._id) === String(currentActiveFarmerId) ? 'selected' : '';
+            return `<option value="${f._id}" ${isSelected}>${f.farmName || f.name} (${f.name}) - ₹${c.dailyWageRate}/day</option>`;
+          })
+          .join('');
+      }
+
+      // Populate Chips
+      if (chipsEl) {
+        let chipsHtml = approved
+          .map((c) => {
+            const f = c.farmer;
+            const isActive = String(f._id) === String(currentActiveFarmerId);
+            return `
+              <div class="farm-chip ${isActive ? 'active' : ''}" data-farmer-id="${f._id}">
+                <i class="fas fa-tractor"></i>
+                <span>${f.farmName || f.name}</span>
+                <span class="farm-chip-rate">₹${c.dailyWageRate}/day</span>
+              </div>
+            `;
+          })
+          .join('');
+
+        if (pending.length > 0) {
+          chipsHtml += pending
+            .map((c) => `
+              <div class="farm-chip" style="opacity:0.75; border-style:dashed; cursor:default;" title="Pending Approval">
+                <i class="fas fa-clock text-warning"></i>
+                <span>${c.farmer?.farmName || c.farmer?.name || 'Farm'}</span>
+                <span class="badge badge-warning" style="font-size:0.7rem;">Pending</span>
+              </div>
+            `)
+            .join('');
+        }
+
+        chipsEl.innerHTML = chipsHtml;
+
+        // Bind chip click events
+        chipsEl.querySelectorAll('.farm-chip[data-farmer-id]').forEach((chip) => {
+          chip.addEventListener('click', async (e) => {
+            const farmerId = chip.dataset.farmerId;
+            if (farmerId && farmerId !== currentActiveFarmerId) {
+              await switchFarmer(farmerId);
+            }
+          });
+        });
+      }
+
+      return true;
+    } catch (err) {
+      console.error('Error loading farmer connections:', err);
+      return false;
+    }
+  };
+
+  const switchFarmer = async (farmerId) => {
+    currentActiveFarmerId = farmerId;
+    API.worker.setSelectedFarmerId(farmerId);
+    App.showToast('Switching farm view...', 'info');
+
+    // Update select dropdown
+    const selectEl = document.getElementById('worker-farm-select');
+    if (selectEl) selectEl.value = farmerId;
+
+    // Update active chip classes
+    document.querySelectorAll('.farm-chip[data-farmer-id]').forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.farmerId === farmerId);
+    });
+
+    await loadActiveTab();
+  };
+
+  const openRequestFarmModal = () => {
+    const input = document.getElementById('request-farmer-email');
+    const notes = document.getElementById('request-farm-notes');
+    if (input) input.value = '';
+    if (notes) notes.value = '';
+    App.openModal('modal-worker-request-farm');
+  };
+
+  const handleRequestFarmSubmit = async (e) => {
+    e.preventDefault();
+    const farmerEmail = document.getElementById('request-farmer-email')?.value.trim();
+    const notes = document.getElementById('request-farm-notes')?.value.trim();
+
+    if (!farmerEmail) {
+      App.showToast('Please enter the farmer email', 'warning');
+      return;
+    }
+
+    try {
+      const res = await API.worker.requestConnection(farmerEmail, notes);
+      App.closeModal('modal-worker-request-farm');
+      App.showToast(res.message || 'Connection request sent successfully!', 'success');
+      await loadFarmerConnections();
+    } catch (err) {
+      App.showToast(err.message || 'Error sending request', 'error');
+    }
+  };
+
   const switchTab = (tabId) => {
     document.querySelectorAll('.worker-nav-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tabId);
@@ -91,9 +272,9 @@ const WorkerDashboard = (() => {
   const loadWorkerData = async () => {
     try {
       const res = await API.worker.getDashboard();
-      const m = res.metrics;
-      const w = res.worker;
-      const f = res.farmInfo;
+      const m = res.metrics || { totalEarned: 0, totalReceived: 0, pendingWages: 0, totalWorkdays: 0, totalHours: 0, overtimeDays: 0 };
+      const w = res.worker || {};
+      const f = res.farmInfo || null;
 
       // Populate Worker Hero Card
       const nameEl = document.getElementById('worker-hero-name');
@@ -101,12 +282,16 @@ const WorkerDashboard = (() => {
       const farmEl = document.getElementById('worker-hero-farm');
       const avatarEl = document.getElementById('worker-hero-avatar');
 
-      if (nameEl) nameEl.textContent = w.name;
-      if (specEl) specEl.textContent = `${w.specialization || 'Farm Worker'} • Daily Wage Rate: ₹${w.dailyWageRate}/day`;
-      if (farmEl && f) {
-        farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${f.farmName}</strong> (${f.farmLocation || 'Farm'}) • Farmer: <strong>${f.farmerName}</strong>`;
+      if (nameEl && w.name) nameEl.textContent = w.name;
+      if (specEl) specEl.textContent = `${w.specialization || 'Farm Worker'} • Daily Wage Rate: ₹${w.dailyWageRate || 0}/day`;
+      if (farmEl) {
+        if (f) {
+          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${f.farmName}</strong> (${f.farmLocation || 'Farm'}) • Farmer: <strong>${f.farmerName}</strong>`;
+        } else {
+          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <em>No approved farm selected</em>`;
+        }
       }
-      if (avatarEl) {
+      if (avatarEl && w.name) {
         avatarEl.textContent = w.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
       }
 
@@ -135,7 +320,11 @@ const WorkerDashboard = (() => {
       renderRecentPayments(res.recentPayments);
     } catch (err) {
       console.error('Error loading worker dashboard:', err);
-      App.showToast('Failed to load worker dashboard details', 'error');
+      if (err.message && err.message.includes('No approved farm connection')) {
+        document.getElementById('worker-no-farm-alert').style.display = 'block';
+      } else {
+        App.showToast('Failed to load worker dashboard details', 'error');
+      }
     }
   };
 
@@ -542,6 +731,80 @@ const WorkerDashboard = (() => {
     }
   };
 
+  const loadWorkerInvitations = async () => {
+    const cardEl = document.getElementById('worker-invitations-card');
+    const listEl = document.getElementById('worker-invitations-list');
+    const countEl = document.getElementById('worker-invitations-count');
+    if (!cardEl || !listEl) return;
+
+    try {
+      const res = await API.worker.getInvitations();
+      const invitations = res.invitations || [];
+
+      if (countEl) countEl.textContent = invitations.length;
+
+      if (invitations.length === 0) {
+        cardEl.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+      }
+
+      cardEl.style.display = 'block';
+      listEl.innerHTML = invitations
+        .map((inv) => {
+          return `
+            <div class="invitation-card">
+              <div class="invitation-info">
+                <h5><i class="fas fa-tractor text-primary"></i> ${inv.farmName} ${inv.farmLocation ? `(${inv.farmLocation})` : ''}</h5>
+                <div class="invitation-meta">
+                  <span><strong>Farmer:</strong> ${inv.farmerName}</span>
+                  <span class="invitation-rate"><i class="fas fa-money-bill-wave"></i> ₹${inv.dailyWageRate}/day</span>
+                  <span><strong>Role:</strong> ${inv.specialization || 'General Labor'}</span>
+                  ${inv.farmerPhone ? `<span><i class="fas fa-phone fa-xs"></i> ${inv.farmerPhone}</span>` : ''}
+                </div>
+                ${inv.notes ? `<div style="font-size:0.8rem; color:var(--slate-600); margin-top:6px; font-style:italic;">"${inv.notes}"</div>` : ''}
+              </div>
+              <div class="invitation-actions">
+                <button type="button" class="btn btn-sm btn-success" onclick="WorkerDashboard.acceptInvitation('${inv.connectionId}', '${inv.farmName}')">
+                  <i class="fas fa-check"></i> Accept Invitation
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="WorkerDashboard.rejectInvitation('${inv.connectionId}', '${inv.farmName}')">
+                  <i class="fas fa-times"></i> Reject
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } catch (err) {
+      console.error('Error loading worker invitations:', err);
+    }
+  };
+
+  const acceptInvitation = async (connectionId, farmName) => {
+    try {
+      const res = await API.worker.acceptInvitation(connectionId);
+      App.showToast(res.message || `Invitation accepted! Connected to ${farmName}.`, 'success');
+      await loadWorkerInvitations();
+      await loadFarmerConnections();
+      await loadWorkerData();
+    } catch (err) {
+      App.showToast(err.message || 'Error accepting invitation', 'error');
+    }
+  };
+
+  const rejectInvitation = async (connectionId, farmName) => {
+    if (!confirm(`Are you sure you want to decline the invitation from "${farmName}"?`)) return;
+
+    try {
+      const res = await API.worker.rejectInvitation(connectionId);
+      App.showToast(res.message || `Invitation from ${farmName} declined.`, 'info');
+      await loadWorkerInvitations();
+    } catch (err) {
+      App.showToast(err.message || 'Error rejecting invitation', 'error');
+    }
+  };
+
   return {
     init,
     loadWorkerData,
@@ -549,5 +812,8 @@ const WorkerDashboard = (() => {
     openCorrectionModal,
     requestAttendanceCorrection,
     loadWorkerCorrections,
+    loadWorkerInvitations,
+    acceptInvitation,
+    rejectInvitation,
   };
 })();

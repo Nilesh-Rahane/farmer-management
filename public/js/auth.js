@@ -33,21 +33,12 @@ const Auth = (() => {
   };
 
   const setMode = (mode) => {
-    // Worker portal only supports login mode
-    if (currentRole === 'worker' && mode === 'register') {
-      currentAuthMode = 'login';
-    } else {
-      currentAuthMode = mode;
-    }
+    currentAuthMode = mode;
     renderAuthUI();
   };
 
   const setRole = (role) => {
     currentRole = role;
-    // Worker portal does not have a registration option
-    if (role === 'worker') {
-      currentAuthMode = 'login';
-    }
     renderAuthUI();
   };
 
@@ -60,35 +51,49 @@ const Auth = (() => {
     const btnRegisterTab = document.getElementById('btn-mode-register');
     const labelModeRegister = document.getElementById('label-mode-register');
     const labelRegName = document.getElementById('label-reg-name');
+    const inputRegName = document.getElementById('reg-name');
     const farmerFields = document.getElementById('reg-farmer-fields');
     const workerNotice = document.getElementById('worker-login-notice');
+    const workerRegisterInfo = document.getElementById('worker-register-info');
+    const loginBtnSubmit = document.getElementById('login-btn-submit');
+    const btnSubmitRegister = document.getElementById('btn-submit-register');
 
     // Update active role tab buttons
     if (farmerTab) farmerTab.classList.toggle('active', currentRole === 'farmer');
     if (workerTab) workerTab.classList.toggle('active', currentRole === 'worker');
 
-    // Role-specific display: Worker portal has NO register option
+    // Role-specific display
     if (currentRole === 'worker') {
-      if (btnRegisterTab) btnRegisterTab.style.display = 'none';
-      if (workerNotice) workerNotice.style.display = 'block';
-      currentAuthMode = 'login';
+      if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
+      if (workerNotice) {
+        workerNotice.style.display = 'block';
+        workerNotice.innerHTML = '<i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don\'t have an account yet, click the <strong>Create Account</strong> tab above to register.';
+      }
+      if (workerRegisterInfo) workerRegisterInfo.style.display = 'block';
+      if (labelModeRegister) labelModeRegister.textContent = 'Create Account';
+      if (labelRegName) labelRegName.textContent = 'Worker Full Name *';
+      if (inputRegName) inputRegName.placeholder = 'e.g. Vikram Shinde';
+      if (farmerFields) farmerFields.style.display = 'none';
+      if (loginBtnSubmit) loginBtnSubmit.innerHTML = 'Sign In as Worker <i class="fas fa-arrow-right"></i>';
+      if (btnSubmitRegister) btnSubmitRegister.innerHTML = 'Create Worker Account <i class="fas fa-user-plus"></i>';
     } else {
       if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
       if (workerNotice) workerNotice.style.display = 'none';
-      if (labelModeRegister) labelModeRegister.textContent = 'Register New Farm';
+      if (workerRegisterInfo) workerRegisterInfo.style.display = 'none';
+      if (labelModeRegister) labelModeRegister.textContent = 'Create Account';
       if (labelRegName) labelRegName.textContent = 'Farmer Full Name *';
+      if (inputRegName) inputRegName.placeholder = 'e.g. Rajesh Verma';
       if (farmerFields) farmerFields.style.display = 'block';
+      if (loginBtnSubmit) loginBtnSubmit.innerHTML = 'Sign In as Farmer <i class="fas fa-arrow-right"></i>';
+      if (btnSubmitRegister) btnSubmitRegister.innerHTML = 'Register Farm & Continue <i class="fas fa-check"></i>';
     }
 
     // Update mode buttons active styles
-    if (btnLoginTab && btnRegisterTab) {
-      if (currentAuthMode === 'login') {
-        btnLoginTab.className = 'btn btn-sm btn-primary';
-        btnRegisterTab.className = 'btn btn-sm btn-secondary';
-      } else {
-        btnLoginTab.className = 'btn btn-sm btn-secondary';
-        btnRegisterTab.className = 'btn btn-sm btn-primary';
-      }
+    if (btnLoginTab) {
+      btnLoginTab.classList.toggle('active', currentAuthMode === 'login');
+    }
+    if (btnRegisterTab) {
+      btnRegisterTab.classList.toggle('active', currentAuthMode === 'register');
     }
 
     // Toggle Section visibility
@@ -105,7 +110,7 @@ const Auth = (() => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
-    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const submitBtn = document.getElementById('login-btn-submit') || e.target.querySelector('button[type="submit"]');
 
     if (!email || !password) {
       App.showToast('Please enter both email and password', 'warning');
@@ -134,7 +139,9 @@ const Auth = (() => {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = 'Sign In to Dashboard <i class="fas fa-arrow-right"></i>';
+        submitBtn.innerHTML = currentRole === 'worker'
+          ? 'Sign In as Worker <i class="fas fa-arrow-right"></i>'
+          : 'Sign In as Farmer <i class="fas fa-arrow-right"></i>';
       }
     }
   };
@@ -144,7 +151,8 @@ const Auth = (() => {
     const name = document.getElementById('reg-name').value.trim();
     const email = document.getElementById('reg-email').value.trim();
     const password = document.getElementById('reg-password').value;
-    const phone = document.getElementById('reg-phone').value.trim();
+    const confirmPassword = document.getElementById('reg-confirm-password')?.value || '';
+    const phone = document.getElementById('reg-phone')?.value.trim() || '';
 
     const submitBtn = document.getElementById('btn-submit-register');
 
@@ -158,22 +166,43 @@ const Auth = (() => {
       return;
     }
 
+    if (confirmPassword && password !== confirmPassword) {
+      App.showToast('Passwords do not match. Please verify your password.', 'warning');
+      const confirmInput = document.getElementById('reg-confirm-password');
+      if (confirmInput) confirmInput.focus();
+      return;
+    }
+
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating Account...';
       }
 
-      let payload = {
-        name,
-        email,
-        password,
-        phone,
-        role: 'farmer',
-        farmName: document.getElementById('reg-farm-name')?.value.trim() || 'My Farm',
-        farmLocation: document.getElementById('reg-farm-location')?.value.trim() || '',
-        farmSizeAcres: document.getElementById('reg-farm-size')?.value || 0,
-      };
+      let payload;
+      if (currentRole === 'worker') {
+        payload = {
+          name,
+          email,
+          password,
+          confirmPassword,
+          phone,
+          role: 'worker',
+          specialization: 'General Labor',
+        };
+      } else {
+        payload = {
+          name,
+          email,
+          password,
+          confirmPassword,
+          phone,
+          role: 'farmer',
+          farmName: document.getElementById('reg-farm-name')?.value.trim() || 'My Farm',
+          farmLocation: document.getElementById('reg-farm-location')?.value.trim() || '',
+          farmSizeAcres: document.getElementById('reg-farm-size')?.value || 0,
+        };
+      }
 
       const res = await API.auth.register(payload);
 
@@ -181,14 +210,16 @@ const Auth = (() => {
       API.setUser(res.user);
       document.documentElement.classList.add('is-authenticated');
 
-      App.showToast(res.message || 'Account registered successfully!', 'success');
+      App.showToast(res.message || 'Account created successfully! Welcome to Farm Ledger.', 'success');
       App.handleAuthStateChange();
     } catch (err) {
       App.showToast(err.message || 'Registration failed', 'error');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = 'Register Farm & Continue <i class="fas fa-check"></i>';
+        submitBtn.innerHTML = currentRole === 'worker'
+          ? 'Create Worker Account <i class="fas fa-user-plus"></i>'
+          : 'Register Farm & Continue <i class="fas fa-check"></i>';
       }
     }
   };

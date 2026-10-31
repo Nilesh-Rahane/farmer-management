@@ -5,6 +5,7 @@ const API = (() => {
   const BASE_URL = '';
   const TOKEN_KEY = 'farm_ledger_token';
   const USER_KEY = 'farm_ledger_user';
+  const SELECTED_FARMER_KEY = 'farm_ledger_selected_farmer';
 
   const getToken = () => localStorage.getItem(TOKEN_KEY);
   const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
@@ -22,20 +23,35 @@ const API = (() => {
   const setUser = (user) => localStorage.setItem(USER_KEY, JSON.stringify(user));
   const removeUser = () => localStorage.removeItem(USER_KEY);
 
+  const getSelectedFarmerId = () => localStorage.getItem(SELECTED_FARMER_KEY);
+  const setSelectedFarmerId = (id) => {
+    if (id) localStorage.setItem(SELECTED_FARMER_KEY, id);
+    else localStorage.removeItem(SELECTED_FARMER_KEY);
+  };
+  const removeSelectedFarmerId = () => localStorage.removeItem(SELECTED_FARMER_KEY);
+
   const clearAuth = () => {
     removeToken();
     removeUser();
+    removeSelectedFarmerId();
   };
 
   const request = async (endpoint, options = {}) => {
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers || {}),
     };
 
     const token = getToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    // Automatically attach active farmer context header for worker endpoints
+    const activeFarmerId = getSelectedFarmerId();
+    if (activeFarmerId && endpoint.startsWith('/api/worker/')) {
+      headers['X-Farmer-Id'] = activeFarmerId;
     }
 
     try {
@@ -98,6 +114,29 @@ const API = (() => {
       getDashboard: () => request('/api/farmer/dashboard-summary'),
       getWorkers: (params = '') => request(`/api/farmer/workers${params}`),
       getArchivedWorkers: (params = '') => request(`/api/farmer/workers/archived${params}`),
+      getWorkerConnections: () => request('/api/farmer/workers/connections'),
+      searchWorker: (query) => request(`/api/farmer/workers/search?query=${encodeURIComponent(query)}`),
+      inviteWorker: (data) =>
+        request('/api/farmer/workers/invite', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      approveConnection: (id) =>
+        request(`/api/farmer/workers/connections/${id}/approve`, {
+          method: 'POST',
+        }),
+      rejectConnection: (id) =>
+        request(`/api/farmer/workers/connections/${id}/reject`, {
+          method: 'POST',
+        }),
+      revokeWorker: (id) =>
+        request(`/api/farmer/workers/${id}/revoke`, {
+          method: 'POST',
+        }),
+      reconnectWorker: (id) =>
+        request(`/api/farmer/workers/${id}/reconnect`, {
+          method: 'POST',
+        }),
       archiveWorker: (id, data = {}) =>
         request(`/api/farmer/workers/${id}/archive`, {
           method: 'POST',
@@ -179,6 +218,11 @@ const API = (() => {
           method: 'DELETE',
         }),
       getSales: (params = '') => request(`/api/farmer/sales${params}`),
+      scanSaleReceipt: (formData) =>
+        request('/api/farmer/sales/scan-receipt', {
+          method: 'POST',
+          body: formData,
+        }),
       createSale: (data) =>
         request('/api/farmer/sales', {
           method: 'POST',
@@ -212,7 +256,24 @@ const API = (() => {
 
     // Worker-specific endpoints
     worker: {
-      getDashboard: () => request('/api/worker/dashboard-summary'),
+      getSelectedFarmerId,
+      setSelectedFarmerId,
+      getFarmers: (params = '') => request(`/api/worker/farmers${params}`),
+      getInvitations: () => request('/api/worker/invitations'),
+      acceptInvitation: (id) =>
+        request(`/api/worker/invitations/${id}/accept`, {
+          method: 'POST',
+        }),
+      rejectInvitation: (id) =>
+        request(`/api/worker/invitations/${id}/reject`, {
+          method: 'POST',
+        }),
+      requestConnection: (data) =>
+        request('/api/worker/farmers/request', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      getDashboard: (params = '') => request(`/api/worker/dashboard-summary${params}`),
       getAttendance: (params = '') => request(`/api/worker/attendance${params}`),
       getPayments: (params = '') => request(`/api/worker/payments${params}`),
       getCorrections: (params = '') => request(`/api/worker/corrections${params}`),

@@ -34,7 +34,56 @@ const FarmerDashboard = (() => {
 
     // Modal Triggers
     const btnAddWorker = document.getElementById('btn-add-worker');
-    if (btnAddWorker) btnAddWorker.addEventListener('click', () => openWorkerModal());
+    if (btnAddWorker) btnAddWorker.addEventListener('click', () => openInviteWorkerModal());
+
+    const btnInviteWorker = document.getElementById('btn-invite-worker');
+    if (btnInviteWorker) btnInviteWorker.addEventListener('click', () => openInviteWorkerModal());
+
+    const btnFarmerConnections = document.getElementById('btn-farmer-connections');
+    if (btnFarmerConnections) btnFarmerConnections.addEventListener('click', () => openConnectionsModal());
+
+    const formInviteWorker = document.getElementById('form-farmer-invite-worker');
+    if (formInviteWorker) formInviteWorker.addEventListener('submit', handleInviteWorkerSubmit);
+
+    // Worker Search triggers (Name or Email)
+    const btnSearchWorker = document.getElementById('btn-search-worker');
+    if (btnSearchWorker) btnSearchWorker.addEventListener('click', () => searchWorkers());
+
+    const btnSearchWorkerEmail = document.getElementById('btn-search-worker-email');
+    if (btnSearchWorkerEmail) btnSearchWorkerEmail.addEventListener('click', () => searchWorkers());
+
+    const inviteSearchInput = document.getElementById('invite-worker-search-input');
+    if (inviteSearchInput) {
+      inviteSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchWorkers();
+        }
+      });
+      inviteSearchInput.addEventListener('input', debounce(() => searchWorkers(), 350));
+    }
+
+    const inviteEmailInput = document.getElementById('invite-worker-email');
+    if (inviteEmailInput) {
+      inviteEmailInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchWorkers();
+        }
+      });
+    }
+
+    const btnClearSelectedWorker = document.getElementById('btn-clear-selected-worker');
+    if (btnClearSelectedWorker) {
+      btnClearSelectedWorker.addEventListener('click', clearSelectedWorker);
+    }
+
+    document.querySelectorAll('.conn-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const tab = e.currentTarget.dataset.connTab;
+        switchConnTab(tab);
+      });
+    });
 
     const btnAddCrop = document.getElementById('btn-add-crop');
     if (btnAddCrop) btnAddCrop.addEventListener('click', () => openCropModal());
@@ -50,6 +99,75 @@ const FarmerDashboard = (() => {
 
     const btnAddSale = document.getElementById('btn-add-sale');
     if (btnAddSale) btnAddSale.addEventListener('click', () => openSaleModal());
+
+    const btnScanSaleReceipt = document.getElementById('btn-scan-sale-receipt');
+    if (btnScanSaleReceipt) btnScanSaleReceipt.addEventListener('click', () => openScanReceiptModal());
+
+    // OCR Dropzone & Receipt upload event listeners
+    const ocrDropzone = document.getElementById('ocr-dropzone');
+    const ocrFileInput = document.getElementById('ocr-file-input');
+    const btnRemoveOcrFile = document.getElementById('btn-remove-ocr-file');
+    const btnStartOcrScan = document.getElementById('btn-start-ocr-scan');
+    const btnReuploadReceipt = document.getElementById('btn-reupload-receipt');
+    const formOcrConfirmSale = document.getElementById('form-ocr-confirm-sale');
+    const ocrQtyInput = document.getElementById('ocr-qty');
+    const ocrPriceInput = document.getElementById('ocr-unit-price');
+    const ocrStatusSelect = document.getElementById('ocr-payment-status');
+    const ocrAmountRecInput = document.getElementById('ocr-amount-received');
+
+    if (ocrDropzone) {
+      ocrDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ocrDropzone.classList.add('dragover');
+      });
+      ocrDropzone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ocrDropzone.classList.remove('dragover');
+      });
+      ocrDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ocrDropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleOcrFileSelect(e.dataTransfer.files[0]);
+        }
+      });
+    }
+
+    if (ocrFileInput) {
+      ocrFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleOcrFileSelect(e.target.files[0]);
+        }
+      });
+    }
+
+    if (btnRemoveOcrFile) {
+      btnRemoveOcrFile.addEventListener('click', resetOcrUploadState);
+    }
+
+    if (btnStartOcrScan) {
+      btnStartOcrScan.addEventListener('click', handleOcrScanStart);
+    }
+
+    if (btnReuploadReceipt) {
+      btnReuploadReceipt.addEventListener('click', resetOcrUploadState);
+    }
+
+    if (formOcrConfirmSale) {
+      formOcrConfirmSale.addEventListener('submit', handleOcrSaleConfirm);
+    }
+
+    if (ocrQtyInput) ocrQtyInput.addEventListener('input', updateOcrTotalCalc);
+    if (ocrPriceInput) ocrPriceInput.addEventListener('input', updateOcrTotalCalc);
+    if (ocrStatusSelect) ocrStatusSelect.addEventListener('change', updateOcrTotalCalc);
+    if (ocrAmountRecInput) {
+      ocrAmountRecInput.addEventListener('input', () => {
+        ocrAmountRecInput.dataset.manualEdited = 'true';
+      });
+    }
 
     // Active Worker Filter Listeners
     const searchFilterWorker = document.getElementById('filter-worker-search');
@@ -637,6 +755,9 @@ const FarmerDashboard = (() => {
       if (badgeBtn) badgeBtn.textContent = meta.archivedCount || 0;
       if (countLabel) countLabel.textContent = workersList.length;
 
+      // Update connections badge
+      updateConnectionsBadge();
+
       if (workersList.length === 0) {
         gridEl.innerHTML = `
           <div class="empty-state" style="grid-column: 1 / -1;">
@@ -717,6 +838,9 @@ const FarmerDashboard = (() => {
                   </button>
                   <button class="btn btn-secondary btn-sm" style="flex:1;" title="Edit Worker Details" onclick="FarmerDashboard.editWorker('${w._id}')">
                     <i class="fas fa-edit"></i>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="flex:1;" title="Revoke Farm Access" onclick="FarmerDashboard.revokeWorkerAccess('${w._id}', '${w.name}')">
+                    <i class="fas fa-user-slash text-danger"></i>
                   </button>
                   <button class="btn btn-secondary btn-sm" style="flex:1;" title="Deactivate Worker" onclick="FarmerDashboard.deleteWorker('${w._id}', '${w.name}')">
                     <i class="fas fa-power-off text-warning"></i>
@@ -1545,11 +1669,208 @@ const FarmerDashboard = (() => {
     }
   };
 
+  let cachedSales = [];
+  let activeReceiptBlobUrl = null;
+
+  const downloadReceipt = async (saleId) => {
+    try {
+      let sale = cachedSales.find((s) => s._id === saleId);
+      if (!sale) {
+        try {
+          const res = await API.farmer.getSales(`?search=${encodeURIComponent(saleId)}`);
+          sale = (res.sales || []).find((s) => s._id === saleId);
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      if (!sale || !sale.receiptUrl) {
+        App.showToast('No receipt document found for this sale record.', 'warning');
+        return;
+      }
+
+      const token = API.getToken();
+      App.showToast('Preparing receipt download...', 'info');
+
+      const sep = sale.receiptUrl.includes('?') ? '&' : '?';
+      const fetchUrl = token ? `${sale.receiptUrl}${sep}download=1&token=${encodeURIComponent(token)}` : sale.receiptUrl;
+
+      // 1. Authenticated fetch to download as blob
+      const res = await fetch(fetchUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (!res.ok) {
+        throw new Error(`Download failed with server status ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const downloadName = (sale.receiptOriginalName || `receipt_${sale._id}`).replace(/[^\w.-]/g, '_');
+
+      const tempLink = document.createElement('a');
+      tempLink.href = blobUrl;
+      tempLink.download = downloadName;
+      tempLink.style.display = 'none';
+      document.body.appendChild(tempLink);
+      tempLink.click();
+      document.body.removeChild(tempLink);
+
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      App.showToast('Receipt downloaded successfully!', 'success');
+    } catch (err) {
+      console.error('[Download Receipt Error]', err);
+      // Fallback: direct window navigation with download query and token
+      const sale = cachedSales.find((s) => s._id === saleId);
+      if (sale && sale.receiptUrl) {
+        const token = API.getToken();
+        const sep = sale.receiptUrl.includes('?') ? '&' : '?';
+        const directUrl = `${sale.receiptUrl}${sep}download=1&token=${encodeURIComponent(token)}`;
+        window.open(directUrl, '_blank');
+      } else {
+        App.showToast('Could not download receipt: ' + err.message, 'error');
+      }
+    }
+  };
+
+  const openReceiptViewer = async (saleId) => {
+    let sale = cachedSales.find((s) => s._id === saleId);
+    if (!sale) {
+      try {
+        const res = await API.farmer.getSales(`?search=${encodeURIComponent(saleId)}`);
+        sale = (res.sales || []).find((s) => s._id === saleId);
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (!sale || !sale.receiptUrl) {
+      App.showToast('No receipt document attached to this sale record.', 'warning');
+      return;
+    }
+
+    // Revoke previous blob URL if any
+    if (activeReceiptBlobUrl) {
+      try { URL.revokeObjectURL(activeReceiptBlobUrl); } catch (e) {}
+      activeReceiptBlobUrl = null;
+    }
+
+    const titleEl = document.getElementById('view-receipt-title');
+    const cropEl = document.getElementById('view-receipt-crop');
+    const buyerEl = document.getElementById('view-receipt-buyer');
+    const dateEl = document.getElementById('view-receipt-date');
+    const amountEl = document.getElementById('view-receipt-amount');
+    const imgEl = document.getElementById('view-receipt-image');
+    const iframeEl = document.getElementById('view-receipt-iframe');
+    const downloadBtn = document.getElementById('btn-view-receipt-download');
+    const tabBtn = document.getElementById('btn-view-receipt-tab');
+
+    if (cropEl) cropEl.textContent = `${sale.cropName}${sale.variety ? ` (${sale.variety})` : ''}`;
+    if (buyerEl) buyerEl.textContent = sale.buyerName ? `• ${sale.buyerName}` : '';
+    if (dateEl) {
+      dateEl.textContent = new Date(sale.saleDate).toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+    if (amountEl) amountEl.textContent = `₹${(sale.totalRevenue || 0).toLocaleString('en-IN')}`;
+
+    // Open modal immediately
+    App.openModal('modal-view-receipt');
+
+    // Show loading spinner
+    const viewerContainer = document.querySelector('.receipt-modal-viewer');
+    let loader = document.getElementById('receipt-viewer-loader');
+    if (!loader && viewerContainer) {
+      loader = document.createElement('div');
+      loader.id = 'receipt-viewer-loader';
+      loader.style.cssText = 'display:flex; flex-direction:column; align-items:center; justify-content:center; padding:50px; color:var(--slate-400);';
+      viewerContainer.appendChild(loader);
+    }
+    if (loader) {
+      loader.innerHTML = '<i class="fas fa-spinner fa-spin fa-2x" style="margin-bottom:12px; color:var(--primary);"></i><span style="font-size:0.95rem;">Loading receipt document...</span>';
+      loader.style.display = 'flex';
+    }
+    if (imgEl) imgEl.style.display = 'none';
+    if (iframeEl) iframeEl.style.display = 'none';
+
+    const token = API.getToken();
+    const isPdf = (sale.receiptMimeType && sale.receiptMimeType.includes('pdf')) ||
+                  (sale.receiptUrl && sale.receiptUrl.toLowerCase().endsWith('.pdf')) ||
+                  (sale.receiptOriginalName && sale.receiptOriginalName.toLowerCase().endsWith('.pdf'));
+
+    try {
+      const sep = sale.receiptUrl.includes('?') ? '&' : '?';
+      const fetchUrl = token ? `${sale.receiptUrl}${sep}token=${encodeURIComponent(token)}` : sale.receiptUrl;
+
+      const res = await fetch(fetchUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (!res.ok) {
+        throw new Error(`Server returned HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      activeReceiptBlobUrl = blobUrl;
+
+      if (loader) loader.style.display = 'none';
+
+      if (isPdf) {
+        if (imgEl) {
+          imgEl.style.display = 'none';
+          imgEl.src = '';
+        }
+        if (iframeEl) {
+          iframeEl.style.display = 'block';
+          iframeEl.src = blobUrl;
+        }
+      } else {
+        if (iframeEl) {
+          iframeEl.style.display = 'none';
+          iframeEl.src = '';
+        }
+        if (imgEl) {
+          imgEl.style.display = 'block';
+          imgEl.src = blobUrl;
+        }
+      }
+
+      // Configure Tab button with tokenized direct URL
+      if (tabBtn) {
+        const fullTabUrl = `${sale.receiptUrl}${sale.receiptUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+        tabBtn.href = fullTabUrl;
+        tabBtn.target = '_blank';
+      }
+
+      // Configure Download button in modal
+      if (downloadBtn) {
+        downloadBtn.onclick = (e) => {
+          e.preventDefault();
+          downloadReceipt(sale._id);
+        };
+      }
+    } catch (err) {
+      console.error('[Receipt Viewer Load Error]', err);
+      if (loader) {
+        loader.innerHTML = `
+          <div style="color:var(--danger); text-align:center; padding:20px;">
+            <i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom:10px;"></i>
+            <div style="font-weight:600; margin-bottom:6px;">Unable to display receipt</div>
+            <div style="font-size:0.85rem; color:var(--slate-400);">${err.message}</div>
+          </div>
+        `;
+      }
+    }
+  };
+
   const loadSalesTable = async () => {
     const tbody = document.getElementById('sales-tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Loading crop sales...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Loading crop sales...</td></tr>';
 
     try {
       const startDate = document.getElementById('filter-sale-start-date')?.value || '';
@@ -1569,6 +1890,7 @@ const FarmerDashboard = (() => {
 
       const res = await API.farmer.getSales(queryParams);
       const records = res.sales || [];
+      cachedSales = records;
 
       // Populate filter dropdowns dynamically
       populateSaleDropdowns(res.uniqueCrops, res.uniqueBuyers, cropName, buyerName);
@@ -1577,7 +1899,7 @@ const FarmerDashboard = (() => {
       if (totalSpan) totalSpan.textContent = `₹${(res.totalRevenue || 0).toLocaleString('en-IN')}`;
 
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:32px; color:var(--slate-500);">No crop sales found matching the selected filters.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:32px; color:var(--slate-500);">No crop sales found matching the selected filters.</td></tr>';
         return;
       }
 
@@ -1593,6 +1915,17 @@ const FarmerDashboard = (() => {
           if (s.paymentStatus === 'pending') statusBadge = '<span class="badge badge-danger">Pending</span>';
           else if (s.paymentStatus === 'partial') statusBadge = '<span class="badge badge-warning">Partial</span>';
 
+          const receiptHtml = s.receiptUrl
+            ? `<div style="display:inline-flex; gap:6px; align-items:center;">
+                 <button type="button" class="btn btn-secondary btn-sm btn-view-receipt" onclick="FarmerDashboard.openReceiptViewer('${s._id}')" title="View attached receipt/slip">
+                   <i class="fas fa-file-invoice"></i> View
+                 </button>
+                 <button type="button" class="btn btn-secondary btn-sm btn-download-receipt" onclick="FarmerDashboard.downloadReceipt('${s._id}')" title="Download original receipt file">
+                   <i class="fas fa-download"></i>
+                 </button>
+               </div>`
+            : `<span style="color:var(--slate-400); font-size:0.8rem;">No slip</span>`;
+
           return `
             <tr>
               <td><strong>${dateStr}</strong></td>
@@ -1607,6 +1940,7 @@ const FarmerDashboard = (() => {
                 <div>${s.buyerName}</div>
                 <div style="font-size:0.75rem; color:var(--slate-500);">${s.buyerContact || ''}</div>
               </td>
+              <td>${receiptHtml}</td>
               <td>${statusBadge}</td>
               <td>₹${(s.amountReceived || 0).toLocaleString('en-IN')}</td>
               <td>
@@ -1619,7 +1953,7 @@ const FarmerDashboard = (() => {
         })
         .join('');
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-danger" style="text-align:center; padding:20px;">Error: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="text-danger" style="text-align:center; padding:20px;">Error: ${err.message}</td></tr>`;
     }
   };
 
@@ -1810,6 +2144,12 @@ const FarmerDashboard = (() => {
   // MODAL HANDLERS & CRUD OPERATIONS
   // ==========================================
   const openWorkerModal = (worker = null) => {
+    if (!worker) {
+      // In the invitation system, adding a worker opens the Search & Invite flow
+      openInviteWorkerModal();
+      return;
+    }
+
     const modal = document.getElementById('modal-worker');
     const form = document.getElementById('form-modal-worker');
     form.reset();
@@ -1817,23 +2157,17 @@ const FarmerDashboard = (() => {
     const titleEl = document.getElementById('modal-worker-title');
     const workerIdInput = document.getElementById('modal-worker-id');
 
-    if (worker) {
-      titleEl.textContent = 'Edit Worker Details';
-      workerIdInput.value = worker._id;
-      document.getElementById('modal-worker-name').value = worker.name;
-      document.getElementById('modal-worker-email').value = worker.email;
-      document.getElementById('modal-worker-email').readOnly = true;
-      document.getElementById('modal-worker-phone').value = worker.phone || '';
-      document.getElementById('modal-worker-rate').value = worker.dailyWageRate || 500;
-      document.getElementById('modal-worker-spec').value = worker.specialization || 'General Labor';
-      document.getElementById('modal-worker-status').value = worker.status || 'active';
-      document.getElementById('modal-worker-pass-group').style.display = 'none';
-    } else {
-      titleEl.textContent = 'Add New Farm Worker';
-      workerIdInput.value = '';
-      document.getElementById('modal-worker-email').readOnly = false;
-      document.getElementById('modal-worker-pass-group').style.display = 'block';
-    }
+    titleEl.textContent = 'Edit Worker Details & Wage Terms';
+    workerIdInput.value = worker._id;
+    document.getElementById('modal-worker-name').value = worker.name;
+    document.getElementById('modal-worker-email').value = worker.email;
+    document.getElementById('modal-worker-email').readOnly = true;
+    document.getElementById('modal-worker-phone').value = worker.phone || '';
+    document.getElementById('modal-worker-rate').value = worker.dailyWageRate || 500;
+    document.getElementById('modal-worker-spec').value = worker.specialization || 'General Labor';
+    document.getElementById('modal-worker-status').value = worker.status || 'active';
+    const passGroup = document.getElementById('modal-worker-pass-group');
+    if (passGroup) passGroup.style.display = 'none';
 
     App.openModal('modal-worker');
   };
@@ -2062,7 +2396,7 @@ const FarmerDashboard = (() => {
     }
   };
 
-  // Sale Modal
+  // Sale Modal (Manual Entry)
   const openSaleModal = () => {
     const form = document.getElementById('form-modal-sale');
     form.reset();
@@ -2086,7 +2420,35 @@ const FarmerDashboard = (() => {
     const amountReceived = document.getElementById('modal-sale-received').value;
     const notes = document.getElementById('modal-sale-notes').value;
 
+    const receiptFileInput = document.getElementById('modal-sale-receipt-input');
+    let receiptUrl = '';
+    let receiptOriginalName = '';
+    let receiptMimeType = '';
+    let receiptSize = 0;
+
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    }
+
     try {
+      // If receipt attached in manual entry, upload it first
+      let receiptFileId = null;
+      if (receiptFileInput && receiptFileInput.files && receiptFileInput.files[0]) {
+        const file = receiptFileInput.files[0];
+        const formData = new FormData();
+        formData.append('receipt', file);
+        const scanRes = await API.farmer.scanSaleReceipt(formData);
+        if (scanRes.receipt) {
+          receiptUrl = scanRes.receipt.url;
+          receiptFileId = scanRes.receipt.fileId || scanRes.receipt.receiptFileId || null;
+          receiptOriginalName = scanRes.receipt.originalName;
+          receiptMimeType = scanRes.receipt.mimeType;
+          receiptSize = scanRes.receipt.size;
+        }
+      }
+
       const res = await API.farmer.createSale({
         cropName,
         variety,
@@ -2099,6 +2461,12 @@ const FarmerDashboard = (() => {
         paymentStatus,
         amountReceived,
         notes,
+        receiptUrl,
+        receiptFileId,
+        receiptOriginalName,
+        receiptMimeType,
+        receiptSize,
+        ocrExtracted: false,
       });
 
       App.showToast(res.message || 'Crop sale recorded successfully!', 'success');
@@ -2107,6 +2475,11 @@ const FarmerDashboard = (() => {
       await loadSummary();
     } catch (err) {
       App.showToast(err.message || 'Error recording crop sale', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-check"></i> Record Crop Sale';
+      }
     }
   };
 
@@ -2119,6 +2492,311 @@ const FarmerDashboard = (() => {
       await loadSummary();
     } catch (err) {
       App.showToast(err.message || 'Error deleting sale', 'error');
+    }
+  };
+
+  // ==========================================
+  // OCR SCAN RECEIPT WORKFLOW
+  // ==========================================
+  let selectedOcrFile = null;
+
+  const resetOcrUploadState = () => {
+    selectedOcrFile = null;
+    const fileInput = document.getElementById('ocr-file-input');
+    if (fileInput) fileInput.value = '';
+
+    const dropzone = document.getElementById('ocr-dropzone');
+    const badge = document.getElementById('ocr-selected-file-badge');
+    const loadingState = document.getElementById('ocr-loading-state');
+    const scanBtn = document.getElementById('btn-start-ocr-scan');
+
+    if (dropzone) dropzone.style.display = 'block';
+    if (badge) badge.style.display = 'none';
+    if (loadingState) loadingState.style.display = 'none';
+    if (scanBtn) {
+      scanBtn.disabled = true;
+      scanBtn.innerHTML = '<i class="fas fa-bolt"></i> Scan & Extract Data';
+    }
+
+    const stepUpload = document.getElementById('ocr-step-upload');
+    const stepReview = document.getElementById('ocr-step-review');
+    if (stepUpload) stepUpload.style.display = 'block';
+    if (stepReview) stepReview.style.display = 'none';
+  };
+
+  const openScanReceiptModal = () => {
+    resetOcrUploadState();
+    App.openModal('modal-scan-receipt');
+  };
+
+  const handleOcrFileSelect = (file) => {
+    if (!file) return;
+
+    if (file.size > 15 * 1024 * 1024) {
+      App.showToast('Receipt file size exceeds 15MB limit. Please upload a smaller image or PDF.', 'warning');
+      return;
+    }
+
+    selectedOcrFile = file;
+
+    const badge = document.getElementById('ocr-selected-file-badge');
+    const filenameEl = document.getElementById('ocr-selected-filename');
+    const filesizeEl = document.getElementById('ocr-selected-filesize');
+    const iconEl = document.getElementById('ocr-file-type-icon');
+    const scanBtn = document.getElementById('btn-start-ocr-scan');
+
+    if (filenameEl) filenameEl.textContent = file.name;
+    if (filesizeEl) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      filesizeEl.textContent = `${sizeMb} MB`;
+    }
+
+    if (iconEl) {
+      if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+        iconEl.className = 'fas fa-file-pdf fa-2x text-danger';
+      } else {
+        iconEl.className = 'fas fa-file-image fa-2x text-primary';
+      }
+    }
+
+    if (badge) badge.style.display = 'flex';
+    if (scanBtn) scanBtn.disabled = false;
+  };
+
+  const handleOcrScanStart = async () => {
+    if (!selectedOcrFile) {
+      App.showToast('Please select or drop a receipt image or PDF first.', 'warning');
+      return;
+    }
+
+    const dropzone = document.getElementById('ocr-dropzone');
+    const badge = document.getElementById('ocr-selected-file-badge');
+    const loadingState = document.getElementById('ocr-loading-state');
+    const scanBtn = document.getElementById('btn-start-ocr-scan');
+
+    if (dropzone) dropzone.style.display = 'none';
+    if (badge) badge.style.display = 'none';
+    if (loadingState) loadingState.style.display = 'block';
+    if (scanBtn) {
+      scanBtn.disabled = true;
+      scanBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing OCR...';
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('receipt', selectedOcrFile);
+
+      const res = await API.farmer.scanSaleReceipt(formData);
+
+      if (!res.success) {
+        throw new Error(res.message || 'OCR extraction failed');
+      }
+
+      App.showToast('Receipt scanned successfully! Review extracted details.', 'success');
+
+      const ext = res.extracted || {};
+      const receipt = res.receipt || {};
+      const val = ext.validation || {};
+      const token = API.getToken();
+
+      // Populate extracted values
+      document.getElementById('ocr-crop-name').value = ext.cropName || '';
+      document.getElementById('ocr-variety').value = ext.variety || '';
+      document.getElementById('ocr-qty').value = ext.quantity !== null && ext.quantity !== undefined ? ext.quantity : '';
+      document.getElementById('ocr-unit').value = ext.unit || 'quintal';
+      document.getElementById('ocr-unit-price').value = ext.unitPrice !== null && ext.unitPrice !== undefined ? ext.unitPrice : '';
+      document.getElementById('ocr-buyer-name').value = ext.buyerName || '';
+      document.getElementById('ocr-sale-date').value = ext.saleDate || '';
+      document.getElementById('ocr-payment-status').value = ext.paymentStatus || 'received';
+      document.getElementById('ocr-amount-received').value =
+        ext.amountReceived !== undefined && ext.amountReceived !== null && ext.amountReceived !== ''
+          ? ext.amountReceived
+          : (ext.totalRevenue !== null && ext.totalRevenue !== undefined ? ext.totalRevenue : '');
+      document.getElementById('ocr-notes').value = ext.notes || '';
+
+      document.getElementById('ocr-receipt-url').value = receipt.url || '';
+      const rFileIdInput = document.getElementById('ocr-receipt-file-id');
+      if (rFileIdInput) rFileIdInput.value = receipt.fileId || receipt.receiptFileId || '';
+      document.getElementById('ocr-receipt-orig-name').value = receipt.originalName || selectedOcrFile.name;
+      document.getElementById('ocr-receipt-mime').value = receipt.mimeType || selectedOcrFile.type;
+      document.getElementById('ocr-receipt-size').value = receipt.size || selectedOcrFile.size;
+      document.getElementById('ocr-original-receipt-total').value =
+        ext.totalRevenue !== null && ext.totalRevenue !== undefined ? ext.totalRevenue : '';
+
+      // Badges for missing fields requiring manual entry (never guess policy)
+      const needs = val.needsManualEntry || {};
+      const badgeCrop = document.getElementById('ocr-badge-crop');
+      const badgeQty = document.getElementById('ocr-badge-qty');
+      const badgePrice = document.getElementById('ocr-badge-price');
+      const badgeBuyer = document.getElementById('ocr-badge-buyer');
+      const badgeDate = document.getElementById('ocr-badge-date');
+
+      if (badgeCrop) badgeCrop.style.display = needs.cropName ? 'inline-block' : 'none';
+      if (badgeQty) badgeQty.style.display = needs.quantity ? 'inline-block' : 'none';
+      if (badgePrice) badgePrice.style.display = needs.unitPrice ? 'inline-block' : 'none';
+      if (badgeBuyer) badgeBuyer.style.display = needs.buyerName ? 'inline-block' : 'none';
+      if (badgeDate) badgeDate.style.display = needs.saleDate ? 'inline-block' : 'none';
+
+      // Show Manual Entry notice if any required field is missing
+      const manualNotice = document.getElementById('ocr-manual-entry-notice');
+      const manualText = document.getElementById('ocr-manual-entry-text');
+      if (val.hasMissingFields && val.missingFields && val.missingFields.length > 0) {
+        if (manualNotice) manualNotice.style.display = 'block';
+        if (manualText) {
+          manualText.textContent = `The following fields were not clearly identified on the receipt and require manual verification: ${val.missingFields.join(', ')}. Please fill them in before saving.`;
+        }
+      } else {
+        if (manualNotice) manualNotice.style.display = 'none';
+      }
+
+      // Show Quantity × Rate vs Total Amount Mismatch warning
+      const warnBox = document.getElementById('ocr-validation-warning');
+      const warnText = document.getElementById('ocr-validation-warning-text');
+      if (val.hasCalculationMismatch && val.warningMessage) {
+        if (warnBox) warnBox.style.display = 'block';
+        if (warnText) warnText.textContent = val.warningMessage;
+      } else {
+        if (warnBox) warnBox.style.display = 'none';
+      }
+
+      updateOcrTotalCalc();
+
+      // Configure authenticated preview for receipt
+      const isPdf = (receipt.mimeType && receipt.mimeType.includes('pdf')) || selectedOcrFile.name.endsWith('.pdf');
+      const imgPreview = document.getElementById('ocr-receipt-preview-img');
+      const pdfPlaceholder = document.getElementById('ocr-receipt-pdf-placeholder');
+      const pdfLabel = document.getElementById('ocr-pdf-name-label');
+      const extLink = document.getElementById('ocr-preview-external-link');
+
+      const sep = (receipt.url || '').includes('?') ? '&' : '?';
+      const authPreviewUrl = token && receipt.url ? `${receipt.url}${sep}token=${encodeURIComponent(token)}` : receipt.url;
+
+      if (isPdf) {
+        if (imgPreview) imgPreview.style.display = 'none';
+        if (pdfPlaceholder) pdfPlaceholder.style.display = 'block';
+        if (pdfLabel) pdfLabel.textContent = receipt.originalName || selectedOcrFile.name;
+      } else {
+        if (pdfPlaceholder) pdfPlaceholder.style.display = 'none';
+        if (imgPreview) {
+          imgPreview.style.display = 'block';
+          imgPreview.src = authPreviewUrl;
+        }
+      }
+
+      if (extLink) extLink.href = authPreviewUrl;
+
+      document.getElementById('ocr-step-upload').style.display = 'none';
+      document.getElementById('ocr-step-review').style.display = 'block';
+
+    } catch (err) {
+      console.error('[OCR Scan Error]', err);
+      App.showToast(err.message || 'Error processing receipt OCR', 'error');
+      if (dropzone) dropzone.style.display = 'block';
+      if (badge) badge.style.display = 'flex';
+      if (loadingState) loadingState.style.display = 'none';
+      if (scanBtn) {
+        scanBtn.disabled = false;
+        scanBtn.innerHTML = '<i class="fas fa-bolt"></i> Scan & Extract Data';
+      }
+    }
+  };
+
+  const updateOcrTotalCalc = () => {
+    const q = parseFloat(document.getElementById('ocr-qty')?.value) || 0;
+    const p = parseFloat(document.getElementById('ocr-unit-price')?.value) || 0;
+    const total = Math.round(q * p * 100) / 100;
+
+    const disp = document.getElementById('ocr-total-amount-display');
+    if (disp) disp.textContent = `₹${total.toLocaleString('en-IN')}`;
+
+    const origTotalStr = document.getElementById('ocr-original-receipt-total')?.value;
+    const origTotal = parseFloat(origTotalStr);
+    const hint = document.getElementById('ocr-receipt-total-hint');
+    const warnBox = document.getElementById('ocr-validation-warning');
+    const warnText = document.getElementById('ocr-validation-warning-text');
+
+    if (!isNaN(origTotal) && origTotal > 0 && Math.abs(total - origTotal) > 2) {
+      if (hint) {
+        hint.textContent = `(Receipt shows: ₹${origTotal.toLocaleString('en-IN')})`;
+        hint.style.display = 'inline-block';
+      }
+      if (warnBox && warnText && q > 0 && p > 0) {
+        warnText.textContent = `Calculation discrepancy: Quantity (${q}) × Rate (₹${p}) = ₹${total.toLocaleString('en-IN')}, but receipt total amount is ₹${origTotal.toLocaleString('en-IN')} (diff: ₹${Math.abs(total - origTotal).toLocaleString('en-IN')}). Please verify deductions, fees, or rates before confirming.`;
+        warnBox.style.display = 'block';
+      }
+    } else {
+      if (hint) hint.style.display = 'none';
+      if (warnBox && q > 0 && p > 0 && (!isNaN(origTotal) ? Math.abs(total - origTotal) <= 2 : true)) {
+        warnBox.style.display = 'none';
+      }
+    }
+
+    const status = document.getElementById('ocr-payment-status')?.value;
+    const recInput = document.getElementById('ocr-amount-received');
+    if (status === 'received' && recInput && !recInput.dataset.manualEdited) {
+      recInput.value = total > 0 ? total : (!isNaN(origTotal) ? origTotal : '');
+    }
+  };
+
+  const handleOcrSaleConfirm = async (e) => {
+    e.preventDefault();
+    const cropName = document.getElementById('ocr-crop-name').value.trim();
+    const variety = document.getElementById('ocr-variety').value.trim();
+    const quantity = document.getElementById('ocr-qty').value;
+    const unit = document.getElementById('ocr-unit').value;
+    const unitPrice = document.getElementById('ocr-unit-price').value;
+    const buyerName = document.getElementById('ocr-buyer-name').value.trim();
+    const saleDate = document.getElementById('ocr-sale-date').value;
+    const paymentStatus = document.getElementById('ocr-payment-status').value;
+    const amountReceived = document.getElementById('ocr-amount-received').value;
+    const notes = document.getElementById('ocr-notes').value.trim();
+
+    const receiptUrl = document.getElementById('ocr-receipt-url').value;
+    const receiptFileId = document.getElementById('ocr-receipt-file-id')?.value || null;
+    const receiptOriginalName = document.getElementById('ocr-receipt-orig-name').value;
+    const receiptMimeType = document.getElementById('ocr-receipt-mime').value;
+    const receiptSize = document.getElementById('ocr-receipt-size').value;
+
+    const saveBtn = document.getElementById('btn-save-ocr-sale');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving Sale...';
+    }
+
+    const totalRevenue = Math.round(Number(quantity) * Number(unitPrice) * 100) / 100;
+
+    try {
+      const res = await API.farmer.createSale({
+        cropName,
+        variety,
+        quantity,
+        unit,
+        unitPrice,
+        totalRevenue,
+        buyerName,
+        saleDate,
+        paymentStatus,
+        amountReceived,
+        notes,
+        receiptUrl,
+        receiptFileId,
+        receiptOriginalName,
+        receiptMimeType,
+        receiptSize,
+        ocrExtracted: true,
+      });
+
+      App.showToast(res.message || 'Crop sale saved and confirmed!', 'success');
+      App.closeModal('modal-scan-receipt');
+      await loadSalesTable();
+      await loadSummary();
+    } catch (err) {
+      App.showToast(err.message || 'Error saving confirmed crop sale', 'error');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fas fa-check"></i> Confirm & Save Crop Sale';
+      }
     }
   };
 
@@ -2296,6 +2974,476 @@ const FarmerDashboard = (() => {
     };
   }
 
+  // ==========================================
+  // MULTI-FARMER WORKER CONNECTION MANAGEMENT
+  // ==========================================
+  let activeConnTab = 'pending';
+  let cachedConnections = null;
+
+  const updateConnectionsBadge = async () => {
+    try {
+      const res = await API.farmer.getWorkerConnections();
+      cachedConnections = res;
+      const count = res.counts?.pending || 0;
+      const badge = document.getElementById('badge-pending-connections');
+      const tabCountPending = document.getElementById('conn-tab-count-pending');
+      const tabCountApproved = document.getElementById('conn-tab-count-approved');
+      const tabCountRevoked = document.getElementById('conn-tab-count-revoked');
+
+      if (badge) badge.textContent = count;
+      if (tabCountPending) tabCountPending.textContent = count;
+      if (tabCountApproved) tabCountApproved.textContent = res.counts?.approved || 0;
+      if (tabCountRevoked) tabCountRevoked.textContent = res.counts?.revoked || 0;
+    } catch (err) {
+      console.error('Error updating connections badge:', err);
+    }
+  };
+
+  const escapeHtml = (str) => {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const openInviteWorkerModal = () => {
+    const searchInput = document.getElementById('invite-worker-search-input');
+    const emailHidden = document.getElementById('invite-worker-email');
+    const workerIdHidden = document.getElementById('invite-selected-worker-id');
+    const resultsList = document.getElementById('invite-search-results-list');
+    const resultBox = document.getElementById('invite-search-result');
+    const selectedBanner = document.getElementById('invite-selected-worker-banner');
+    const termsSection = document.getElementById('invite-terms-section');
+    const submitBtn = document.getElementById('btn-submit-invite-worker');
+    const wageInput = document.getElementById('invite-wage-rate');
+    const specInput = document.getElementById('invite-specialization');
+    const notesInput = document.getElementById('invite-notes');
+
+    if (searchInput) searchInput.value = '';
+    if (emailHidden) emailHidden.value = '';
+    if (workerIdHidden) workerIdHidden.value = '';
+    if (wageInput) wageInput.value = '500';
+    if (specInput) specInput.value = '';
+    if (notesInput) notesInput.value = '';
+
+    if (resultsList) {
+      resultsList.style.display = 'none';
+      resultsList.innerHTML = '';
+    }
+    if (resultBox) {
+      resultBox.style.display = 'none';
+      resultBox.innerHTML = '';
+    }
+    if (selectedBanner) selectedBanner.style.display = 'none';
+    if (termsSection) termsSection.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.style.display = 'none';
+      submitBtn.disabled = true;
+    }
+
+    App.openModal('modal-farmer-invite-worker');
+    setTimeout(() => {
+      searchInput?.focus();
+    }, 150);
+  };
+
+  const clearSelectedWorker = () => {
+    const emailHidden = document.getElementById('invite-worker-email');
+    const workerIdHidden = document.getElementById('invite-selected-worker-id');
+    const selectedBanner = document.getElementById('invite-selected-worker-banner');
+    const termsSection = document.getElementById('invite-terms-section');
+    const submitBtn = document.getElementById('btn-submit-invite-worker');
+    const resultsList = document.getElementById('invite-search-results-list');
+
+    if (emailHidden) emailHidden.value = '';
+    if (workerIdHidden) workerIdHidden.value = '';
+    if (selectedBanner) selectedBanner.style.display = 'none';
+    if (termsSection) termsSection.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.style.display = 'none';
+      submitBtn.disabled = true;
+    }
+    if (resultsList && resultsList.innerHTML) {
+      resultsList.style.display = 'block';
+    }
+  };
+
+  const selectWorkerForInvite = (worker) => {
+    const emailHidden = document.getElementById('invite-worker-email');
+    const workerIdHidden = document.getElementById('invite-selected-worker-id');
+    const selectedBanner = document.getElementById('invite-selected-worker-banner');
+    const selectedName = document.getElementById('invite-selected-name');
+    const selectedEmail = document.getElementById('invite-selected-email');
+    const termsSection = document.getElementById('invite-terms-section');
+    const submitBtn = document.getElementById('btn-submit-invite-worker');
+    const wageInput = document.getElementById('invite-wage-rate');
+    const specInput = document.getElementById('invite-specialization');
+    const resultsList = document.getElementById('invite-search-results-list');
+
+    if (emailHidden) emailHidden.value = worker.email;
+    if (workerIdHidden) workerIdHidden.value = worker._id;
+    if (selectedName) selectedName.textContent = worker.name;
+    if (selectedEmail) selectedEmail.textContent = `(${worker.email})`;
+
+    if (wageInput && worker.dailyWageRate) {
+      wageInput.value = worker.dailyWageRate;
+    }
+    if (specInput && worker.specialization) {
+      specInput.value = worker.specialization;
+    }
+
+    if (selectedBanner) selectedBanner.style.display = 'block';
+    if (termsSection) termsSection.style.display = 'block';
+    if (submitBtn) {
+      submitBtn.style.display = 'inline-flex';
+      submitBtn.disabled = false;
+    }
+    if (resultsList) resultsList.style.display = 'none';
+
+    wageInput?.focus();
+  };
+
+  const searchWorkers = async (overrideTerm) => {
+    const searchInput = document.getElementById('invite-worker-search-input');
+    const resultsList = document.getElementById('invite-search-results-list');
+    const resultBox = document.getElementById('invite-search-result');
+    const query = (overrideTerm !== undefined ? overrideTerm : (searchInput?.value || '')).trim();
+
+    if (!query) {
+      if (resultsList) {
+        resultsList.style.display = 'none';
+        resultsList.innerHTML = '';
+      }
+      if (resultBox) {
+        resultBox.style.display = 'none';
+        resultBox.innerHTML = '';
+      }
+      return;
+    }
+
+    if (resultsList) {
+      resultsList.style.display = 'block';
+      resultsList.innerHTML = `
+        <div style="padding:16px; text-align:center; color:var(--slate-500); font-size:0.88rem;">
+          <i class="fas fa-spinner fa-spin"></i> Searching registered workers...
+        </div>
+      `;
+    }
+
+    try {
+      const res = await API.farmer.searchWorker(query);
+      const workers = res.workers || (res.worker ? [res.worker] : []);
+
+      if (!workers || workers.length === 0) {
+        if (resultsList) {
+          resultsList.innerHTML = `
+            <div class="worker-search-preview-card not-found" style="background:#fef2f2; border:1.5px solid #fecaca; border-radius:8px; padding:14px 16px;">
+              <div style="color:#b91c1c; font-weight:700; font-size:0.9rem;">
+                <i class="fas fa-times-circle"></i> No Registered Worker Found
+              </div>
+              <p style="font-size:0.8rem; color:#7f1d1d; margin:4px 0 0 0; line-height:1.4;">
+                No registered worker found matching "<strong>${escapeHtml(query)}</strong>". Workers must register their account first on Farm Ledger.
+              </p>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      // Render matching workers list
+      let html = '<div style="display:flex; flex-direction:column; gap:8px;">';
+
+      workers.forEach((w) => {
+        const isApproved = w.connectionStatus === 'approved';
+        const isPending = w.connectionStatus === 'pending';
+
+        let badgeHtml = '';
+        let actionBtnHtml = '';
+
+        if (isApproved) {
+          badgeHtml = '<span class="badge badge-success" style="font-size:0.72rem; padding:2px 8px;"><i class="fas fa-check-circle"></i> Already Connected</span>';
+          actionBtnHtml = '<button type="button" class="btn btn-sm btn-secondary" disabled style="opacity:0.7; font-size:0.78rem; padding:5px 10px;" title="Worker is already connected to your farm"><i class="fas fa-check"></i> Connected</button>';
+        } else if (isPending) {
+          badgeHtml = '<span class="badge badge-warning" style="font-size:0.72rem; padding:2px 8px;"><i class="fas fa-clock"></i> Invitation Pending</span>';
+          actionBtnHtml = '<button type="button" class="btn btn-sm btn-secondary" disabled style="opacity:0.7; font-size:0.78rem; padding:5px 10px;" title="Invitation already sent to this worker"><i class="fas fa-clock"></i> Pending</button>';
+        } else {
+          badgeHtml = '<span class="badge badge-info" style="font-size:0.72rem; padding:2px 8px; background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;"><i class="fas fa-user-check"></i> Available</span>';
+          actionBtnHtml = `<button type="button" class="btn btn-sm btn-primary btn-invite-select" data-worker='${escapeHtml(JSON.stringify(w))}' style="font-size:0.78rem; padding:5px 14px;"><i class="fas fa-paper-plane"></i> Invite</button>`;
+        }
+
+        html += `
+          <div class="worker-search-item" style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:#ffffff; border:1.5px solid ${isApproved ? '#bbf7d0' : isPending ? '#fef08a' : 'var(--slate-200)'}; border-radius:8px; gap:12px;">
+            <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+              <div style="width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg, var(--sky-blue, #0284c7), #0369a1); color:white; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.95rem; flex-shrink:0;">
+                ${escapeHtml((w.name || 'W').charAt(0).toUpperCase())}
+              </div>
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="color:var(--slate-900); font-size:0.92rem;">${escapeHtml(w.name)}</strong>
+                  ${badgeHtml}
+                </div>
+                <div style="font-size:0.78rem; color:var(--slate-600); margin-top:2px;">
+                  <i class="fas fa-envelope fa-xs"></i> ${escapeHtml(w.email)}
+                  ${w.phone ? ` • <i class="fas fa-phone fa-xs"></i> ${escapeHtml(w.phone)}` : ''}
+                  ${w.specialization ? ` • <span style="color:var(--primary-700); font-weight:500;"><i class="fas fa-briefcase fa-xs"></i> ${escapeHtml(w.specialization)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="flex-shrink:0;">
+              ${actionBtnHtml}
+            </div>
+          </div>
+        `;
+      });
+
+      html += '</div>';
+
+      if (resultsList) {
+        resultsList.innerHTML = html;
+        resultsList.querySelectorAll('.btn-invite-select').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            const raw = e.currentTarget.getAttribute('data-worker');
+            try {
+              const workerObj = JSON.parse(raw);
+              selectWorkerForInvite(workerObj);
+            } catch (err) {
+              console.error('Failed to parse worker object:', err);
+            }
+          });
+        });
+      }
+    } catch (err) {
+      if (resultsList) {
+        resultsList.innerHTML = `
+          <div class="worker-search-preview-card not-found" style="background:#fef2f2; border:1.5px solid #fecaca; border-radius:8px; padding:14px 16px;">
+            <div style="color:#b91c1c; font-weight:700; font-size:0.9rem;">
+              <i class="fas fa-times-circle"></i> No Registered Worker Found
+            </div>
+            <p style="font-size:0.8rem; color:#7f1d1d; margin:4px 0 0 0; line-height:1.4;">
+              ${escapeHtml(err.message || `No worker account found matching "${query}".`)}
+            </p>
+          </div>
+        `;
+      }
+    }
+  };
+
+  // Backward compatibility alias
+  const searchWorkerByEmail = (email) => searchWorkers(email);
+
+  const handleInviteWorkerSubmit = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const workerId = document.getElementById('invite-selected-worker-id')?.value.trim();
+    const email = document.getElementById('invite-worker-email')?.value.trim();
+    const dailyWageRate = parseFloat(document.getElementById('invite-wage-rate')?.value) || 500;
+    const specialization = document.getElementById('invite-specialization')?.value.trim();
+    const notes = document.getElementById('invite-notes')?.value.trim();
+    const submitBtn = document.getElementById('btn-submit-invite-worker');
+
+    if (!workerId && !email) {
+      App.showToast('Please search and select a worker to invite first', 'warning');
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending Invitation...';
+    }
+
+    try {
+      const res = await API.farmer.inviteWorker({
+        workerId: workerId || undefined,
+        email: email || undefined,
+        dailyWageRate,
+        specialization,
+        notes,
+      });
+
+      App.closeModal('modal-farmer-invite-worker');
+      App.showToast(res.message || 'Farm invitation sent successfully!', 'success');
+      await refreshWorkersCache();
+      await loadWorkersGrid();
+      await updateConnectionsBadge();
+    } catch (err) {
+      App.showToast(err.message || 'Error inviting worker', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Farm Invitation';
+      }
+    }
+  };
+
+  const openConnectionsModal = async () => {
+    App.openModal('modal-farmer-connections');
+    switchConnTab('pending');
+  };
+
+  const switchConnTab = async (tab) => {
+    activeConnTab = tab;
+    document.querySelectorAll('.conn-tab-btn').forEach((btn) => {
+      const isCurrent = btn.dataset.connTab === tab;
+      btn.classList.toggle('btn-primary', isCurrent);
+      btn.classList.toggle('btn-secondary', !isCurrent);
+    });
+
+    await renderConnectionsList();
+  };
+
+  const renderConnectionsList = async () => {
+    const container = document.getElementById('farmer-connections-list');
+    if (!container) return;
+
+    container.innerHTML = '<div style="padding:30px; text-align:center;"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
+
+    try {
+      const res = await API.farmer.getWorkerConnections();
+      cachedConnections = res;
+      await updateConnectionsBadge();
+
+      const list =
+        activeConnTab === 'pending'
+          ? res.pending || []
+          : activeConnTab === 'approved'
+          ? res.approved || []
+          : res.revoked || [];
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding:36px 16px; color:var(--slate-500);">
+            <i class="fas fa-users-slash fa-2x" style="opacity:0.4; margin-bottom:10px;"></i>
+            <p>No ${activeConnTab} worker connections found.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list
+        .map((conn) => {
+          const w = conn.worker;
+          const statusBadge =
+            conn.status === 'approved'
+              ? '<span class="badge badge-success">Approved</span>'
+              : conn.status === 'pending'
+              ? '<span class="badge badge-warning">Pending Approval</span>'
+              : conn.status === 'rejected'
+              ? '<span class="badge badge-danger">Rejected</span>'
+              : '<span class="badge badge-revoked">Access Revoked</span>';
+
+          let actionButtons = '';
+          if (conn.status === 'pending') {
+            actionButtons = `
+              <button class="btn btn-sm btn-success" onclick="FarmerDashboard.approveConnection('${conn._id}', '${w.name}')">
+                <i class="fas fa-check"></i> Approve
+              </button>
+              <button class="btn btn-sm btn-danger" onclick="FarmerDashboard.rejectConnection('${conn._id}', '${w.name}')">
+                <i class="fas fa-times"></i> Reject
+              </button>
+            `;
+          } else if (conn.status === 'approved') {
+            actionButtons = `
+              <button class="btn btn-sm btn-outline-danger" title="Revoke Farm Access" onclick="FarmerDashboard.revokeWorkerAccess('${w._id}', '${w.name}')">
+                <i class="fas fa-user-slash"></i> Revoke Access
+              </button>
+            `;
+          } else {
+            actionButtons = `
+              <button class="btn btn-sm btn-outline-primary" title="Restore Connection" onclick="FarmerDashboard.reconnectWorkerAccess('${w._id}', '${w.name}')">
+                <i class="fas fa-rotate-left"></i> Restore Access
+              </button>
+            `;
+          }
+
+          return `
+            <div class="connection-item">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong style="color:var(--slate-900); font-size:0.95rem;">${w.name}</strong>
+                  ${statusBadge}
+                </div>
+                <div style="font-size:0.8rem; color:var(--slate-500); margin-top:2px;">
+                  <i class="fas fa-envelope fa-xs"></i> ${w.email} • <i class="fas fa-phone fa-xs"></i> ${w.phone || 'No phone'}
+                </div>
+                <div style="font-size:0.8rem; color:var(--primary-700); font-weight:600; margin-top:2px;">
+                  Daily Wage: ₹${conn.dailyWageRate}/day ${conn.specialization ? `• ${conn.specialization}` : ''}
+                </div>
+                ${conn.notes ? `<div style="font-size:0.75rem; color:var(--slate-500); margin-top:3px; font-style:italic;">"${conn.notes}"</div>` : ''}
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                ${actionButtons}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } catch (err) {
+      container.innerHTML = `<div class="empty-state text-danger">Failed to load connections: ${err.message}</div>`;
+    }
+  };
+
+  const approveConnection = async (connId, workerName) => {
+    try {
+      const res = await API.farmer.approveConnection(connId);
+      App.showToast(res.message || `Connection with ${workerName} approved!`, 'success');
+      await refreshWorkersCache();
+      await loadWorkersGrid();
+      await renderConnectionsList();
+      await updateConnectionsBadge();
+    } catch (err) {
+      App.showToast(err.message || 'Error approving connection', 'error');
+    }
+  };
+
+  const rejectConnection = async (connId, workerName) => {
+    if (!confirm(`Reject connection request from "${workerName}"?`)) return;
+
+    try {
+      const res = await API.farmer.rejectConnection(connId);
+      App.showToast(res.message || `Connection rejected`, 'info');
+      await renderConnectionsList();
+      await updateConnectionsBadge();
+    } catch (err) {
+      App.showToast(err.message || 'Error rejecting connection', 'error');
+    }
+  };
+
+  const revokeWorkerAccess = async (workerId, workerName) => {
+    if (!confirm(`Are you sure you want to revoke access for "${workerName}"?\n\nThey will no longer be able to view your farm records, attendance, or wages until you restore access. Their historical records remain safely preserved.`)) {
+      return;
+    }
+
+    try {
+      const res = await API.farmer.revokeWorker(workerId);
+      App.showToast(res.message || `Access revoked for ${workerName}`, 'info');
+      await refreshWorkersCache();
+      await loadWorkersGrid();
+      if (document.getElementById('modal-farmer-connections').style.display === 'flex') {
+        await renderConnectionsList();
+      }
+      await updateConnectionsBadge();
+    } catch (err) {
+      App.showToast(err.message || 'Error revoking worker access', 'error');
+    }
+  };
+
+  const reconnectWorkerAccess = async (workerId, workerName) => {
+    try {
+      const res = await API.farmer.reconnectWorker(workerId);
+      App.showToast(res.message || `Access restored for ${workerName}`, 'success');
+      await refreshWorkersCache();
+      await loadWorkersGrid();
+      if (document.getElementById('modal-farmer-connections').style.display === 'flex') {
+        await renderConnectionsList();
+      }
+      await updateConnectionsBadge();
+    } catch (err) {
+      App.showToast(err.message || 'Error restoring worker access', 'error');
+    }
+  };
+
   return {
     init,
     loadSummary,
@@ -2308,6 +3456,9 @@ const FarmerDashboard = (() => {
     openPaymentForWorker,
     openExpenseModal,
     openSaleModal,
+    openScanReceiptModal,
+    openReceiptViewer,
+    downloadReceipt,
     openReviewModal,
     loadCorrectionsTable,
     editWorker,
@@ -2323,5 +3474,16 @@ const FarmerDashboard = (() => {
     deletePayment,
     deleteExpense,
     deleteSale,
+    openInviteWorkerModal,
+    searchWorkerByEmail,
+    searchWorkers,
+    clearSelectedWorker,
+    selectWorkerForInvite,
+    handleInviteWorkerSubmit,
+    openConnectionsModal,
+    approveConnection,
+    rejectConnection,
+    revokeWorkerAccess,
+    reconnectWorkerAccess,
   };
 })();

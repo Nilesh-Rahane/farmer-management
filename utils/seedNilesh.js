@@ -8,6 +8,7 @@ const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
 const CorrectionRequest = require('../models/CorrectionRequest');
+const WorkerConnection = require('../models/WorkerConnection');
 
 async function seedNileshData() {
   try {
@@ -167,6 +168,23 @@ async function seedNileshData() {
         await worker.save();
         console.log(`  🔄 Updated worker: ${worker.name} (${worker.email})`);
       }
+
+      await WorkerConnection.findOneAndUpdate(
+        { farmer: farmerId, worker: worker._id },
+        {
+          farmer: farmerId,
+          worker: worker._id,
+          status: worker.status === 'inactive' ? 'revoked' : 'approved',
+          dailyWageRate: worker.dailyWageRate,
+          specialization: worker.specialization,
+          isArchived: worker.isArchived,
+          archivedAt: worker.archivedAt,
+          archiveReason: worker.archiveReason,
+          initiatedBy: 'farmer',
+        },
+        { upsert: true, new: true }
+      );
+
       workers.push(worker);
     }
     console.log(`✅ Configured ${workers.length} workers for Nilesh Rahane`);

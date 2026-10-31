@@ -70,6 +70,35 @@ const cropSaleSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    receiptUrl: {
+      type: String,
+      default: '',
+    },
+    receiptFileId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'receipts.files',
+      default: null,
+    },
+    receiptOriginalName: {
+      type: String,
+      default: '',
+    },
+    receiptMimeType: {
+      type: String,
+      default: '',
+    },
+    receiptSize: {
+      type: Number,
+      default: 0,
+    },
+    ocrExtracted: {
+      type: Boolean,
+      default: false,
+    },
+    ocrData: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -78,7 +107,9 @@ const cropSaleSchema = new mongoose.Schema(
 
 // Pre-save calculate totalRevenue and amountReceived if received
 cropSaleSchema.pre('save', function () {
-  this.totalRevenue = Math.round(this.quantity * this.unitPrice * 100) / 100;
+  if (this.totalRevenue === undefined || this.totalRevenue === null || this.totalRevenue === 0) {
+    this.totalRevenue = Math.round(this.quantity * this.unitPrice * 100) / 100;
+  }
   if (this.paymentStatus === 'received' && (!this.amountReceived || this.amountReceived === 0)) {
     this.amountReceived = this.totalRevenue;
   }
@@ -86,5 +117,6 @@ cropSaleSchema.pre('save', function () {
 
 cropSaleSchema.index({ farmer: 1, saleDate: -1 });
 cropSaleSchema.index({ farmer: 1, cropName: 1 });
+cropSaleSchema.index({ receiptFileId: 1 });
 
 module.exports = mongoose.model('CropSale', cropSaleSchema);

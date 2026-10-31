@@ -7,6 +7,7 @@ const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
 const CorrectionRequest = require('../models/CorrectionRequest');
+const WorkerConnection = require('../models/WorkerConnection');
 
 const seedData = async () => {
   try {
@@ -24,6 +25,7 @@ const seedData = async () => {
     await CropSale.deleteMany({});
     await Crop.deleteMany({});
     await CorrectionRequest.deleteMany({});
+    await WorkerConnection.deleteMany({});
 
     console.log(' Cleaned previous database collections');
 
@@ -92,6 +94,43 @@ const seedData = async () => {
 
     const workers = await User.create(workersData);
     console.log(` Created ${workers.length} Workers`);
+
+    // Create Farmer 2 for Multi-Farmer Demonstration
+    const farmer2 = await User.create({
+      name: 'Sanjay Deshmukh (Farmer 2)',
+      email: 'sanjay@farmledger.com',
+      password: 'password123',
+      role: 'farmer',
+      phone: '+91 98220 54321',
+      farmName: 'Sunrise Organic Agro',
+      farmLocation: 'Baramati, Maharashtra',
+      farmSizeAcres: 30,
+      status: 'active',
+    });
+    console.log(` Created Farmer 2: ${farmer2.email}`);
+
+    // Create Worker Connections for Farmer 1
+    for (const w of workers) {
+      await WorkerConnection.create({
+        farmer: farmer._id,
+        worker: w._id,
+        status: 'approved',
+        dailyWageRate: w.dailyWageRate,
+        specialization: w.specialization,
+        initiatedBy: 'farmer',
+      });
+    }
+
+    // Connect Ramesh Kumar (Worker 0) to Farmer 2 as well (One Worker - Multiple Farmers!)
+    await WorkerConnection.create({
+      farmer: farmer2._id,
+      worker: workers[0]._id, // Ramesh Kumar
+      status: 'approved',
+      dailyWageRate: 650,
+      specialization: 'Organic Soil & Crop Consultant',
+      initiatedBy: 'farmer',
+    });
+    console.log(` Connected Ramesh Kumar to both Farmer 1 (Green Acres) and Farmer 2 (Sunrise Organic)!`);
 
     // 3. Generate Attendance Records over the past 20 days
     const attendanceRecords = [];

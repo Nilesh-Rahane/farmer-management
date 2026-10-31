@@ -320,6 +320,45 @@ a:hover {
   box-shadow: var(--shadow-sm);
 }
 
+/* Mode Selector Tabs (Sign In vs Create Account) */
+.auth-mode-tabs {
+  display: flex;
+  background: var(--slate-100);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  margin-bottom: 22px;
+  gap: 4px;
+  border: 1px solid var(--slate-200);
+}
+
+.mode-tab-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--slate-600);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mode-tab-btn:hover {
+  color: var(--slate-900);
+}
+
+.mode-tab-btn.active {
+  background: white;
+  color: var(--primary-700);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
 /* Demo Credentials Quick Switch Bar */
 .demo-credentials-bar {
   background: var(--primary-50);
@@ -1174,6 +1213,7 @@ textarea.form-control {
 .modal-backdrop.active {
   opacity: 1;
   visibility: visible;
+  display: flex !important;
 }
 
 .modal-dialog {
@@ -1747,4 +1787,309 @@ textarea.form-control {
   font-size: 0.88rem;
 }
 
+/* ==========================================================================
+   MULTI-FARMER WORKER SYSTEM & FARM SWITCHER
+   ========================================================================== */
+.worker-farm-switcher-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+.worker-farm-switcher-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.farm-chips-container {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  align-items: center;
+}
+
+.farm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: #ffffff;
+  border: 1.5px solid var(--slate-200);
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--slate-700);
+  white-space: nowrap;
+}
+
+.farm-chip:hover {
+  border-color: var(--primary-400);
+  background: var(--slate-50);
+  transform: translateY(-1px);
+}
+
+.farm-chip.active {
+  background: linear-gradient(135deg, var(--primary-700), var(--primary-800));
+  border-color: var(--primary-800);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.25);
+}
+
+.farm-chip.active .farm-chip-rate {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.farm-chip-rate {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--slate-100);
+  color: var(--slate-600);
+}
+
+.badge-pending {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.badge-rejected {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.badge-revoked {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.connection-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  margin-bottom: 10px;
+  transition: all 0.2s ease;
+}
+
+.connection-item:hover {
+  border-color: var(--slate-300);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+/* ==========================================================================
+   WORKER INVITATIONS & SEARCH CARDS
+   ========================================================================== */
+.invitation-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: #ffffff;
+  border: 1.5px solid #86efac;
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.06);
+  transition: all 0.2s ease;
+}
+
+.invitation-card:hover {
+  border-color: #4ade80;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
+}
+
+.invitation-info h5 {
+  margin: 0 0 6px 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--slate-900);
+}
+
+.invitation-meta {
+  font-size: 0.82rem;
+  color: var(--slate-600);
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.invitation-rate {
+  background: #dcfce7;
+  color: #166534;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+}
+
+.worker-search-preview-card {
+  background: #f8fafc;
+  border: 1.5px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.worker-search-preview-card.found {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.worker-search-preview-card.not-found {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+/* ==========================================================================
+   CROP SALE RECEIPT UPLOAD & OCR STYLES
+   ========================================================================== */
+.receipt-upload-dropzone {
+  border: 2px dashed #93c5fd;
+  border-radius: var(--radius-lg);
+  padding: 32px 20px;
+  text-align: center;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  position: relative;
+}
+
+.receipt-upload-dropzone:hover,
+.receipt-upload-dropzone.dragover {
+  border-color: var(--primary-500);
+  background: #eff6ff;
+  transform: scale(1.005);
+}
+
+.receipt-dropzone-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 12px;
+  background: #e0f2fe;
+  color: var(--sky-blue);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  transition: transform 0.2s ease;
+}
+
+.receipt-upload-dropzone:hover .receipt-dropzone-icon {
+  transform: translateY(-2px);
+  background: #bae6fd;
+}
+
+.receipt-file-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  margin-top: 12px;
+}
+
+.receipt-thumbnail-preview {
+  max-height: 220px;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--slate-200);
+  box-shadow: var(--shadow-sm);
+  display: block;
+  margin: 0 auto;
+}
+
+.btn-view-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.btn-view-receipt:hover {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+.receipt-modal-viewer {
+  width: 100%;
+  max-height: 75vh;
+  overflow: auto;
+  text-align: center;
+  background: #0f172a;
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+
+.receipt-modal-img {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.receipt-modal-iframe {
+  width: 100%;
+  height: 68vh;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.btn-download-receipt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--slate-100);
+  color: var(--slate-700);
+  border: 1px solid var(--slate-300);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+}
+
+.btn-download-receipt:hover {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
 

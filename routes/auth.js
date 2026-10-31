@@ -3,6 +3,7 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const WorkerConnection = require('../models/WorkerConnection');
 const { protect } = require('../middleware/auth');
 
 // Generate JWT Token
@@ -71,6 +72,13 @@ router.post('/register', async (req, res) => {
       });
     }
 
+    if (req.body.confirmPassword && password !== req.body.confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Passwords do not match. Please verify your password.',
+      });
+    }
+
     // Check if user already exists
     const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
     if (existingUser) {
@@ -101,6 +109,17 @@ router.post('/register', async (req, res) => {
         dailyWageRate: dailyWageRate ? Number(dailyWageRate) : 500,
         status: 'active',
       });
+
+      if (validFarmerId) {
+        await WorkerConnection.create({
+          farmer: validFarmerId,
+          worker: user._id,
+          status: 'approved',
+          dailyWageRate: user.dailyWageRate,
+          specialization: user.specialization,
+          initiatedBy: 'worker',
+        });
+      }
     } else {
       user = await User.create({
         name: name.trim(),
@@ -217,9 +236,25 @@ router.post('/login', async (req, res) => {
 // @access  Private
 router.get('/me', protect, async (req, res) => {
   try {
-    let populatedUser = req.user;
-    if (req.user.role === 'worker' && req.user.farmerId) {
-      populatedUser = await User.findById(req.user._id).populate('farmerId', 'name farmName farmLocation phone');
+    let populatedUser = req.user.toObject ? req.user.toObject() : req.user;
+    if (req.user.role === 'worker') {
+      const connections = await WorkerConnection.find({
+        worker: req.user._id,
+        status: 'approved',
+        isArchived: { $ne: true },
+      })
+        .populate('farmer', 'name farmName farmLocation phone')
+        .lean();
+
+      populatedUser.connectedFarmsCount = connections.length;
+      populatedUser.connectedFarms = connections.map((c) => ({
+        farmerId: c.farmer?._id,
+        farmerName: c.farmer?.name,
+        farmName: c.farmer?.farmName || 'Farm Ledger',
+        farmLocation: c.farmer?.farmLocation,
+        dailyWageRate: c.dailyWageRate,
+        specialization: c.specialization,
+      }));
     }
 
     res.json({

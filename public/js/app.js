@@ -278,6 +278,9 @@ const App = (() => {
   const openModal = (modalId) => {
     const modal = document.getElementById(modalId);
     if (modal) {
+      modal.style.display = 'flex';
+      // Force reflow for smooth transition
+      void modal.offsetWidth;
       modal.classList.add('active');
       document.body.style.overflow = 'hidden';
     }
@@ -287,6 +290,7 @@ const App = (() => {
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.classList.remove('active');
+      modal.style.display = 'none';
       document.body.style.overflow = '';
     }
   };
