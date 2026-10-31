@@ -66,9 +66,9 @@
       <!-- Bottom Caption / Feature Highlight on Left Pane -->
       <div class="auth-left-footer">
         <div class="auth-left-badge">
-          <i class="fas fa-leaf"></i> <span>Smart Agriculture Platform</span>
+          <i class="fas fa-leaf"></i> <span data-i18n="smartAgriPlatform">Smart Agriculture Platform</span>
         </div>
-        <p class="auth-left-desc">Empowering farmers and agricultural workers with unified crop records, attendance, and instant wage ledgers.</p>
+        <p class="auth-left-desc" data-i18n="smartAgriPlatformDesc">Empowering farmers and agricultural workers with unified crop records, attendance, and instant wage ledgers.</p>
       </div>
     </div>
 
@@ -77,7 +77,7 @@
       
       <!-- Top Language Switcher -->
       <div class="auth-right-topbar">
-        <button type="button" class="btn btn-sm btn-lang-toggle auth-lang-btn" title="Switch Language / भाषा बदला">
+        <button type="button" class="btn btn-sm btn-lang-toggle auth-lang-btn" title="switch language / भाषा बदला" data-i18n-title="switchLanguage">
           <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
         </button>
       </div>
@@ -87,8 +87,8 @@
         
         <!-- Header Text -->
         <div class="auth-card-header">
-          <p class="auth-card-welcome" id="auth-header-subtitle">Welcome back</p>
-          <h2 class="auth-card-heading" id="auth-header-title">Sign in Account</h2>
+          <p class="auth-card-welcome" id="auth-header-subtitle" data-i18n="welcomeBack">Welcome back</p>
+          <h2 class="auth-card-heading" id="auth-header-title" data-i18n="signInAccount">Sign in Account</h2>
         </div>
 
         <!-- Role Selector Tabs (Farmer Portal vs Worker Portal) -->
@@ -104,10 +104,10 @@
         <!-- Mode Selector Tabs (Preserved in DOM for seamless JS state) -->
         <div class="auth-mode-tabs" id="auth-mode-tabs" style="display: none;">
           <button type="button" id="btn-mode-login" class="mode-tab-btn active">
-            <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login">Sign In</span>
+            <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login" data-i18n="signIn">Sign In</span>
           </button>
           <button type="button" id="btn-mode-register" class="mode-tab-btn">
-            <i class="fas fa-user-plus"></i> <span id="label-mode-register">Create Account</span>
+            <i class="fas fa-user-plus"></i> <span id="label-mode-register" data-i18n="createAccount">Create Account</span>
           </button>
         </div>
 
@@ -115,16 +115,16 @@
         <div id="section-login">
           <form id="form-login">
             <div class="form-group auth-field-group">
-              <label class="form-label auth-label" for="login-email">
+              <label class="form-label auth-label" for="login-email" data-i18n="usernameOrEmail">
                 Username Or Email <span class="required-star">*</span>
               </label>
               <div class="input-icon-wrap">
-                <input type="email" id="login-email" class="form-control auth-input" placeholder="name@farmledger.com" required autocomplete="username">
+                <input type="email" id="login-email" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="loginEmailLabel" required autocomplete="username">
               </div>
             </div>
 
             <div class="form-group auth-field-group">
-              <label class="form-label auth-label" for="login-password">
+              <label class="form-label auth-label" for="login-password" data-i18n="loginPasswordLabel">
                 Password <span class="required-star">*</span>
               </label>
               <div class="password-input-wrap">
@@ -138,21 +138,21 @@
             <div class="auth-options-row">
               <label class="auth-checkbox-label" for="login-remember">
                 <input type="checkbox" id="login-remember">
-                <span>Remember Me</span>
+                <span data-i18n="rememberMe">Remember Me</span>
               </label>
             </div>
 
-            <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block">
+            <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block" data-i18n="login">
               Login
             </button>
 
             <div id="worker-login-notice" style="display: none;" class="auth-notice-box worker-notice">
-              <i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong>Sign Up</strong> link below to register.
+              <i class="fas fa-user-shield"></i> <strong data-i18n="signInAsWorker">Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong data-i18n="signUp">Sign Up</strong> link below to register.
             </div>
 
             <div class="auth-card-footer">
               <p class="auth-switch-text">
-                Don't have an account? <a href="javascript:void(0)" class="auth-switch-link link-switch-to-register">Sign Up</a>
+                <span data-i18n="dontHaveAccount">Don't have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-register" data-i18n="signUp">Sign Up</a>
               </p>
             </div>
           </form>
@@ -172,7 +172,7 @@
               <label class="form-label auth-label" for="reg-email">
                 Account Email Address <span class="required-star">*</span>
               </label>
-              <input type="email" id="reg-email" class="form-control auth-input" placeholder="name@farmledger.com" required autocomplete="email">
+              <input type="email" id="reg-email" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="loginEmailLabel" required autocomplete="email">
             </div>
 
             <div class="form-row auth-form-row">
@@ -201,29 +201,29 @@
             </div>
 
             <div class="form-group auth-field-group" id="group-reg-phone">
-              <label class="form-label auth-label" for="reg-phone">Phone Number (Optional)</label>
+              <label class="form-label auth-label" for="reg-phone" data-i18n="phoneOptional">Phone Number (Optional)</label>
               <input type="tel" id="reg-phone" class="form-control auth-input" placeholder="+91 98765 43210">
             </div>
 
             <!-- Worker Registration Info Notice -->
             <div id="worker-register-info" style="display: none;" class="auth-notice-box worker-info">
-              <i class="fas fa-id-card text-primary"></i> <strong>One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
+              <i class="fas fa-id-card text-primary"></i> <strong data-i18n="oneWorkerAccount">One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
             </div>
 
             <!-- Farmer-Specific Registration Fields -->
             <div id="reg-farmer-fields">
               <div class="form-row auth-form-row">
                 <div class="form-group auth-field-group">
-                  <label class="form-label auth-label" for="reg-farm-name">Farm / Estate Name</label>
+                  <label class="form-label auth-label" for="reg-farm-name" data-i18n="farmNameLabel">Farm / Estate Name</label>
                   <input type="text" id="reg-farm-name" class="form-control auth-input" placeholder="e.g. Green Acres Farm">
                 </div>
                 <div class="form-group auth-field-group">
-                  <label class="form-label auth-label" for="reg-farm-size">Farm Size (Acres)</label>
+                  <label class="form-label auth-label" for="reg-farm-size" data-i18n="farmSizeLabel">Farm Size (Acres)</label>
                   <input type="number" id="reg-farm-size" class="form-control auth-input" placeholder="e.g. 40" min="0">
                 </div>
               </div>
               <div class="form-group auth-field-group">
-                <label class="form-label auth-label" for="reg-farm-location">Farm Location / Region</label>
+                <label class="form-label auth-label" for="reg-farm-location" data-i18n="farmLocationLabel">Farm Location / Region</label>
                 <input type="text" id="reg-farm-location" class="form-control auth-input" placeholder="e.g. Karnal, Haryana">
               </div>
             </div>
@@ -234,14 +234,14 @@
 
             <div class="auth-card-footer">
               <p class="auth-switch-text">
-                Already have an account? <a href="javascript:void(0)" class="auth-switch-link link-switch-to-login">Sign In</a>
+                <span data-i18n="alreadyHaveAccount">Already have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-login" data-i18n="signIn">Sign In</a>
               </p>
             </div>
           </form>
         </div>
 
         <div class="auth-security-badge">
-          <i class="fas fa-shield-alt"></i> Protected by Secure JWT Authentication
+          <i class="fas fa-shield-alt"></i> <span data-i18n="protectedJwt">Protected by Secure JWT Authentication</span>
         </div>
       </div>
     </div>
@@ -251,62 +251,62 @@
   <!-- 2. FARMER DASHBOARD VIEW                                                  -->
   <!-- ========================================================================= -->
   <div id="view-farmer" class="app-container" style="display: none;">
-    <!-- Farmer Sidebar Navigation -->
+    <!-- Farmer Sidebar Navigation (Compact Modern Agriculture Icon Rail) -->
     <aside id="farmer-sidebar" class="sidebar">
       <div class="sidebar-header">
         <div class="sidebar-logo">
-          <i class="fas fa-seedling"></i>
+          <i class="fas fa-leaf"></i>
         </div>
         <div class="sidebar-title">
-          <h2>Farm Ledger</h2>
-          <span>Farmer Admin</span>
+          <h2 data-i18n="appName">Farm Ledger</h2>
+          <span data-i18n="farmerAdmin">Farmer Admin</span>
         </div>
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-label">Core Operations</div>
-        <div class="nav-link farmer-nav-btn active" data-tab="overview">
-          <i class="fas fa-chart-pie"></i> Overview & KPIs
+        <div class="nav-section-label" data-i18n="coreOperations">Core Operations</div>
+        <div class="nav-link farmer-nav-btn active" data-tab="overview" title="Overview & Financial KPIs">
+          <i class="fas fa-th-large"></i> <span data-i18n="navOverview">Overview & KPIs</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="crops">
-          <i class="fas fa-seedling"></i> Crop Records
+        <div class="nav-link farmer-nav-btn" data-tab="crops" title="Crop Cultivation Records">
+          <i class="fas fa-seedling"></i> <span data-i18n="navCrops">Crop Records</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="workers">
-          <i class="fas fa-users"></i> Workers & Wages
+        <div class="nav-link farmer-nav-btn" data-tab="workers" title="Workers & Labor Roster">
+          <i class="fas fa-users"></i> <span data-i18n="navWorkers">Workers & Wages</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="archived-workers">
+        <div class="nav-link farmer-nav-btn" data-tab="archived-workers" title="Settled & Historical Workers">
           <i class="fas fa-box-archive"></i> <span data-i18n="navArchivedWorkers">Archived Workers</span>
           <span id="nav-archived-workers-badge" class="badge badge-secondary" style="margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="attendance">
-          <i class="fas fa-calendar-check"></i> Attendance Register
+        <div class="nav-link farmer-nav-btn" data-tab="attendance" title="Daily Workday Attendance Register">
+          <i class="fas fa-calendar-check"></i> <span data-i18n="navAttendance">Attendance Register</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="payments">
+        <div class="nav-link farmer-nav-btn" data-tab="payments" title="Wage Disbursements & Payouts">
           <i class="fas fa-hand-holding-dollar"></i> <span data-i18n="navPayments">Wage Disbursements</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="corrections">
+        <div class="nav-link farmer-nav-btn" data-tab="corrections" title="Worker Discrepancy & Correction Claims">
           <i class="fas fa-clipboard-question"></i> <span data-i18n="navCorrections">Correction Requests</span>
           <span id="nav-farmer-corrections-badge" class="badge badge-warning" style="display: none; margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
         </div>
 
         <div class="nav-section-label" data-i18n="navAnalytics">Farm Accounting</div>
-        <div class="nav-link farmer-nav-btn" data-tab="expenses">
+        <div class="nav-link farmer-nav-btn" data-tab="expenses" title="Crop Input Expenses">
           <i class="fas fa-receipt"></i> <span data-i18n="navExpenses">Crop Expenses</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="sales">
+        <div class="nav-link farmer-nav-btn" data-tab="sales" title="Harvest Produce Sales & Revenue">
           <i class="fas fa-wheat-awn"></i> <span data-i18n="navSales">Crop Sales & Revenue</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="transactions">
-          <i class="fas fa-book-journal-whills"></i> Unified Ledger
+        <div class="nav-link farmer-nav-btn" data-tab="transactions" title="Unified Chronological Farm Ledger">
+          <i class="fas fa-book-journal-whills"></i> <span data-i18n="navLedger">Unified Ledger</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="reports">
-          <i class="fas fa-file-invoice-dollar"></i> <span data-i18n="navReports">Reports & Analytics</span>
+        <div class="nav-link farmer-nav-btn" data-tab="reports" title="Financial Reports & Analytics">
+          <i class="fas fa-chart-line"></i> <span data-i18n="navReports">Reports & Analytics</span>
         </div>
 
-        <div class="nav-section-label">AI शेतकरी सहाय्यक</div>
+        <div class="nav-section-label" data-i18n="aiFarmerAssistant">AI शेतकरी सहाय्यक</div>
         <div class="nav-link btn-assistant-trigger" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" style="cursor: pointer; background: rgba(16, 185, 129, 0.08); color: var(--primary-700); font-weight: 600; border-radius: var(--radius-sm); border: 1px dashed rgba(16, 185, 129, 0.4);">
-          <i class="fas fa-robot text-success"></i> <span>मराठी AI मदतनीस</span>
-          <span class="badge badge-success" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">व्हॉइस</span>
+          <i class="fas fa-robot text-success"></i> <span data-i18n="marathiAiAssistant">मराठी AI मदतनीस</span>
+          <span class="badge badge-success" data-i18n="voiceBadge" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">व्हॉइस</span>
         </div>
       </nav>
 
@@ -314,8 +314,8 @@
         <div class="user-snippet">
           <div id="farmer-avatar-letter" class="user-avatar">F</div>
           <div class="user-details">
-            <div id="farmer-user-name" class="user-name">Farmer Admin</div>
-            <div id="farmer-farm-name" class="user-role-badge">My Farm</div>
+            <div id="farmer-user-name" class="user-name" data-i18n="farmerAdmin">Farmer Admin</div>
+            <div id="farmer-farm-name" class="user-role-badge" data-i18n="myFarm">My Farm</div>
           </div>
         </div>
         <button class="btn btn-secondary btn-sm btn-block btn-logout">
@@ -326,25 +326,55 @@
 
     <!-- Farmer Main Content Shell -->
     <main class="main-content">
-      <!-- Topbar Header -->
+      <!-- Modern Topbar Navigation (Matching Reference Screenshot) -->
       <header class="topbar">
         <div class="topbar-left">
           <button id="farmer-menu-toggle" class="menu-toggle-btn" aria-label="Toggle menu">
             <i class="fas fa-bars"></i>
           </button>
+          
+          <div class="topbar-brand-group">
+            <div class="topbar-brand-title">
+              <span class="topbar-logo-icon"><i class="fas fa-leaf"></i></span>
+              <h2 data-i18n="myFarm">My Farm</h2>
+            </div>
+            <div class="farm-select-pill" title="current active farm" data-i18n-title="currentActiveFarm">
+              <span id="farmer-farm-name-top">Green Acres Farm</span>
+              <i class="fas fa-chevron-down pill-chevron"></i>
+            </div>
+          </div>
+
           <div class="page-breadcrumb">
-            <h1 id="farmer-page-title" class="page-title">Farm Financial Overview</h1>
-            <span id="farmer-page-subtitle" class="page-subtitle">Comprehensive KPIs, Revenue, Expenses & Real-time Analytics</span>
+            <h1 id="farmer-page-title" class="page-title" data-i18n="navOverview">Farm Financial Overview</h1>
+            <span id="farmer-page-subtitle" class="page-subtitle" data-i18n="cropsSub">Comprehensive KPIs, Revenue, Expenses & Real-time Analytics</span>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <div class="topbar-search-wrap">
+            <i class="fas fa-search search-icon"></i>
+            <input type="text" id="farmer-global-search" class="topbar-search-input" placeholder="Search crops, workers, sales, records..." data-i18n-placeholder="searchGlobalPlaceholder">
           </div>
         </div>
 
         <div class="topbar-right">
-          <button type="button" class="btn btn-sm btn-outline-primary btn-assistant-trigger" title="मराठी AI शेतकरी मदतनीस" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" style="border: 1px solid var(--primary-600); color: var(--primary-700); background: var(--primary-50); font-weight: 600;">
+          <button type="button" id="farmer-refresh-btn" class="btn-topbar-icon" title="Live Sync Data with MongoDB" data-i18n-title="liveSyncMongoTitle">
+            <i class="fas fa-rotate"></i>
+          </button>
+          
+          <button type="button" class="btn-topbar-icon btn-topbar-bell" title="System Notifications" data-i18n-title="systemNotifications">
+            <i class="fas fa-bell"></i>
+            <span class="bell-dot"></span>
+          </button>
+
+          <button type="button" class="btn btn-sm btn-assistant-pill btn-assistant-trigger" title="मराठी ai शेतकरी मदतनीस" data-i18n-title="assistantFabTitle" onclick="if(window.MarathiAssistant) MarathiAssistant.open();">
             <i class="fas fa-microphone-lines text-success"></i> <span>मराठी AI</span>
           </button>
-          <button type="button" class="btn btn-sm btn-lang-toggle" title="Switch Language / भाषा बदला">
+
+          <button type="button" class="btn btn-sm btn-lang-toggle btn-lang-pill" title="Switch Language / भाषा बदला" data-i18n-title="switchLanguage">
             <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
           </button>
+
           <button class="btn btn-secondary btn-sm btn-logout" title="Sign Out">
             <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
           </button>
@@ -356,11 +386,47 @@
 
         <!-- TAB 1: OVERVIEW & KPIS -->
         <div id="farmer-tab-overview" class="farmer-tab-pane" style="display: block;">
-          <!-- Top Metric Cards Grid -->
+          
+          <!-- Top Farm Status & Quick Action Row (Match Reference Design) -->
+          <div class="dash-quick-banner">
+            <div class="dash-status-pills">
+              <div class="dash-stat-pill pill-workers">
+                <span class="pill-dot bg-success"></span>
+                <span data-i18n="activeWorkforce">Active Workforce:</span>
+                <strong id="overview-badge-workers">0</strong>
+              </div>
+              <div class="dash-stat-pill pill-dues">
+                <span class="pill-dot bg-warning"></span>
+                <span data-i18n="pendingWages">Pending Wages:</span>
+                <strong id="overview-badge-dues">₹0</strong>
+              </div>
+              <div class="dash-stat-pill pill-sync">
+                <span class="sync-dot"></span>
+                <span data-i18n="liveMongoSync">Live MongoDB Sync</span>
+              </div>
+            </div>
+
+            <div class="dash-action-buttons">
+              <button type="button" class="btn btn-action-pill btn-action-sale" onclick="FarmerDashboard.openSaleModal()">
+                <i class="fas fa-plus"></i> Record Sale
+              </button>
+              <button type="button" class="btn btn-action-pill btn-action-expense" onclick="FarmerDashboard.openExpenseModal()">
+                <i class="fas fa-plus"></i> Add Expense
+              </button>
+              <button type="button" class="btn btn-action-pill btn-action-att" onclick="FarmerDashboard.openAttendanceModal()">
+                <i class="fas fa-calendar-check"></i> Attendance
+              </button>
+              <button type="button" class="btn btn-action-pill btn-action-worker" onclick="FarmerDashboard.openInviteWorkerModal()">
+                <i class="fas fa-user-plus"></i> Invite Worker
+              </button>
+            </div>
+          </div>
+
+          <!-- Top Metric Cards Grid (Clean Rounded Agriculture Design) -->
           <div class="stat-grid">
             <div class="stat-card card-revenue">
               <div class="stat-card-header">
-                <span class="stat-label">Crop Sales Revenue</span>
+                <span class="stat-label" data-i18n="kpiCropSales">Crop Sales Revenue</span>
                 <div class="stat-icon"><i class="fas fa-wheat-awn"></i></div>
               </div>
               <div id="kpi-revenue" class="stat-value">₹0</div>
@@ -371,29 +437,29 @@
 
             <div class="stat-card card-expense">
               <div class="stat-card-header">
-                <span class="stat-label">Crop Input Expenses</span>
+                <span class="stat-label" data-i18n="kpiCropExpenses">Crop Input Expenses</span>
                 <div class="stat-icon"><i class="fas fa-receipt"></i></div>
               </div>
               <div id="kpi-expenses" class="stat-value">₹0</div>
-              <div class="stat-subtext">
+              <div class="stat-subtext" data-i18n="kpiCropExpensesSub">
                 Seeds, fertilizers, diesel, machinery
               </div>
             </div>
 
             <div class="stat-card card-wages">
               <div class="stat-card-header">
-                <span class="stat-label">Worker Wages Paid</span>
+                <span class="stat-label" data-i18n="kpiWorkerWages">Worker Wages Paid</span>
                 <div class="stat-icon"><i class="fas fa-hand-holding-dollar"></i></div>
               </div>
               <div id="kpi-wages-paid" class="stat-value">₹0</div>
-              <div class="stat-subtext">
+              <div class="stat-subtext" data-i18n="kpiWorkerWagesSub">
                 Actual wage disbursements
               </div>
             </div>
 
             <div class="stat-card card-profit">
               <div class="stat-card-header">
-                <span class="stat-label">Net Farm Profit / Loss</span>
+                <span class="stat-label" data-i18n="kpiNetFarmProfit">Net Farm Profit / Loss</span>
                 <div class="stat-icon"><i class="fas fa-scale-balanced"></i></div>
               </div>
               <div id="kpi-profit" class="stat-value">₹0</div>
@@ -404,7 +470,7 @@
 
             <div class="stat-card card-workers">
               <div class="stat-card-header">
-                <span class="stat-label">Outstanding Worker Dues</span>
+                <span class="stat-label" data-i18n="kpiOutstandingWorkerDues">Outstanding Worker Dues</span>
                 <div class="stat-icon"><i class="fas fa-clock"></i></div>
               </div>
               <div id="kpi-wages-pending" class="stat-value" style="color: var(--harvest-gold);">₹0</div>
@@ -419,8 +485,8 @@
             <div class="chart-card">
               <div class="chart-header">
                 <div class="chart-title">
-                  <h3>Financial Trajectory & Profitability</h3>
-                  <p>Monthly Crop Revenue vs Operational Expenses (6-Month Trend)</p>
+                  <h3 data-i18n="chartFinancialTrajectory">Financial Trajectory & Profitability</h3>
+                  <p data-i18n="chartFinancialTrajectorySub">Monthly Crop Revenue vs Operational Expenses (6-Month Trend)</p>
                 </div>
               </div>
               <div class="chart-body">
@@ -431,8 +497,8 @@
             <div class="chart-card">
               <div class="chart-header">
                 <div class="chart-title">
-                  <h3>Expense Composition</h3>
-                  <p>Input Costs vs Labor Wages Breakdown</p>
+                  <h3 data-i18n="chartExpenseComposition">Expense Composition</h3>
+                  <p data-i18n="chartExpenseCompositionSub">Input Costs vs Labor Wages Breakdown</p>
                 </div>
               </div>
               <div class="chart-body">
@@ -441,21 +507,103 @@
             </div>
           </div>
 
-          <!-- Recent Activity Table / Timeline -->
-          <div class="data-card">
-            <div class="data-card-header">
-              <div class="data-card-title">
-                <h3>Live Farm Activity & Audit Stream</h3>
-                <p>Latest crop sales, wage disbursements, and input purchases logged</p>
+          <!-- Visual Farm Operations (Matching Reference Screenshot Visuals) -->
+          <div class="farm-visual-ops-grid">
+            <div class="farm-op-card" onclick="FarmerDashboard.switchTab('expenses')">
+              <div class="farm-op-img-wrap">
+                <img src="images/farm-irrigation.jpg" alt="Irrigation System" class="farm-op-img" loading="lazy">
+                <span class="badge-status-pill status-complete"><span class="dot"></span> Optimized</span>
               </div>
-              <div class="data-card-actions">
-                <button class="btn btn-secondary btn-sm" onclick="FarmerDashboard.switchTab('transactions')">
-                  View Full Ledger <i class="fas fa-arrow-right"></i>
-                </button>
+              <div class="farm-op-content">
+                <h4 data-i18n="opIrrigationTitle">Drip & Sprinkler Irrigation</h4>
+                <p data-i18n="opIrrigationDesc">Track water utility, pump fuel & field hydration schedules</p>
+                <div class="farm-op-footer">
+                  <span class="op-link">View Water & Fuel Expenses <i class="fas fa-arrow-right"></i></span>
+                </div>
               </div>
             </div>
-            <div style="padding: 16px 24px;" id="recent-activity-list">
-              <!-- Dynamically populated -->
+
+            <div class="farm-op-card" onclick="FarmerDashboard.switchTab('crops')">
+              <div class="farm-op-img-wrap">
+                <img src="images/farm-soil.jpg" alt="Soil & Nutrients" class="farm-op-img" loading="lazy">
+                <span class="badge-status-pill status-progress"><span class="dot"></span> Nutrient Rich</span>
+              </div>
+              <div class="farm-op-content">
+                <h4 data-i18n="opSoilTitle">Crop Nutrition & Soil Health</h4>
+                <p data-i18n="opSoilDesc">Manage fertilizer applications, organic compost & field plots</p>
+                <div class="farm-op-footer">
+                  <span class="op-link">View Sown Cultivations <i class="fas fa-arrow-right"></i></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="farm-op-card" onclick="FarmerDashboard.openSaleModal()">
+              <div class="farm-op-img-wrap">
+                <img src="images/farm-harvest.jpg" alt="Harvest & Mandi Sales" class="farm-op-img" loading="lazy">
+                <span class="badge-status-pill status-market"><span class="dot"></span> Market Ready</span>
+              </div>
+              <div class="farm-op-content">
+                <h4 data-i18n="opHarvestTitle">Produce Harvest & Mandi Sales</h4>
+                <p data-i18n="opHarvestDesc">Record market mandi dispatches, buyer receipts & revenue</p>
+                <div class="farm-op-footer">
+                  <span class="op-link">Record Harvest Sale <i class="fas fa-arrow-right"></i></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Analytics Grid: Live Farm Activity + Aerial Satellite Field View -->
+          <div class="farm-bottom-analytics-grid">
+            <!-- Left: Live Activity Table -->
+            <div class="data-card farm-activity-card">
+              <div class="data-card-header">
+                <div class="data-card-title">
+                  <h3><i class="fas fa-wave-square text-success"></i> Live Farm Activity & Audit Stream</h3>
+                  <p data-i18n="liveActivitySub">Latest crop sales, wage disbursements, and input purchases logged</p>
+                </div>
+                <div class="data-card-actions">
+                  <button class="btn btn-secondary btn-sm" onclick="FarmerDashboard.switchTab('transactions')">
+                    <span data-i18n="viewFullLedger">View Full Ledger</span> <i class="fas fa-arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+              <div style="padding: 16px 24px;" id="recent-activity-list">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Right: Aerial Farm Overview Card (Matching Reference Aerial View Panel) -->
+            <div class="farm-aerial-card">
+              <div class="aerial-img-wrap">
+                <img src="images/farm-aerial.jpg" alt="Farm Aerial View" class="aerial-img" loading="lazy">
+                <div class="aerial-overlay">
+                  <div class="aerial-header">
+                    <span class="aerial-tag"><i class="fas fa-satellite"></i> <span data-i18n="satelliteFieldView">Satellite Field View</span></span>
+                    <span class="aerial-badge-live" data-i18n="live">Live</span>
+                  </div>
+                  <div class="aerial-stats-overlay">
+                    <div class="aerial-stat-chip">
+                      <span class="chip-dot dot-green"></span>
+                      <span data-i18n="cropFieldsHealthy">Crop Fields: <strong data-i18n="cropFieldsHealthy">Healthy</strong></span>
+                    </div>
+                    <div class="aerial-stat-chip">
+                      <span class="chip-dot dot-blue"></span>
+                      <span data-i18n="irrigationActive">Irrigation: <strong data-i18n="statusActive">Active</strong></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="aerial-card-body">
+                <div class="aerial-title-row">
+                  <div>
+                    <h4 data-i18n="farmCultivationWorkspace">Farm Cultivation Workspace</h4>
+                    <p data-i18n="farmWorkspaceSub">Unified real-time audit ledger of all crops & workers</p>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="FarmerDashboard.switchTab('crops')" data-i18n="viewCropsBtn">
+                    View Crops
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -466,55 +614,55 @@
           <div class="stat-grid" style="margin-bottom: 24px;">
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Crop Records</span>
+                <span class="stat-label" data-i18n="kpiTotalCrops">Total Crop Records</span>
                 <div class="stat-icon"><i class="fas fa-seedling"></i></div>
               </div>
               <div id="crop-summary-total" class="stat-value">0</div>
-              <div class="stat-subtext">Total crops documented in ledger</div>
+              <div class="stat-subtext" data-i18n="cropsSub">Total crops documented in ledger</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Active Cultivations</span>
+                <span class="stat-label" data-i18n="kpiActiveCrops">Active Cultivations</span>
                 <div class="stat-icon"><i class="fas fa-plant-wilt"></i></div>
               </div>
               <div id="crop-summary-active" class="stat-value text-success">0</div>
-              <div class="stat-subtext">Currently sown, growing, or harvesting</div>
+              <div class="stat-subtext" data-i18n="cropStatusGrowing">Currently sown, growing, or harvesting</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Area Sown</span>
+                <span class="stat-label" data-i18n="kpiTotalAcreage">Total Area Sown</span>
                 <div class="stat-icon"><i class="fas fa-layer-group"></i></div>
               </div>
               <div id="crop-summary-area" class="stat-value">0 Acres</div>
-              <div class="stat-subtext">Cumulative farm acreage under cultivation</div>
+              <div class="stat-subtext" data-i18n="kpiTotalAcreage">Cumulative farm acreage under cultivation</div>
             </div>
           </div>
 
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Crop Cultivation Records</h3>
-                <p>Track planting dates, varieties, seasons, acreage, and expected harvest schedules</p>
+                <h3 data-i18n="cropsHeader">Crop Cultivation Records</h3>
+                <p data-i18n="cropsSub">Track planting dates, varieties, seasons, acreage, and expected harvest schedules</p>
               </div>
               <div class="data-card-actions">
                 <div class="filter-bar">
                   <select id="filter-crop-status" class="form-control" style="width: auto;">
-                    <option value="">All Cultivation Statuses</option>
-                    <option value="planned">Planned</option>
-                    <option value="sown">Sown</option>
-                    <option value="growing">Growing</option>
-                    <option value="harvesting">Harvesting</option>
-                    <option value="harvested">Harvested</option>
-                    <option value="completed">Completed</option>
+                    <option value="" data-i18n="filterAllCropStatuses">All Cultivation Statuses</option>
+                    <option value="planned" data-i18n="cropStatusPlanned">Planned</option>
+                    <option value="sown" data-i18n="cropStatusSown">Sown</option>
+                    <option value="growing" data-i18n="cropStatusGrowing">Growing</option>
+                    <option value="harvesting" data-i18n="cropStatusHarvesting">Harvesting</option>
+                    <option value="harvested" data-i18n="cropStatusHarvested">Harvested</option>
+                    <option value="completed" data-i18n="cropStatusCompleted">Completed</option>
                   </select>
                   <select id="filter-crop-season" class="form-control" style="width: auto;">
-                    <option value="">All Seasons</option>
-                    <option value="kharif">Kharif (Monsoon)</option>
-                    <option value="rabi">Rabi (Winter)</option>
-                    <option value="zaid">Zaid (Summer)</option>
-                    <option value="perennial">Perennial</option>
+                    <option value="" data-i18n="filterAllSeasons">All Seasons</option>
+                    <option value="kharif" data-i18n="seasonKharif">Kharif (Monsoon)</option>
+                    <option value="rabi" data-i18n="seasonRabi">Rabi (Winter)</option>
+                    <option value="zaid" data-i18n="seasonZaid">Zaid (Summer)</option>
+                    <option value="perennial" data-i18n="seasonPerennial">Perennial</option>
                   </select>
                   <div class="search-input-wrap">
                     <i class="fas fa-search"></i>
@@ -534,14 +682,14 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Sowing / Plantation Date</th>
-                    <th>Crop Name & Variety</th>
-                    <th>Season</th>
-                    <th>Area (Acres)</th>
-                    <th>Status</th>
-                    <th>Expected Harvest</th>
-                    <th>Field / Plot</th>
-                    <th>Actions</th>
+                    <th data-i18n="thSowingDate">Sowing / Plantation Date</th>
+                    <th data-i18n="thCropName">Crop Name & Variety</th>
+                    <th data-i18n="thSeason">Season</th>
+                    <th data-i18n="thAcreage">Area (Acres)</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="thExpectedHarvest">Expected Harvest</th>
+                    <th data-i18n="thFieldActivity">Field / Plot</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="crops-tbody">
@@ -558,46 +706,46 @@
           <div class="stat-grid" style="margin-bottom: 24px;">
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Attendance</span>
+                <span class="stat-label" data-i18n="cardTotalAttendance">Total Attendance</span>
                 <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
               </div>
               <div id="worker-summary-attendance" class="stat-value">0 Days</div>
-              <div class="stat-subtext">Total workdays logged across team</div>
+              <div class="stat-subtext" data-i18n="workforceAttendanceSub">Total workdays logged across team</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Salary Earned</span>
+                <span class="stat-label" data-i18n="cardTotalEarned">Total Salary Earned</span>
                 <div class="stat-icon"><i class="fas fa-coins"></i></div>
               </div>
               <div id="worker-summary-earned" class="stat-value">₹0</div>
-              <div class="stat-subtext">Cumulative gross wages earned</div>
+              <div class="stat-subtext" data-i18n="workforceEarnedSub">Cumulative gross wages earned</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Amount Paid</span>
+                <span class="stat-label" data-i18n="cardAmountPaid">Amount Paid</span>
                 <div class="stat-icon"><i class="fas fa-hand-holding-dollar"></i></div>
               </div>
               <div id="worker-summary-paid" class="stat-value text-success">₹0</div>
-              <div class="stat-subtext">Total disbursements made to workers</div>
+              <div class="stat-subtext" data-i18n="workforcePaidSub">Total disbursements made to workers</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Pending Salary</span>
+                <span class="stat-label" data-i18n="cardPendingSalary">Pending Salary</span>
                 <div class="stat-icon"><i class="fas fa-clock"></i></div>
               </div>
               <div id="worker-summary-pending" class="stat-value text-danger">₹0</div>
-              <div class="stat-subtext">Outstanding payable wages balance</div>
+              <div class="stat-subtext" data-i18n="workforcePendingSub">Outstanding payable wages balance</div>
             </div>
           </div>
 
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Farm Hands & Workforce Directory</h3>
-                <p>Manage worker credentials, daily wage rates, active status, and outstanding balances</p>
+                <h3 data-i18n="workersHeader">Farm Hands & Workforce Directory</h3>
+                <p data-i18n="workersSub">Manage worker credentials, daily wage rates, active status, and outstanding balances</p>
               </div>
               <div class="data-card-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button id="btn-farmer-connections" class="btn btn-secondary btn-sm" title="Worker Connections & Requests">
@@ -620,10 +768,10 @@
                   <input type="text" id="filter-worker-search" class="form-control form-control-sm" placeholder="Search active workers...">
                 </div>
                 <select id="filter-worker-status" class="form-control form-control-sm" style="max-width: 170px;">
-                  <option value="">All Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="settled">Settled</option>
+                  <option value="" data-i18n="filterAllWorkerStatus">All Statuses</option>
+                  <option value="active" data-i18n="statusActive">Active</option>
+                  <option value="inactive" data-i18n="statusInactive">Inactive</option>
+                  <option value="settled" data-i18n="statusSettled">Settled</option>
                 </select>
                 <button id="btn-worker-filter-reset" class="btn btn-secondary btn-sm" title="Reset Filters">
                   <i class="fas fa-undo"></i> Reset
@@ -646,38 +794,38 @@
           <div class="stat-grid" style="margin-bottom: 24px;">
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Archived Workers</span>
+                <span class="stat-label" data-i18n="navArchivedWorkers">Archived Workers</span>
                 <div class="stat-icon"><i class="fas fa-box-archive text-secondary"></i></div>
               </div>
               <div id="archived-summary-count" class="stat-value">0</div>
-              <div class="stat-subtext">Total archived & settled workers</div>
+              <div class="stat-subtext" data-i18n="totalArchivedSettled">Total archived & settled workers</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Workdays Logged</span>
+                <span class="stat-label" data-i18n="totalWorkdaysLogged">Total Workdays Logged</span>
                 <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
               </div>
               <div id="archived-summary-days" class="stat-value">0 Days</div>
-              <div class="stat-subtext">Historical workdays preserved</div>
+              <div class="stat-subtext" data-i18n="historicalWorkdaysPreserved">Historical workdays preserved</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Lifetime Wages Paid</span>
+                <span class="stat-label" data-i18n="lifetimeWagesPaid">Lifetime Wages Paid</span>
                 <div class="stat-icon"><i class="fas fa-hand-holding-dollar"></i></div>
               </div>
               <div id="archived-summary-paid" class="stat-value text-success">₹0</div>
-              <div class="stat-subtext">Cumulative payments disbursed</div>
+              <div class="stat-subtext" data-i18n="cumulativePaymentsDisbursed">Cumulative payments disbursed</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Pending Dues Balance</span>
+                <span class="stat-label" data-i18n="pendingDuesBalance">Pending Dues Balance</span>
                 <div class="stat-icon"><i class="fas fa-shield-halved"></i></div>
               </div>
               <div id="archived-summary-pending" class="stat-value" style="color: var(--primary-700);">₹0</div>
-              <div class="stat-subtext">100% Fully Settled</div>
+              <div class="stat-subtext" data-i18n="fullySettled">100% Fully Settled</div>
             </div>
           </div>
 
@@ -702,9 +850,9 @@
                   <input type="text" id="filter-archived-search" class="form-control form-control-sm" placeholder="Search by name, phone, specialization...">
                 </div>
                 <select id="filter-archived-status" class="form-control form-control-sm" style="max-width: 170px;">
-                  <option value="">All Archived</option>
-                  <option value="settled">Settled Only</option>
-                  <option value="inactive">Inactive Only</option>
+                  <option value="" data-i18n="allArchived">All Archived</option>
+                  <option value="settled" data-i18n="settledOnly">Settled Only</option>
+                  <option value="inactive" data-i18n="inactiveOnly">Inactive Only</option>
                 </select>
                 <button id="btn-archived-filter-reset" class="btn btn-secondary btn-sm" title="Reset Filters">
                   <i class="fas fa-undo"></i> Reset
@@ -726,20 +874,20 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Daily Attendance & Workdays Register</h3>
-                <p>Record presence, hours worked, field activities, and automatic daily wage calculations</p>
+                <h3 data-i18n="attHeader">Daily Attendance & Workdays Register</h3>
+                <p data-i18n="attSub">Record presence, hours worked, field activities, and automatic daily wage calculations</p>
               </div>
               <div class="data-card-actions">
                 <div class="filter-bar">
                   <select id="filter-att-worker" class="form-control" style="width: auto;">
-                    <option value="">All Workers</option>
+                    <option value="" data-i18n="filterAllWorkers">All Workers</option>
                   </select>
                   <select id="filter-att-status" class="form-control" style="width: auto;">
-                    <option value="">All Statuses</option>
-                    <option value="present">Full Day</option>
-                    <option value="half_day">Half Day</option>
-                    <option value="overtime">Overtime</option>
-                    <option value="absent">Absent</option>
+                    <option value="" data-i18n="filterAllWorkerStatus">All Statuses</option>
+                    <option value="present" data-i18n="statusPresent">Full Day</option>
+                    <option value="half_day" data-i18n="statusHalfDay">Half Day</option>
+                    <option value="overtime" data-i18n="statusOvertime">Overtime</option>
+                    <option value="absent" data-i18n="statusAbsent">Absent</option>
                   </select>
                 </div>
                 <button id="btn-mark-attendance" class="btn btn-primary btn-sm">
@@ -752,14 +900,14 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Worker</th>
-                    <th>Status</th>
-                    <th>Hours</th>
-                    <th>Base Rate</th>
-                    <th>Calculated Wage</th>
-                    <th>Field & Activity</th>
-                    <th>Actions</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thWorker">Worker</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="thHours">Hours</th>
+                    <th data-i18n="applicableWageRateLabel">Base Rate</th>
+                    <th data-i18n="thDailyWage">Calculated Wage</th>
+                    <th data-i18n="thFieldActivity">Field & Activity</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="attendance-tbody">
@@ -775,20 +923,20 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Wage Disbursements & Payout Records</h3>
-                <p>Record payments made to workers via Cash, UPI, or Bank Transfer to clear dues</p>
+                <h3 data-i18n="payHeader">Wage Disbursements & Payout Records</h3>
+                <p data-i18n="paySub">Record payments made to workers via Cash, UPI, or Bank Transfer to clear dues</p>
               </div>
               <div class="data-card-actions">
                 <div class="filter-bar">
                   <select id="filter-pay-worker" class="form-control" style="width: auto;">
-                    <option value="">All Workers</option>
+                    <option value="" data-i18n="filterAllWorkers">All Workers</option>
                   </select>
                   <select id="filter-pay-mode" class="form-control" style="width: auto;">
-                    <option value="">All Payment Modes</option>
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="cheque">Cheque</option>
+                    <option value="" data-i18n="filterAllPaymentModes">All Payment Modes</option>
+                    <option value="cash" data-i18n="modeCash">Cash</option>
+                    <option value="upi" data-i18n="modeUpi">UPI</option>
+                    <option value="bank_transfer" data-i18n="modeBankTransfer">Bank Transfer</option>
+                    <option value="cheque" data-i18n="modeCheque">Cheque</option>
                   </select>
                 </div>
                 <button id="btn-record-payment" class="btn btn-primary btn-sm">
@@ -801,13 +949,13 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Worker</th>
-                    <th>Amount Paid</th>
-                    <th>Mode</th>
-                    <th>Reference / Voucher</th>
-                    <th>Notes</th>
-                    <th>Actions</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thWorker">Worker</th>
+                    <th data-i18n="cardAmountPaid">Amount Paid</th>
+                    <th data-i18n="thPaymentMode">Mode</th>
+                    <th data-i18n="thReference">Reference / Voucher</th>
+                    <th data-i18n="notes">Notes</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="payments-tbody">
@@ -823,8 +971,8 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Crop Expenses & Input Costs</h3>
-                <p>Track seeds, fertilizers, pesticides, irrigation, fuel, and machinery expenses</p>
+                <h3 data-i18n="expHeader">Crop Expenses & Input Costs</h3>
+                <p data-i18n="expSub">Track seeds, fertilizers, pesticides, irrigation, fuel, and machinery expenses</p>
               </div>
               <div class="data-card-actions">
                 <span class="badge badge-warning" style="font-size: 0.9rem; padding: 6px 12px;">
@@ -832,15 +980,15 @@
                 </span>
                 <div class="filter-bar">
                   <select id="filter-exp-category" class="form-control" style="width: auto;">
-                    <option value="">All Categories</option>
-                    <option value="seeds">Seeds</option>
-                    <option value="fertilizers">Fertilizers</option>
-                    <option value="pesticides">Pesticides</option>
-                    <option value="irrigation">Irrigation</option>
-                    <option value="fuel">Fuel & Diesel</option>
-                    <option value="machinery">Machinery Rental</option>
-                    <option value="transport">Transport</option>
-                    <option value="other">Other</option>
+                    <option value="" data-i18n="filterAllCategories">All Categories</option>
+                    <option value="seeds" data-i18n="catSeeds">Seeds</option>
+                    <option value="fertilizers" data-i18n="catFertilizers">Fertilizers</option>
+                    <option value="pesticides" data-i18n="catPesticides">Pesticides</option>
+                    <option value="irrigation" data-i18n="catIrrigation">Irrigation</option>
+                    <option value="fuel" data-i18n="catFuel">Fuel & Diesel</option>
+                    <option value="machinery" data-i18n="catMachinery">Machinery Rental</option>
+                    <option value="transport" data-i18n="catTransport">Transport</option>
+                    <option value="other" data-i18n="catOther">Other</option>
                   </select>
                   <div class="search-input-wrap">
                     <i class="fas fa-search"></i>
@@ -857,14 +1005,14 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Category</th>
-                    <th>Crop / Field</th>
-                    <th>Vendor / Supplier</th>
-                    <th>Description</th>
-                    <th>Amount</th>
-                    <th>Mode</th>
-                    <th>Actions</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thCategory">Category</th>
+                    <th data-i18n="thCrop">Crop / Field</th>
+                    <th data-i18n="thBuyer">Vendor / Supplier</th>
+                    <th data-i18n="thItemDescription">Description</th>
+                    <th data-i18n="totalAmountLabel">Amount</th>
+                    <th data-i18n="thPaymentMode">Mode</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="expenses-tbody">
@@ -880,8 +1028,8 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Crop Harvest Sales & Revenue</h3>
-                <p>Record produce harvests, buyers, market rates, and total financial proceeds</p>
+                <h3 data-i18n="salesHeader">Crop Harvest Sales & Revenue</h3>
+                <p data-i18n="salesSub">Record produce harvests, buyers, market rates, and total financial proceeds</p>
               </div>
               <div class="data-card-actions" style="flex-wrap: wrap; gap: 10px;">
                 <span class="badge badge-success" style="font-size: 0.9rem; padding: 6px 12px;">
@@ -890,20 +1038,20 @@
                 <div class="filter-bar" style="flex-wrap: wrap;">
                   <div style="display: inline-flex; align-items: center; gap: 4px;">
                     <input type="date" id="filter-sale-start-date" class="form-control" title="Filter From Date" style="width: auto;">
-                    <span style="font-size: 0.8rem; color: var(--slate-500);">to</span>
+                    <span style="font-size: 0.8rem; color: var(--slate-500);" data-i18n="status">to</span>
                     <input type="date" id="filter-sale-end-date" class="form-control" title="Filter To Date (Future Dates Supported)" style="width: auto;">
                   </div>
                   <select id="filter-sale-crop" class="form-control" style="width: auto;">
-                    <option value="">All Crops</option>
+                    <option value="" data-i18n="filterAllCrops">All Crops</option>
                   </select>
                   <select id="filter-sale-buyer" class="form-control" style="width: auto;">
-                    <option value="">All Buyers</option>
+                    <option value="" data-i18n="filterAllBuyers">All Buyers</option>
                   </select>
                   <select id="filter-sale-status" class="form-control" style="width: auto;">
-                    <option value="">All Payment Statuses</option>
-                    <option value="received">Payment Received</option>
-                    <option value="pending">Pending Payment</option>
-                    <option value="partial">Partial Received</option>
+                    <option value="" data-i18n="filterAllStatuses">All Payment Statuses</option>
+                    <option value="received" data-i18n="cardAmountPaid">Payment Received</option>
+                    <option value="pending" data-i18n="statusUnpaid">Pending Payment</option>
+                    <option value="partial" data-i18n="statusPartial">Partial Received</option>
                   </select>
                   <div class="search-input-wrap">
                     <i class="fas fa-search"></i>
@@ -926,16 +1074,16 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Sale Date</th>
-                    <th>Crop & Variety</th>
-                    <th>Quantity</th>
-                    <th>Unit Price</th>
-                    <th>Total Revenue</th>
-                    <th>Buyer / Mandi</th>
-                    <th>Receipt</th>
-                    <th>Status</th>
-                    <th>Received</th>
-                    <th>Actions</th>
+                    <th data-i18n="saleDateLabel">Sale Date</th>
+                    <th data-i18n="thCropName">Crop & Variety</th>
+                    <th data-i18n="thQuantity">Quantity</th>
+                    <th data-i18n="thRate">Unit Price</th>
+                    <th data-i18n="thTotalRevenue">Total Revenue</th>
+                    <th data-i18n="thBuyer">Buyer / Mandi</th>
+                    <th data-i18n="thReceiptDoc">Receipt</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="statusPaid">Received</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="sales-tbody">
@@ -951,8 +1099,8 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Unified Farm Financial Ledger</h3>
-                <p>Complete double-entry style audit trail of all revenues, input expenses, and wage payouts</p>
+                <h3 data-i18n="ledgerHeader">Unified Farm Financial Ledger</h3>
+                <p data-i18n="ledgerSub">Complete double-entry style audit trail of all revenues, input expenses, and wage payouts</p>
               </div>
               <div class="data-card-actions">
                 <span class="badge badge-success">Credits: <strong id="tx-total-credits">+₹0</strong></span>
@@ -961,10 +1109,10 @@
 
                 <div class="filter-bar">
                   <select id="filter-tx-type" class="form-control" style="width: auto;">
-                    <option value="all">All Cash Flows</option>
-                    <option value="revenue">Revenues (Sales)</option>
-                    <option value="expense">Expenses (Inputs)</option>
-                    <option value="wage">Wage Payouts</option>
+                    <option value="all" data-i18n="filterAllTxTypes">All Cash Flows</option>
+                    <option value="revenue" data-i18n="typeIncome">Revenues (Sales)</option>
+                    <option value="expense" data-i18n="typeExpense">Expenses (Inputs)</option>
+                    <option value="wage" data-i18n="typeWage">Wage Payouts</option>
                   </select>
                   <div class="search-input-wrap">
                     <i class="fas fa-search"></i>
@@ -978,13 +1126,13 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>Category</th>
-                    <th>Transaction Details</th>
-                    <th>Counterparty</th>
-                    <th>Status</th>
-                    <th style="text-align: right;">Amount (INR)</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thTxType">Type</th>
+                    <th data-i18n="thCategory">Category</th>
+                    <th data-i18n="thItemDescription">Transaction Details</th>
+                    <th data-i18n="thBuyer">Counterparty</th>
+                    <th data-i18n="status">Status</th>
+                    <th style="text-align: right;" data-i18n="thTotalCost">Amount (INR)</th>
                   </tr>
                 </thead>
                 <tbody id="transactions-tbody">
@@ -1000,16 +1148,16 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>Farm Financial & Production Reports</h3>
-                <p>Analyze performance metrics across seasons, download CSV reports, or print summaries</p>
+                <h3 data-i18n="reportsHeader">Farm Financial & Production Reports</h3>
+                <p data-i18n="reportsSub">Analyze performance metrics across seasons, download CSV reports, or print summaries</p>
               </div>
               <div class="data-card-actions">
                 <select id="report-period-select" class="form-control" style="width: auto;">
-                  <option value="7days">Last 7 Days</option>
-                  <option value="30days">Last 30 Days</option>
-                  <option value="season" selected>Current Agricultural Season</option>
-                  <option value="year">Past 12 Months</option>
-                  <option value="all">All-Time Performance</option>
+                  <option value="7days" data-i18n="periodLast7Days">Last 7 Days</option>
+                  <option value="30days" data-i18n="periodLast30Days">Last 30 Days</option>
+                  <option value="season" selected data-i18n="periodCurrentSeason">Current Agricultural Season</option>
+                  <option value="year" data-i18n="periodPast12Months">Past 12 Months</option>
+                  <option value="all" data-i18n="periodAllTime">All-Time Performance</option>
                 </select>
                 <button id="btn-export-csv" class="btn btn-secondary btn-sm">
                   <i class="fas fa-file-csv"></i> Export CSV
@@ -1024,19 +1172,19 @@
               <!-- Report KPI Cards -->
               <div class="stat-grid" style="margin-bottom: 24px;">
                 <div class="stat-card card-revenue">
-                  <span class="stat-label">Crop Sales Revenue</span>
+                  <span class="stat-label" data-i18n="kpiCropSales">Crop Sales Revenue</span>
                   <div id="report-revenue" class="stat-value">₹0</div>
                 </div>
                 <div class="stat-card card-expense">
-                  <span class="stat-label">Crop Input Costs</span>
+                  <span class="stat-label" data-i18n="reportInputCosts">Crop Input Costs</span>
                   <div id="report-expenses" class="stat-value">₹0</div>
                 </div>
                 <div class="stat-card card-wages">
-                  <span class="stat-label">Labor Wages Incurred</span>
+                  <span class="stat-label" data-i18n="reportLaborWages">Labor Wages Incurred</span>
                   <div id="report-wages" class="stat-value">₹0</div>
                 </div>
                 <div class="stat-card card-profit">
-                  <span class="stat-label">Net Operating Profit</span>
+                  <span class="stat-label" data-i18n="reportNetMargin">Net Operating Profit</span>
                   <div id="report-net-profit" class="stat-value">₹0</div>
                   <div class="stat-subtext"><span id="report-margin">0%</span> Net Margin</div>
                 </div>
@@ -1053,10 +1201,10 @@
                     <table class="data-table">
                       <thead>
                         <tr>
-                          <th>Crop Name</th>
-                          <th>Total Harvest Sold</th>
-                          <th>Total Revenue</th>
-                          <th>Avg Rate</th>
+                          <th data-i18n="thCropName">Crop Name</th>
+                          <th data-i18n="reportTotalRevenue">Total Harvest Sold</th>
+                          <th data-i18n="thTotalRevenue">Total Revenue</th>
+                          <th data-i18n="thRate">Avg Rate</th>
                         </tr>
                       </thead>
                       <tbody id="report-crops-tbody">
@@ -1075,8 +1223,8 @@
                     <table class="data-table">
                       <thead>
                         <tr>
-                          <th>Category</th>
-                          <th>Cost (INR)</th>
+                          <th data-i18n="thCategory">Category</th>
+                          <th data-i18n="thTotalCost">Cost (INR)</th>
                           <th>% of Total</th>
                         </tr>
                       </thead>
@@ -1089,7 +1237,7 @@
               </div>
 
               <div style="margin-top: 24px; padding: 16px; background: var(--slate-50); border-radius: var(--radius-md); font-size: 0.85rem; color: var(--slate-600);">
-                <strong>Total Operating Cost:</strong> <span id="report-total-cost">₹0</span> (Crop Inputs + Labor Wages) • Automatically compiled from MongoDB real-time ledger entries.
+                <strong data-i18n="reportTotalExpenses">Total Operating Cost:</strong> <span id="report-total-cost">₹0</span> (Crop Inputs + Labor Wages) • Automatically compiled from MongoDB real-time ledger entries.
               </div>
             </div>
           </div>
@@ -1101,38 +1249,38 @@
           <div class="stat-grid" style="margin-bottom: 24px;">
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Total Requests</span>
+                <span class="stat-label" data-i18n="total">Total Requests</span>
                 <div class="stat-icon"><i class="fas fa-clipboard-list"></i></div>
               </div>
               <div id="farmer-corr-total" class="stat-value">0</div>
-              <div class="stat-subtext">All submitted worker claims</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">All submitted worker claims</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Pending Review</span>
+                <span class="stat-label" data-i18n="pendingApprovalBadge">Pending Review</span>
                 <div class="stat-icon text-warning"><i class="fas fa-clock"></i></div>
               </div>
               <div id="farmer-corr-pending" class="stat-value text-warning">0</div>
-              <div class="stat-subtext">Awaiting farmer decision</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Awaiting farmer decision</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Approved</span>
+                <span class="stat-label" data-i18n="approvedBadge">Approved</span>
                 <div class="stat-icon text-success"><i class="fas fa-circle-check"></i></div>
               </div>
               <div id="farmer-corr-approved" class="stat-value text-success">0</div>
-              <div class="stat-subtext">Records corrected & wages recalculated</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Records corrected & wages recalculated</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Rejected</span>
+                <span class="stat-label" data-i18n="rejectedBadge">Rejected</span>
                 <div class="stat-icon text-danger"><i class="fas fa-circle-xmark"></i></div>
               </div>
               <div id="farmer-corr-rejected" class="stat-value text-danger">0</div>
-              <div class="stat-subtext">Declined requests with remarks</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Declined requests with remarks</div>
             </div>
           </div>
 
@@ -1145,15 +1293,15 @@
               <div class="data-card-actions">
                 <div class="filter-bar">
                   <select id="filter-farmer-corr-status" class="form-control" style="width: auto;">
-                    <option value="">All Statuses</option>
-                    <option value="pending" selected>Pending Only</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
+                    <option value="" data-i18n="filterAllWorkerStatus">All Statuses</option>
+                    <option value="pending" selected data-i18n="pendingApprovalBadge">Pending Only</option>
+                    <option value="approved" data-i18n="approvedBadge">Approved</option>
+                    <option value="rejected" data-i18n="rejectedBadge">Rejected</option>
                   </select>
                   <select id="filter-farmer-corr-type" class="form-control" style="width: auto;">
-                    <option value="">All Types</option>
-                    <option value="attendance">Attendance</option>
-                    <option value="salary">Salary / Wage</option>
+                    <option value="" data-i18n="filterAllTxTypes">All Types</option>
+                    <option value="attendance" data-i18n="navAttendance">Attendance</option>
+                    <option value="salary" data-i18n="typeSalary">Salary / Wage</option>
                   </select>
                 </div>
               </div>
@@ -1163,15 +1311,15 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Worker</th>
-                    <th>Type</th>
-                    <th>Current Record</th>
-                    <th>Requested Value</th>
-                    <th>Reason</th>
-                    <th>Status</th>
-                    <th>Farmer Remarks</th>
-                    <th>Actions</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thWorker">Worker</th>
+                    <th data-i18n="thTxType">Type</th>
+                    <th data-i18n="thCurrentVal">Current Record</th>
+                    <th data-i18n="thRequestedVal">Requested Value</th>
+                    <th data-i18n="thReason">Reason</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="thFarmerRemarks">Farmer Remarks</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="farmer-corrections-tbody">
@@ -1197,13 +1345,13 @@
           <i class="fas fa-tractor"></i>
         </div>
         <div class="sidebar-title">
-          <h2>Farm Ledger</h2>
-          <span>Worker Portal</span>
+          <h2 data-i18n="appName">Farm Ledger</h2>
+          <span data-i18n="workerPortal">Worker Portal</span>
         </div>
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-label">My Workspace</div>
+        <div class="nav-section-label" data-i18n="workerPortal">My Workspace</div>
         <div class="nav-link worker-nav-btn active" data-tab="overview">
           <i class="fas fa-gauge-high"></i> <span data-i18n="myOverview">My Overview & Balance</span>
         </div>
@@ -1223,8 +1371,8 @@
         <div class="user-snippet">
           <div id="worker-avatar-letter" class="user-avatar avatar-worker">W</div>
           <div class="user-details">
-            <div id="worker-user-name" class="user-name">Worker User</div>
-            <div class="user-role-badge" style="background: var(--sky-light); color: var(--sky-blue);">Worker</div>
+            <div id="worker-user-name" class="user-name" data-i18n="workerPortal">Worker User</div>
+            <div class="user-role-badge" style="background: var(--sky-light); color: var(--sky-blue);" data-i18n="thWorker">Worker</div>
           </div>
         </div>
         <button class="btn btn-secondary btn-sm btn-block btn-logout">
@@ -1247,7 +1395,7 @@
         </div>
 
         <div class="topbar-right">
-          <button type="button" class="btn btn-sm btn-lang-toggle" title="Switch Language / भाषा बदला">
+          <button type="button" class="btn btn-sm btn-lang-toggle" title="switch language / भाषा बदला" data-i18n-title="switchLanguage">
             <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
           </button>
           <button class="btn btn-secondary btn-sm btn-logout" title="Sign Out">
@@ -1262,7 +1410,7 @@
           <div style="display: flex; align-items: flex-start; gap: 14px;">
             <div style="color: #b45309; font-size: 1.5rem; margin-top: 2px;"><i class="fas fa-triangle-exclamation"></i></div>
             <div style="flex: 1;">
-              <h4 style="font-size: 1.05rem; font-weight: 700; color: #92400e; margin-bottom: 4px;">No Approved Farm Connected</h4>
+              <h4 style="font-size: 1.05rem; font-weight: 700; color: #92400e; margin-bottom: 4px;" data-i18n="noApprovedFarmSelected">No Approved Farm Connected</h4>
               <p style="font-size: 0.88rem; color: #78350f; margin-bottom: 12px; line-height: 1.45;">
                 You are currently not connected to an approved farm. Ask your farmer to invite you using your registered email (<strong id="worker-alert-email"></strong>), or submit a connection request to an existing farm.
               </p>
@@ -1282,7 +1430,7 @@
               </div>
               <div>
                 <h4 style="font-size: 1.05rem; font-weight: 700; color: #14532d; margin: 0;">Pending Farm Invitations (<span id="worker-invitations-count">0</span>)</h4>
-                <p style="font-size: 0.8rem; color: #166534; margin: 0;">Farm owners have invited you to join their team. Accept to start logging work records & wages.</p>
+                <p style="font-size: 0.8rem; color: #166534; margin: 0;" data-i18n="workerAccountInfo">Farm owners have invited you to join their team. Accept to start logging work records & wages.</p>
               </div>
             </div>
           </div>
@@ -1299,15 +1447,15 @@
                 <i class="fas fa-building-wheat"></i>
               </div>
               <div>
-                <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--slate-900); margin: 0;">Connected Farms</h4>
-                <p style="font-size: 0.78rem; color: var(--slate-500); margin: 0;">Switch farm context to view authorized records & wages</p>
+                <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--slate-900); margin: 0;" data-i18n="workerFarmSwitcherTitle">Connected Farms</h4>
+                <p style="font-size: 0.78rem; color: var(--slate-500); margin: 0;" data-i18n="workerDashboardSub">Switch farm context to view authorized records & wages</p>
               </div>
             </div>
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label for="worker-farm-select" style="font-size: 0.82rem; font-weight: 600; color: var(--slate-600); margin: 0;">Active Farm:</label>
+                <label for="worker-farm-select" style="font-size: 0.82rem; font-weight: 600; color: var(--slate-600); margin: 0;" data-i18n="currentActiveFarm">Active Farm:</label>
                 <select id="worker-farm-select" class="form-control form-control-sm" style="min-width: 220px; font-weight: 600;">
-                  <option value="">Loading farms...</option>
+                  <option value="" data-i18n="loading">Loading farms...</option>
                 </select>
               </div>
               <button id="btn-worker-request-farm" class="btn btn-secondary btn-sm" title="Connect to another farm">
@@ -1327,7 +1475,7 @@
             <div class="worker-hero-user">
               <div id="worker-hero-avatar" class="worker-hero-avatar">W</div>
               <div class="worker-hero-name">
-                <h2 id="worker-hero-name">Worker Name</h2>
+                <h2 id="worker-hero-name" data-i18n="thWorker">Worker Name</h2>
                 <p id="worker-hero-spec">Machinery Operator • Base Wage Rate: ₹600/day</p>
                 <div id="worker-hero-farm" style="font-size: 0.82rem; margin-top: 4px; color: var(--primary-100);">
                   <i class="fas fa-tractor"></i> Green Acres Agri Estate • Farmer: Rajesh Verma
@@ -1341,25 +1489,25 @@
 
           <div class="worker-hero-stats">
             <div class="worker-stat-box">
-              <div class="title">Total Wages Earned</div>
+              <div class="title" data-i18n="workerWagesEarned">Total Wages Earned</div>
               <div id="worker-kpi-earned" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;">Based on verified workdays</div>
+              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;" data-i18n="workforceAttendanceSub">Based on verified workdays</div>
             </div>
 
             <div class="worker-stat-box">
-              <div class="title">Payments Received</div>
+              <div class="title" data-i18n="workerPaymentsReceived">Payments Received</div>
               <div id="worker-kpi-received" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;">Disbursed via cash / UPI / bank</div>
+              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;" data-i18n="workforcePaidSub">Disbursed via cash / UPI / bank</div>
             </div>
 
             <div id="worker-pending-box" class="worker-stat-box highlight">
-              <div class="title">Pending Wage Balance</div>
+              <div class="title" data-i18n="workerPendingBalance">Pending Wage Balance</div>
               <div id="worker-kpi-pending" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: #fff; margin-top: 4px;">Outstanding due from farm owner</div>
+              <div style="font-size: 0.72rem; color: #fff; margin-top: 4px;" data-i18n="workforcePendingSub">Outstanding due from farm owner</div>
             </div>
 
             <div class="worker-stat-box">
-              <div class="title">Workdays Logged</div>
+              <div class="title" data-i18n="workerWorkdaysLogged">Workdays Logged</div>
               <div id="worker-kpi-days" class="amount">0 Days</div>
               <div id="worker-kpi-hours" style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;">0 hours logged</div>
             </div>
@@ -1372,8 +1520,8 @@
           <div class="chart-card" style="margin-bottom: 24px;">
             <div class="chart-header">
               <div class="chart-title">
-                <h3>My Monthly Earnings & Payouts</h3>
-                <p>Compare wages earned against disbursements received over the past 6 months</p>
+                <h3 data-i18n="chartEarningsPayouts">My Monthly Earnings & Payouts</h3>
+                <p data-i18n="chartEarningsPayoutsSub">Compare wages earned against disbursements received over the past 6 months</p>
               </div>
             </div>
             <div class="chart-body">
@@ -1387,8 +1535,8 @@
             <div class="data-card">
               <div class="data-card-header">
                 <div class="data-card-title">
-                  <h3>Recent Workdays Logged</h3>
-                  <p>Attendance records verified by farmer</p>
+                  <h3 data-i18n="attHeader">Recent Workdays Logged</h3>
+                  <p data-i18n="attSub">Attendance records verified by farmer</p>
                 </div>
                 <div class="data-card-actions">
                   <button class="btn btn-secondary btn-sm" onclick="WorkerDashboard.switchTab('attendance')">
@@ -1400,11 +1548,11 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Status</th>
-                      <th>Hours</th>
-                      <th>Activity</th>
-                      <th>Daily Wage</th>
+                      <th data-i18n="date">Date</th>
+                      <th data-i18n="status">Status</th>
+                      <th data-i18n="thHours">Hours</th>
+                      <th data-i18n="thFieldActivity">Activity</th>
+                      <th data-i18n="thDailyWage">Daily Wage</th>
                     </tr>
                   </thead>
                   <tbody id="worker-recent-att-tbody">
@@ -1418,8 +1566,8 @@
             <div class="data-card">
               <div class="data-card-header">
                 <div class="data-card-title">
-                  <h3>Recent Payment Receipts</h3>
-                  <p>Direct payouts to you from farmer</p>
+                  <h3 data-i18n="payHeader">Recent Payment Receipts</h3>
+                  <p data-i18n="paySub">Direct payouts to you from farmer</p>
                 </div>
                 <div class="data-card-actions">
                   <button class="btn btn-secondary btn-sm" onclick="WorkerDashboard.switchTab('payments')">
@@ -1431,10 +1579,10 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Mode</th>
-                      <th>Reference</th>
+                      <th data-i18n="date">Date</th>
+                      <th data-i18n="totalAmountLabel">Amount</th>
+                      <th data-i18n="thPaymentMode">Mode</th>
+                      <th data-i18n="thReference">Reference</th>
                     </tr>
                   </thead>
                   <tbody id="worker-recent-pay-tbody">
@@ -1451,8 +1599,8 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>My Complete Attendance & Shift History</h3>
-                <p>Filter by attendance status and view all recorded days and earned wages</p>
+                <h3 data-i18n="attHeader">My Complete Attendance & Shift History</h3>
+                <p data-i18n="attSub">Filter by attendance status and view all recorded days and earned wages</p>
               </div>
               <div class="data-card-actions">
                 <span class="badge badge-success">Total Days: <strong id="worker-att-days-tally">0</strong></span>
@@ -1460,11 +1608,11 @@
 
                 <div class="filter-bar">
                   <select id="worker-filter-att-status" class="form-control" style="width: auto;">
-                    <option value="">All Statuses</option>
-                    <option value="present">Present (Full Day)</option>
-                    <option value="half_day">Half Day</option>
-                    <option value="overtime">Overtime</option>
-                    <option value="absent">Absent</option>
+                    <option value="" data-i18n="filterAllWorkerStatus">All Statuses</option>
+                    <option value="present" data-i18n="statusPresent">Present (Full Day)</option>
+                    <option value="half_day" data-i18n="statusHalfDay">Half Day</option>
+                    <option value="overtime" data-i18n="statusOvertime">Overtime</option>
+                    <option value="absent" data-i18n="statusAbsent">Absent</option>
                   </select>
                 </div>
               </div>
@@ -1474,13 +1622,13 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Status</th>
-                    <th>Hours</th>
-                    <th>Wage Rate</th>
-                    <th>Earned Wage</th>
-                    <th>Field & Task Notes</th>
-                    <th>Actions</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="thHours">Hours</th>
+                    <th data-i18n="dailyWageRateLabel">Wage Rate</th>
+                    <th data-i18n="thDailyWage">Earned Wage</th>
+                    <th data-i18n="notes">Field & Task Notes</th>
+                    <th data-i18n="actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="worker-full-att-tbody">
@@ -1496,19 +1644,19 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3>My Payment Vouchers & Settlement History</h3>
-                <p>Complete receipt ledger of all wage disbursements paid to you</p>
+                <h3 data-i18n="payHeader">My Payment Vouchers & Settlement History</h3>
+                <p data-i18n="paySub">Complete receipt ledger of all wage disbursements paid to you</p>
               </div>
               <div class="data-card-actions">
                 <span class="badge badge-success">Total Disbursed to You: <strong id="worker-pay-tally">₹0</strong></span>
 
                 <div class="filter-bar">
                   <select id="worker-filter-pay-mode" class="form-control" style="width: auto;">
-                    <option value="">All Payment Modes</option>
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="cheque">Cheque</option>
+                    <option value="" data-i18n="filterAllPaymentModes">All Payment Modes</option>
+                    <option value="cash" data-i18n="modeCash">Cash</option>
+                    <option value="upi" data-i18n="modeUpi">UPI</option>
+                    <option value="bank_transfer" data-i18n="modeBankTransfer">Bank Transfer</option>
+                    <option value="cheque" data-i18n="modeCheque">Cheque</option>
                   </select>
                 </div>
               </div>
@@ -1518,11 +1666,11 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date Received</th>
-                    <th>Amount Paid</th>
-                    <th>Payment Method</th>
-                    <th>Reference / Voucher No</th>
-                    <th>Remarks</th>
+                    <th data-i18n="payDateLabel">Date Received</th>
+                    <th data-i18n="cardAmountPaid">Amount Paid</th>
+                    <th data-i18n="paymentModeLabel">Payment Method</th>
+                    <th data-i18n="refVoucherLabel">Reference / Voucher No</th>
+                    <th data-i18n="notes">Remarks</th>
                   </tr>
                 </thead>
                 <tbody id="worker-full-pay-tbody">
@@ -1539,38 +1687,38 @@
           <div class="stat-grid" style="margin-bottom: 24px;">
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">My Total Requests</span>
+                <span class="stat-label" data-i18n="total">My Total Requests</span>
                 <div class="stat-icon"><i class="fas fa-clipboard-list"></i></div>
               </div>
               <div id="worker-corr-total" class="stat-value">0</div>
-              <div class="stat-subtext">All submitted correction claims</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">All submitted correction claims</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Pending Approval</span>
+                <span class="stat-label" data-i18n="pendingApprovalBadge">Pending Approval</span>
                 <div class="stat-icon text-warning"><i class="fas fa-clock"></i></div>
               </div>
               <div id="worker-corr-pending" class="stat-value text-warning">0</div>
-              <div class="stat-subtext">Awaiting farmer review</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Awaiting farmer review</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Approved</span>
+                <span class="stat-label" data-i18n="approvedBadge">Approved</span>
                 <div class="stat-icon text-success"><i class="fas fa-circle-check"></i></div>
               </div>
               <div id="worker-corr-approved" class="stat-value text-success">0</div>
-              <div class="stat-subtext">Wages & attendance updated</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Wages & attendance updated</div>
             </div>
 
             <div class="stat-card">
               <div class="stat-card-header">
-                <span class="stat-label">Rejected</span>
+                <span class="stat-label" data-i18n="rejectedBadge">Rejected</span>
                 <div class="stat-icon text-danger"><i class="fas fa-circle-xmark"></i></div>
               </div>
               <div id="worker-corr-rejected" class="stat-value text-danger">0</div>
-              <div class="stat-subtext">Declined with farmer explanation</div>
+              <div class="stat-subtext" data-i18n="farmerCorrectionsSub">Declined with farmer explanation</div>
             </div>
           </div>
 
@@ -1578,15 +1726,15 @@
             <div class="data-card-header">
               <div class="data-card-title">
                 <h3 data-i18n="myCorrections">Attendance & Salary Correction Requests</h3>
-                <p>Track the review status and farmer feedback for all your submitted claims</p>
+                <p data-i18n="farmerCorrectionsSub">Track the review status and farmer feedback for all your submitted claims</p>
               </div>
               <div class="data-card-actions">
                 <div class="filter-bar">
                   <select id="worker-filter-corr-status" class="form-control" style="width: auto;">
-                    <option value="">All Statuses</option>
-                    <option value="pending">Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
+                    <option value="" data-i18n="filterAllWorkerStatus">All Statuses</option>
+                    <option value="pending" data-i18n="pendingApprovalBadge">Pending</option>
+                    <option value="approved" data-i18n="approvedBadge">Approved</option>
+                    <option value="rejected" data-i18n="rejectedBadge">Rejected</option>
                   </select>
                 </div>
                 <button id="btn-open-worker-correction" class="btn btn-primary btn-sm">
@@ -1599,13 +1747,13 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>Current Record</th>
-                    <th>Requested Value</th>
-                    <th>Reason</th>
-                    <th>Status</th>
-                    <th>Farmer Remarks</th>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thTxType">Type</th>
+                    <th data-i18n="thCurrentVal">Current Record</th>
+                    <th data-i18n="thRequestedVal">Requested Value</th>
+                    <th data-i18n="thReason">Reason</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="thFarmerRemarks">Farmer Remarks</th>
                   </tr>
                 </thead>
                 <tbody id="worker-corrections-tbody">
@@ -1629,8 +1777,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3 id="modal-worker-title">Add New Farm Worker</h3>
-          <p>Create a worker account with wage rate and assigned specialization</p>
+          <h3 id="modal-worker-title" data-i18n="modalWorkerTitle">Add New Farm Worker</h3>
+          <p data-i18n="workersSub">Create a worker account with wage rate and assigned specialization</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -1639,49 +1787,49 @@
           <input type="hidden" id="modal-worker-id">
 
           <div class="form-group">
-            <label class="form-label" for="modal-worker-name">Worker Full Name *</label>
+            <label class="form-label" for="modal-worker-name" data-i18n="workerNameLabel">Worker Full Name *</label>
             <input type="text" id="modal-worker-name" class="form-control" placeholder="e.g. Ramesh Kumar" required>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-worker-email">Worker Login Email *</label>
+              <label class="form-label" for="modal-worker-email" data-i18n="loginEmailLabel">Worker Login Email *</label>
               <input type="email" id="modal-worker-email" class="form-control" placeholder="ramesh@farmledger.com" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-worker-phone">Phone Number</label>
+              <label class="form-label" for="modal-worker-phone" data-i18n="workerPhoneLabel">Phone Number</label>
               <input type="tel" id="modal-worker-phone" class="form-control" placeholder="+91 98123 00001">
             </div>
           </div>
 
           <div id="modal-worker-pass-group" class="form-group">
-            <label class="form-label" for="modal-worker-password">Login Password (min 6 chars) *</label>
+            <label class="form-label" for="modal-worker-password" data-i18n="loginPasswordLabel">Login Password (min 6 chars) *</label>
             <input type="password" id="modal-worker-password" class="form-control" placeholder="Create worker password">
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-worker-rate">Daily Wage Rate (₹) *</label>
+              <label class="form-label" for="modal-worker-rate" data-i18n="dailyWageRateLabel">Daily Wage Rate (₹) *</label>
               <input type="number" id="modal-worker-rate" class="form-control" value="500" min="0" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-worker-status">Status</label>
+              <label class="form-label" for="modal-worker-status" data-i18n="status">Status</label>
               <select id="modal-worker-status" class="form-control">
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="settled">Settled</option>
+                <option value="active" data-i18n="statusActive">Active</option>
+                <option value="inactive" data-i18n="statusInactive">Inactive</option>
+                <option value="settled" data-i18n="statusSettled">Settled</option>
               </select>
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="modal-worker-spec">Specialization / Role</label>
+            <label class="form-label" for="modal-worker-spec" data-i18n="specializationLabel">Specialization / Role</label>
             <input type="text" id="modal-worker-spec" class="form-control" placeholder="e.g. Tractor Operator, Harvester, Irrigation Specialist">
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Save Worker</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> <span data-i18n="save">Save Worker</span></button>
         </div>
       </form>
     </div>
@@ -1692,8 +1840,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3 id="modal-archive-title">Archive Farm Worker</h3>
-          <p>Settle and move worker to permanent archival records</p>
+          <h3 id="modal-archive-title" data-i18n="modalArchiveTitle">Archive Farm Worker</h3>
+          <p data-i18n="archivedWorkersSub">Settle and move worker to permanent archival records</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -1706,36 +1854,36 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Worker Name</label>
+            <label class="form-label" data-i18n="thWorker">Worker Name</label>
             <input type="text" id="modal-archive-worker-name" class="form-control" readonly style="font-weight: 700; color: var(--slate-900);">
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-archive-worker-status">Archival Status *</label>
+              <label class="form-label" for="modal-archive-worker-status" data-i18n="status">Archival Status *</label>
               <select id="modal-archive-worker-status" class="form-control" required>
-                <option value="settled" selected>Settled (All dues cleared)</option>
-                <option value="inactive">Inactive (Seasonal pause)</option>
+                <option value="settled" selected data-i18n="archiveStatusSettled">Settled (All dues cleared)</option>
+                <option value="inactive" data-i18n="archiveStatusInactive">Inactive (Seasonal pause)</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">Settlement Balance</label>
+              <label class="form-label" data-i18n="netBalance">Settlement Balance</label>
               <input type="text" id="modal-archive-worker-balance" class="form-control text-success" readonly value="₹0 (Settled)" style="font-weight: 700;">
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="modal-archive-worker-reason">Archival / Settlement Reason *</label>
+            <label class="form-label" for="modal-archive-worker-reason" data-i18n="archiveReasonLabel">Archival / Settlement Reason *</label>
             <input type="text" id="modal-archive-worker-reason" class="form-control" placeholder="e.g. Completed harvest season, Relocated, Resigned" required value="Completed seasonal work and all accounts settled">
           </div>
 
           <div style="font-size: 0.78rem; color: var(--slate-600); background: var(--slate-50); padding: 12px 14px; border-radius: var(--radius-sm); border-left: 3px solid var(--primary-500); line-height: 1.5;">
-            <i class="fas fa-shield-halved text-primary"></i> <strong>Audit Guarantee:</strong> Historical attendance, daily wages, and payment vouchers remain permanently stored in MongoDB and can be audited or reactivated at any time.
+            <i class="fas fa-shield-halved text-primary"></i> <strong data-i18n="protectedJwt">Audit Guarantee:</strong> Historical attendance, daily wages, and payment vouchers remain permanently stored in MongoDB and can be audited or reactivated at any time.
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" id="btn-confirm-archive-worker" class="btn btn-primary"><i class="fas fa-box-archive"></i> Confirm & Archive</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" id="btn-confirm-archive-worker" class="btn btn-primary"><i class="fas fa-box-archive"></i> <span data-i18n="confirmArchiveBtn">Confirm & Archive</span></button>
         </div>
       </form>
     </div>
@@ -1746,8 +1894,8 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div class="modal-title">
-          <h3 id="modal-history-title">Worker History & Financial Ledger</h3>
-          <p id="modal-history-subtitle">Comprehensive lifetime attendance, payouts, and correction audit trail</p>
+          <h3 id="modal-history-title" data-i18n="modalWorkerHistoryTitle">Worker History & Financial Ledger</h3>
+          <p id="modal-history-subtitle" data-i18n="modalWorkerHistorySub">Comprehensive lifetime attendance, payouts, and correction audit trail</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -1781,13 +1929,13 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Hours</th>
-                  <th>Wage Rate</th>
-                  <th>Daily Wage</th>
-                  <th>Field / Crop</th>
-                  <th>Activity / Notes</th>
+                  <th data-i18n="date">Date</th>
+                  <th data-i18n="status">Status</th>
+                  <th data-i18n="thHours">Hours</th>
+                  <th data-i18n="dailyWageRateLabel">Wage Rate</th>
+                  <th data-i18n="thDailyWage">Daily Wage</th>
+                  <th data-i18n="thFieldActivity">Field / Crop</th>
+                  <th data-i18n="notes">Activity / Notes</th>
                 </tr>
               </thead>
               <tbody id="history-att-tbody">
@@ -1803,11 +1951,11 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Payment Date</th>
-                  <th>Amount Disbursed</th>
-                  <th>Mode</th>
-                  <th>Reference Number</th>
-                  <th>Notes</th>
+                  <th data-i18n="payDateLabel">Payment Date</th>
+                  <th data-i18n="thAmountPaid">Amount Disbursed</th>
+                  <th data-i18n="thPaymentMode">Mode</th>
+                  <th data-i18n="thReference">Reference Number</th>
+                  <th data-i18n="notes">Notes</th>
                 </tr>
               </thead>
               <tbody id="history-pay-tbody">
@@ -1823,13 +1971,13 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Date Submitted</th>
-                  <th>Type</th>
-                  <th>Target Date</th>
-                  <th>Requested Change</th>
-                  <th>Worker Reason</th>
-                  <th>Status</th>
-                  <th>Farmer Remarks</th>
+                  <th data-i18n="date">Date Submitted</th>
+                  <th data-i18n="thTxType">Type</th>
+                  <th data-i18n="thTargetDate">Target Date</th>
+                  <th data-i18n="thRequestedVal">Requested Change</th>
+                  <th data-i18n="thReason">Worker Reason</th>
+                  <th data-i18n="status">Status</th>
+                  <th data-i18n="thFarmerRemarks">Farmer Remarks</th>
                 </tr>
               </thead>
               <tbody id="history-corr-tbody">
@@ -1843,7 +1991,7 @@
         <div id="modal-history-footer-actions">
           <!-- Reactivate button dynamically populated if archived -->
         </div>
-        <button type="button" class="btn btn-secondary btn-modal-cancel">Close</button>
+        <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="close">Close</button>
       </div>
     </div>
   </div>
@@ -1853,72 +2001,72 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3>Mark Worker Attendance</h3>
-          <p>Record presence, hours worked, and compute daily wages</p>
+          <h3 data-i18n="modalAttTitle">Mark Worker Attendance</h3>
+          <p data-i18n="attSub">Record presence, hours worked, and compute daily wages</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
       <form id="form-modal-attendance">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="modal-att-worker">Select Worker *</label>
+            <label class="form-label" for="modal-att-worker" data-i18n="selectWorkerLabel">Select Worker *</label>
             <select id="modal-att-worker" class="form-control" required>
-              <option value="" disabled selected>Choose a worker...</option>
+              <option value="" disabled selected data-i18n="selectWorkerLabel">Choose a worker...</option>
             </select>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-att-date">Attendance Date *</label>
+              <label class="form-label" for="modal-att-date" data-i18n="workDateLabel">Attendance Date *</label>
               <input type="date" id="modal-att-date" class="form-control" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-att-status">Attendance Status *</label>
+              <label class="form-label" for="modal-att-status" data-i18n="attStatusLabel">Attendance Status *</label>
               <select id="modal-att-status" class="form-control" required>
-                <option value="present">Present (Full Day - 100%)</option>
-                <option value="half_day">Half Day (50%)</option>
-                <option value="overtime">Overtime (1.375x+)</option>
-                <option value="absent">Absent (0%)</option>
+                <option value="present" data-i18n="statusPresent">Present (Full Day - 100%)</option>
+                <option value="half_day" data-i18n="statusHalfDay">Half Day (50%)</option>
+                <option value="overtime" data-i18n="statusOvertime">Overtime (1.375x+)</option>
+                <option value="absent" data-i18n="statusAbsent">Absent (0%)</option>
               </select>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-att-hours">Hours Worked</label>
+              <label class="form-label" for="modal-att-hours" data-i18n="hoursWorkedLabel">Hours Worked</label>
               <input type="number" id="modal-att-hours" class="form-control" value="8" min="0" max="24">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-att-rate">Daily Rate (₹)</label>
+              <label class="form-label" for="modal-att-rate" data-i18n="applicableWageRateLabel">Daily Rate (₹)</label>
               <input type="number" id="modal-att-rate" class="form-control" value="500" min="0">
             </div>
           </div>
 
           <!-- Calculated Wage Callout -->
           <div style="background: var(--primary-50); border: 1px solid var(--primary-200); border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;">
-            <span style="font-size: 0.84rem; font-weight: 600; color: var(--primary-800);">Computed Earned Wage:</span>
+            <span style="font-size: 0.84rem; font-weight: 600; color: var(--primary-800);" data-i18n="calculatedWageLabel">Computed Earned Wage:</span>
             <strong id="modal-att-wage-calc" style="font-size: 1.2rem; color: var(--primary-700);">₹500</strong>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-att-field">Field / Section</label>
+              <label class="form-label" for="modal-att-field" data-i18n="thFieldActivity">Field / Section</label>
               <input type="text" id="modal-att-field" class="form-control" placeholder="e.g. Wheat Block A, Tomato Polyhouse">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-att-activity">Activity / Task</label>
+              <label class="form-label" for="modal-att-activity" data-i18n="fieldTaskLabel">Activity / Task</label>
               <input type="text" id="modal-att-activity" class="form-control" placeholder="e.g. Sowing, Harvesting, Spraying">
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="modal-att-notes">Work Notes / Remarks</label>
+            <label class="form-label" for="modal-att-notes" data-i18n="notes">Work Notes / Remarks</label>
             <input type="text" id="modal-att-notes" class="form-control" placeholder="Optional notes">
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Record Attendance</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> <span data-i18n="btnMarkAttendance">Record Attendance</span></button>
         </div>
       </form>
     </div>
@@ -1929,55 +2077,55 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3>Disburse Worker Wage Payment</h3>
-          <p>Record a payout made to a worker to clear accumulated dues</p>
+          <h3 data-i18n="modalPaymentTitle">Disburse Worker Wage Payment</h3>
+          <p data-i18n="paySub">Record a payout made to a worker to clear accumulated dues</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
       <form id="form-modal-payment">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="modal-pay-worker">Select Worker *</label>
+            <label class="form-label" for="modal-pay-worker" data-i18n="selectWorkerLabel">Select Worker *</label>
             <select id="modal-pay-worker" class="form-control" required>
-              <option value="" disabled selected>Choose a worker...</option>
+              <option value="" disabled selected data-i18n="selectWorkerLabel">Choose a worker...</option>
             </select>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-pay-amount">Amount Paid (₹) *</label>
+              <label class="form-label" for="modal-pay-amount" data-i18n="amountToPayLabel">Amount Paid (₹) *</label>
               <input type="number" id="modal-pay-amount" class="form-control" placeholder="e.g. 3500" min="1" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-pay-date">Payment Date *</label>
+              <label class="form-label" for="modal-pay-date" data-i18n="payDateLabel">Payment Date *</label>
               <input type="date" id="modal-pay-date" class="form-control" required>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-pay-mode">Payment Mode *</label>
+              <label class="form-label" for="modal-pay-mode" data-i18n="paymentModeLabel">Payment Mode *</label>
               <select id="modal-pay-mode" class="form-control" required>
-                <option value="cash">Cash Handout</option>
-                <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
-                <option value="bank_transfer">Bank Transfer (NEFT/IMPS)</option>
-                <option value="cheque">Cheque</option>
+                <option value="cash" data-i18n="modeCash">Cash Handout</option>
+                <option value="upi" data-i18n="modeUpi">UPI (GPay / PhonePe / Paytm)</option>
+                <option value="bank_transfer" data-i18n="modeBankTransfer">Bank Transfer (NEFT/IMPS)</option>
+                <option value="cheque" data-i18n="modeCheque">Cheque</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-pay-ref">Reference / Voucher No</label>
+              <label class="form-label" for="modal-pay-ref" data-i18n="refVoucherLabel">Reference / Voucher No</label>
               <input type="text" id="modal-pay-ref" class="form-control" placeholder="e.g. UPI/382910, VOUCHER-042">
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="modal-pay-notes">Payment Remarks</label>
+            <label class="form-label" for="modal-pay-notes" data-i18n="payNotesLabel">Payment Remarks</label>
             <textarea id="modal-pay-notes" class="form-control" placeholder="e.g. Bi-weekly wage payout, overtime settlement"></textarea>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Record Payment</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> <span data-i18n="btnRecordPayment">Record Payment</span></button>
         </div>
       </form>
     </div>
@@ -1988,8 +2136,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3>Record Crop Expense</h3>
-          <p>Log farm input costs, machinery rentals, fuel, and operating supplies</p>
+          <h3 data-i18n="modalExpenseTitle">Record Crop Expense</h3>
+          <p data-i18n="expSub">Log farm input costs, machinery rentals, fuel, and operating supplies</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -1997,60 +2145,60 @@
         <div class="modal-body">
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-exp-category">Expense Category *</label>
+              <label class="form-label" for="modal-exp-category" data-i18n="expCategoryLabel">Expense Category *</label>
               <select id="modal-exp-category" class="form-control" required>
-                <option value="seeds">Seeds</option>
-                <option value="fertilizers">Fertilizers</option>
-                <option value="pesticides">Pesticides & Bio-Shield</option>
-                <option value="irrigation">Irrigation & Drip Piping</option>
-                <option value="fuel">Fuel (Diesel / Petrol)</option>
-                <option value="machinery">Machinery Rental / Repair</option>
-                <option value="labor_misc">Labor & Miscellaneous</option>
-                <option value="transport">Freight & Transport</option>
-                <option value="other">Other Supplies</option>
+                <option value="seeds" data-i18n="catSeeds">Seeds</option>
+                <option value="fertilizers" data-i18n="catFertilizers">Fertilizers</option>
+                <option value="pesticides" data-i18n="catPesticides">Pesticides & Bio-Shield</option>
+                <option value="irrigation" data-i18n="catIrrigation">Irrigation & Drip Piping</option>
+                <option value="fuel" data-i18n="catFuel">Fuel (Diesel / Petrol)</option>
+                <option value="machinery" data-i18n="catMachinery">Machinery Rental / Repair</option>
+                <option value="labor_misc" data-i18n="catOther">Labor & Miscellaneous</option>
+                <option value="transport" data-i18n="catTransport">Freight & Transport</option>
+                <option value="other" data-i18n="catOther">Other Supplies</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-exp-crop">Associated Crop / Field</label>
+              <label class="form-label" for="modal-exp-crop" data-i18n="thCrop">Associated Crop / Field</label>
               <input type="text" id="modal-exp-crop" class="form-control" placeholder="e.g. Wheat - Sharbati, General Farm">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-exp-amount">Amount (₹) *</label>
+              <label class="form-label" for="modal-exp-amount" data-i18n="totalAmountLabel">Amount (₹) *</label>
               <input type="number" id="modal-exp-amount" class="form-control" placeholder="e.g. 12500" min="1" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-exp-date">Expense Date *</label>
+              <label class="form-label" for="modal-exp-date" data-i18n="expDateLabel">Expense Date *</label>
               <input type="date" id="modal-exp-date" class="form-control" required>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-exp-vendor">Vendor / Supplier</label>
+              <label class="form-label" for="modal-exp-vendor" data-i18n="thBuyer">Vendor / Supplier</label>
               <input type="text" id="modal-exp-vendor" class="form-control" placeholder="e.g. IFFCO Agro Center">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-exp-mode">Payment Method</label>
+              <label class="form-label" for="modal-exp-mode" data-i18n="paymentModeLabel">Payment Method</label>
               <select id="modal-exp-mode" class="form-control">
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="credit">Credit / Khata</option>
+                <option value="cash" data-i18n="modeCash">Cash</option>
+                <option value="upi" data-i18n="modeUpi">UPI</option>
+                <option value="bank_transfer" data-i18n="modeBankTransfer">Bank Transfer</option>
+                <option value="credit" data-i18n="modeCredit">Credit / Khata</option>
               </select>
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="modal-exp-desc">Item Description & Quantity</label>
+            <label class="form-label" for="modal-exp-desc" data-i18n="itemDescLabel">Item Description & Quantity</label>
             <textarea id="modal-exp-desc" class="form-control" placeholder="e.g. 10 Bags DAP, 15 Bags Urea, micro-nutrients"></textarea>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Record Expense</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> <span data-i18n="btnAddExpense">Record Expense</span></button>
         </div>
       </form>
     </div>
@@ -2061,8 +2209,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">
-          <h3>Record Crop Harvest Sale</h3>
-          <p>Record produce sold, buyer details, and realized revenue</p>
+          <h3 data-i18n="modalSaleTitle">Record Crop Harvest Sale</h3>
+          <p data-i18n="salesSub">Record produce sold, buyer details, and realized revenue</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -2070,75 +2218,75 @@
         <div class="modal-body">
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-sale-crop">Crop Name *</label>
+              <label class="form-label" for="modal-sale-crop" data-i18n="cropNameLabel">Crop Name *</label>
               <input type="text" id="modal-sale-crop" class="form-control" placeholder="e.g. Wheat, Basmati Paddy, Tomatoes" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-variety">Variety / Grade</label>
+              <label class="form-label" for="modal-sale-variety" data-i18n="thEstYield">Variety / Grade</label>
               <input type="text" id="modal-sale-variety" class="form-control" placeholder="e.g. Sharbati DBW-187, A-Grade">
             </div>
           </div>
 
           <div class="form-row-3">
             <div class="form-group">
-              <label class="form-label" for="modal-sale-qty">Quantity *</label>
+              <label class="form-label" for="modal-sale-qty" data-i18n="thQuantity">Quantity *</label>
               <input type="number" id="modal-sale-qty" class="form-control" placeholder="e.g. 100" step="0.01" min="0.01" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-unit">Unit *</label>
+              <label class="form-label" for="modal-sale-unit" data-i18n="thQuantityVol">Unit *</label>
               <select id="modal-sale-unit" class="form-control" required>
-                <option value="quintal">Quintal</option>
-                <option value="kg">Kg</option>
-                <option value="ton">Ton</option>
-                <option value="crates">Crates</option>
-                <option value="bags">Bags</option>
+                <option value="quintal" data-i18n="unitQuintal">Quintal</option>
+                <option value="kg" data-i18n="unitKg">Kg</option>
+                <option value="ton" data-i18n="unitTon">Ton</option>
+                <option value="crates" data-i18n="unitCrates">Crates</option>
+                <option value="bags" data-i18n="unitBags">Bags</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-price">Unit Price (₹) *</label>
+              <label class="form-label" for="modal-sale-price" data-i18n="unitPriceLabel">Unit Price (₹) *</label>
               <input type="number" id="modal-sale-price" class="form-control" placeholder="e.g. 2450" step="0.01" min="0.01" required>
             </div>
           </div>
 
           <!-- Total Revenue Callout Preview -->
           <div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;">
-            <span style="font-size: 0.84rem; font-weight: 600; color: #065f46;">Calculated Total Revenue:</span>
+            <span style="font-size: 0.84rem; font-weight: 600; color: #065f46;" data-i18n="thTotalRevenue">Calculated Total Revenue:</span>
             <strong id="modal-sale-total-calc" style="font-size: 1.25rem; color: var(--success);">₹0</strong>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-sale-date">Sale Date *</label>
+              <label class="form-label" for="modal-sale-date" data-i18n="saleDateLabel">Sale Date *</label>
               <input type="date" id="modal-sale-date" class="form-control" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-status">Payment Status *</label>
+              <label class="form-label" for="modal-sale-status" data-i18n="paymentStatusLabel">Payment Status *</label>
               <select id="modal-sale-status" class="form-control" required>
-                <option value="received">Payment Received Full</option>
-                <option value="pending">Pending Payment</option>
-                <option value="partial">Partial Received</option>
+                <option value="received" data-i18n="statusPaid">Payment Received Full</option>
+                <option value="pending" data-i18n="statusUnpaid">Pending Payment</option>
+                <option value="partial" data-i18n="statusPartial">Partial Received</option>
               </select>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-sale-buyer">Buyer Name / Mandi</label>
+              <label class="form-label" for="modal-sale-buyer" data-i18n="buyerNameLabel">Buyer Name / Mandi</label>
               <input type="text" id="modal-sale-buyer" class="form-control" placeholder="e.g. Haryana Grain APMC Mandi">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-contact">Buyer Contact Phone</label>
+              <label class="form-label" for="modal-sale-contact" data-i18n="phoneLabel">Buyer Contact Phone</label>
               <input type="tel" id="modal-sale-contact" class="form-control" placeholder="+91 94160 11223">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-sale-received">Amount Already Received (₹)</label>
+              <label class="form-label" for="modal-sale-received" data-i18n="amountReceivedLabel">Amount Already Received (₹)</label>
               <input type="number" id="modal-sale-received" class="form-control" placeholder="Leave empty if full received">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-sale-notes">Sale Notes</label>
+              <label class="form-label" for="modal-sale-notes" data-i18n="payNotesLabel">Sale Notes</label>
               <input type="text" id="modal-sale-notes" class="form-control" placeholder="e.g. First MSP harvest batch">
             </div>
           </div>
@@ -2147,7 +2295,7 @@
           <div class="form-group" style="border-top: 1px dashed var(--slate-200); padding-top: 12px; margin-top: 6px;">
             <label class="form-label" for="modal-sale-receipt-input" style="display: flex; justify-content: space-between; align-items: center;">
               <span><i class="fas fa-paperclip"></i> Attach Receipt / Mandi Slip (Optional)</span>
-              <small style="color: var(--slate-500); font-weight: normal;">Photo or PDF</small>
+              <small style="color: var(--slate-500); font-weight: normal;" data-i18n="ocrFileFormats">Photo or PDF</small>
             </label>
             <input type="file" id="modal-sale-receipt-input" class="form-control" accept="image/*,application/pdf">
             <input type="hidden" id="modal-sale-receipt-url">
@@ -2157,7 +2305,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Record Crop Sale</button>
         </div>
       </form>
@@ -2169,8 +2317,8 @@
     <div class="modal-card" style="max-width: 860px; max-height: 90vh; overflow-y: auto;">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title"><i class="fas fa-camera text-success"></i> Scan Sale Receipt (OCR)</h3>
-          <p class="modal-subtitle">Upload APMC Mandi receipt, weighing slip, or bill (photo/PDF) to auto-extract details</p>
+          <h3 class="modal-title"><i class="fas fa-camera text-success"></i> <span data-i18n="modalOcrTitle">Scan Sale Receipt (OCR)</span></h3>
+          <p class="modal-subtitle" data-i18n="modalOcrSub">Upload APMC Mandi receipt, weighing slip, or bill (photo/PDF) to auto-extract details</p>
         </div>
         <button type="button" class="modal-close-btn btn-modal-cancel" onclick="App.closeModal('modal-scan-receipt')"><i class="fas fa-times"></i></button>
       </div>
@@ -2182,14 +2330,14 @@
             <div class="receipt-dropzone-icon">
               <i class="fas fa-cloud-arrow-up"></i>
             </div>
-            <h4 style="font-size: 1.05rem; font-weight: 700; color: var(--slate-800); margin-bottom: 6px;">
+            <h4 style="font-size: 1.05rem; font-weight: 700; color: var(--slate-800); margin-bottom: 6px;" data-i18n="ocrDragDropText">
               Click to upload or drag & drop receipt
             </h4>
-            <p style="font-size: 0.85rem; color: var(--slate-500); margin-bottom: 12px;">
-              Supports Mandi receipts, weighing slips, and invoices in <strong>JPG, PNG, WebP or PDF</strong> (max 15MB)
+            <p style="font-size: 0.85rem; color: var(--slate-500); margin-bottom: 12px;" data-i18n="ocrFileFormats">
+              Supports Mandi receipts, weighing slips, and invoices in <strong data-i18n="ocrFileFormats">JPG, PNG, WebP or PDF</strong> (max 15MB)
             </p>
             <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('ocr-file-input').click()">
-              <i class="fas fa-folder-open"></i> Browse Receipt File
+              <i class="fas fa-folder-open"></i> <span data-i18n="ocrOrBrowse">Browse Receipt File</span>
             </button>
           </div>
 
@@ -2212,18 +2360,18 @@
             <div class="spin-anim" style="font-size: 2.2rem; color: var(--success); margin-bottom: 12px; display: inline-block;">
               <i class="fas fa-circle-notch"></i>
             </div>
-            <h4 id="ocr-loading-title" style="font-size: 1.05rem; font-weight: 700; color: var(--slate-800); margin-bottom: 4px;">
+            <h4 id="ocr-loading-title" style="font-size: 1.05rem; font-weight: 700; color: var(--slate-800); margin-bottom: 4px;" data-i18n="ocrScanningMsg">
               Scanning receipt with AI OCR...
             </h4>
-            <p id="ocr-loading-desc" style="font-size: 0.85rem; color: var(--slate-500); max-width: 440px; margin: 0 auto;">
+            <p id="ocr-loading-desc" style="font-size: 0.85rem; color: var(--slate-500); max-width: 440px; margin: 0 auto;" data-i18n="modalOcrSub">
               Extracting Buyer Name, Crop, Quantity, Rate, Total Amount, and Date from your document.
             </p>
           </div>
 
           <div style="margin-top: 18px; display: flex; justify-content: flex-end; gap: 10px;">
-            <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-scan-receipt')">Cancel</button>
+            <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-scan-receipt')" data-i18n="cancel">Cancel</button>
             <button type="button" id="btn-start-ocr-scan" class="btn btn-success" disabled>
-              <i class="fas fa-bolt"></i> Scan & Extract Data
+              <i class="fas fa-bolt"></i> <span data-i18n="btnStartOcrScan">Scan & Extract Data</span>
             </button>
           </div>
         </div>
@@ -2234,8 +2382,8 @@
             <div style="display: flex; align-items: center; gap: 10px;">
               <i class="fas fa-check-circle fa-lg" style="color: #16a34a;"></i>
               <div>
-                <strong style="color: #15803d; font-size: 0.95rem; display: block;" id="ocr-review-header-title">Receipt Data Extracted Successfully!</strong>
-                <span style="font-size: 0.8rem; color: #166534;" id="ocr-review-header-sub">Please review and edit any details below before saving to your farm records.</span>
+                <strong style="color: #15803d; font-size: 0.95rem; display: block;" id="ocr-review-header-title" data-i18n="ocrScanSuccessMsg">Receipt Data Extracted Successfully!</strong>
+                <span style="font-size: 0.8rem; color: #166534;" id="ocr-review-header-sub" data-i18n="modalOcrSub">Please review and edit any details below before saving to your farm records.</span>
               </div>
             </div>
             <button type="button" id="btn-reupload-receipt" class="btn btn-sm btn-secondary" style="font-size: 0.75rem;">
@@ -2248,7 +2396,7 @@
             <div style="display: flex; align-items: flex-start; gap: 10px;">
               <i class="fas fa-exclamation-triangle fa-lg" style="color: #d97706; margin-top: 3px;"></i>
               <div style="flex: 1;">
-                <strong style="color: #b45309; font-size: 0.9rem; display: block;">Calculation Discrepancy Detected</strong>
+                <strong style="color: #b45309; font-size: 0.9rem; display: block;" data-i18n="toastWarning">Calculation Discrepancy Detected</strong>
                 <span id="ocr-validation-warning-text" style="font-size: 0.82rem; color: #92400e; display: block; margin-top: 2px;"></span>
               </div>
             </div>
@@ -2259,7 +2407,7 @@
             <div style="display: flex; align-items: flex-start; gap: 10px;">
               <i class="fas fa-info-circle fa-lg" style="color: #2563eb; margin-top: 3px;"></i>
               <div style="flex: 1;">
-                <strong style="color: #1d4ed8; font-size: 0.9rem; display: block;">Manual Verification Required</strong>
+                <strong style="color: #1d4ed8; font-size: 0.9rem; display: block;" data-i18n="toastWarning">Manual Verification Required</strong>
                 <span id="ocr-manual-entry-text" style="font-size: 0.82rem; color: #1e40af; display: block; margin-top: 2px;"></span>
               </div>
             </div>
@@ -2284,7 +2432,7 @@
                   <div id="ocr-receipt-pdf-placeholder" style="display: none; padding: 24px 10px; background: #ffffff; border: 1px dashed var(--slate-300); border-radius: 6px;">
                     <i class="fas fa-file-pdf fa-3x" style="color: #dc2626; margin-bottom: 8px;"></i>
                     <strong style="display: block; font-size: 0.85rem; color: var(--slate-800);" id="ocr-pdf-name-label">document.pdf</strong>
-                    <span style="font-size: 0.75rem; color: var(--slate-500);">PDF Document Attached</span>
+                    <span style="font-size: 0.75rem; color: var(--slate-500);" data-i18n="modalReceiptViewerTitle">PDF Document Attached</span>
                   </div>
                 </div>
                 <a id="ocr-preview-external-link" href="#" target="_blank" class="btn btn-sm btn-secondary" style="font-size: 0.75rem; width: 100%;">
@@ -2298,12 +2446,12 @@
                   <div class="form-group">
                     <label class="form-label" for="ocr-crop-name">
                       Crop Name <span class="text-danger">*</span>
-                      <span id="ocr-badge-crop" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;">Needs Manual Entry</span>
+                      <span id="ocr-badge-crop" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Manual Entry</span>
                     </label>
                     <input type="text" id="ocr-crop-name" class="form-control" placeholder="e.g. Wheat, Basmati Rice, Onion" required>
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="ocr-variety">Variety / Grade</label>
+                    <label class="form-label" for="ocr-variety" data-i18n="thEstYield">Variety / Grade</label>
                     <input type="text" id="ocr-variety" class="form-control" placeholder="e.g. Sharbati, Desi, Grade-A">
                   </div>
                 </div>
@@ -2312,24 +2460,24 @@
                   <div class="form-group">
                     <label class="form-label" for="ocr-qty">
                       Quantity <span class="text-danger">*</span>
-                      <span id="ocr-badge-qty" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;">Needs Entry</span>
+                      <span id="ocr-badge-qty" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Entry</span>
                     </label>
                     <input type="number" id="ocr-qty" class="form-control" step="0.01" min="0.01" placeholder="e.g. 100" required>
                   </div>
                   <div class="form-group">
                     <label class="form-label" for="ocr-unit">Unit <span class="text-danger">*</span></label>
                     <select id="ocr-unit" class="form-control" required>
-                      <option value="quintal">Quintal</option>
-                      <option value="kg">Kg</option>
-                      <option value="ton">Ton</option>
-                      <option value="crates">Crates</option>
-                      <option value="bags">Bags</option>
+                      <option value="quintal" data-i18n="unitQuintal">Quintal</option>
+                      <option value="kg" data-i18n="unitKg">Kg</option>
+                      <option value="ton" data-i18n="unitTon">Ton</option>
+                      <option value="crates" data-i18n="unitCrates">Crates</option>
+                      <option value="bags" data-i18n="unitBags">Bags</option>
                     </select>
                   </div>
                   <div class="form-group">
                     <label class="form-label" for="ocr-unit-price">
                       Rate / Unit Price (₹) <span class="text-danger">*</span>
-                      <span id="ocr-badge-price" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;">Needs Entry</span>
+                      <span id="ocr-badge-price" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Entry</span>
                     </label>
                     <input type="number" id="ocr-unit-price" class="form-control" step="0.01" min="0.01" placeholder="e.g. 2450" required>
                   </div>
@@ -2338,12 +2486,12 @@
                 <!-- Total Amount Banner -->
                 <div style="background: var(--success-bg); border: 1.5px solid var(--success); border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                   <div>
-                    <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #065f46; display: block;">Total Amount (Qty × Rate)</span>
+                    <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #065f46; display: block;" data-i18n="totalAmountLabel">Total Amount (Qty × Rate)</span>
                     <strong id="ocr-total-amount-display" style="font-size: 1.35rem; color: var(--success); font-family: var(--font-heading);">₹0</strong>
                     <span id="ocr-receipt-total-hint" style="font-size: 0.78rem; color: #047857; margin-left: 8px; display: none;"></span>
                   </div>
                   <div style="text-align: right;">
-                    <span style="font-size: 0.75rem; color: #047857; display: block; margin-bottom: 2px;">Amount Received (₹):</span>
+                    <span style="font-size: 0.75rem; color: #047857; display: block; margin-bottom: 2px;" data-i18n="amountReceivedLabel">Amount Received (₹):</span>
                     <input type="number" id="ocr-amount-received" class="form-control form-control-sm" style="width: 140px; text-align: right; font-weight: 700;" placeholder="0">
                   </div>
                 </div>
@@ -2352,14 +2500,14 @@
                   <div class="form-group">
                     <label class="form-label" for="ocr-buyer-name">
                       Buyer Name / Mandi / Trader <span class="text-danger">*</span>
-                      <span id="ocr-badge-buyer" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;">Needs Entry</span>
+                      <span id="ocr-badge-buyer" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Entry</span>
                     </label>
                     <input type="text" id="ocr-buyer-name" class="form-control" placeholder="e.g. Local APMC Mandi, Rajesh Traders" required>
                   </div>
                   <div class="form-group">
                     <label class="form-label" for="ocr-sale-date">
                       Sale Date <span class="text-danger">*</span>
-                      <span id="ocr-badge-date" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;">Needs Entry</span>
+                      <span id="ocr-badge-date" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Entry</span>
                     </label>
                     <input type="date" id="ocr-sale-date" class="form-control" required>
                   </div>
@@ -2369,13 +2517,13 @@
                   <div class="form-group">
                     <label class="form-label" for="ocr-payment-status">Payment Status <span class="text-danger">*</span></label>
                     <select id="ocr-payment-status" class="form-control" required>
-                      <option value="received">Payment Received (Full)</option>
-                      <option value="pending">Pending Payment</option>
-                      <option value="partial">Partial Received</option>
+                      <option value="received" data-i18n="statusPaid">Payment Received (Full)</option>
+                      <option value="pending" data-i18n="statusUnpaid">Pending Payment</option>
+                      <option value="partial" data-i18n="statusPartial">Partial Received</option>
                     </select>
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="ocr-notes">Notes / Mandi Slip Details</label>
+                    <label class="form-label" for="ocr-notes" data-i18n="notes">Notes / Mandi Slip Details</label>
                     <input type="text" id="ocr-notes" class="form-control" placeholder="e.g. Slip #489, weighbridge receipt verified">
                   </div>
                 </div>
@@ -2383,9 +2531,9 @@
             </div>
 
             <div class="modal-footer" style="padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--slate-100); display: flex; justify-content: space-between;">
-              <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-scan-receipt')">Cancel</button>
+              <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-scan-receipt')" data-i18n="cancel">Cancel</button>
               <button type="submit" id="btn-save-ocr-sale" class="btn btn-primary" style="padding: 10px 24px; font-weight: 700;">
-                <i class="fas fa-check"></i> Confirm & Save Crop Sale
+                <i class="fas fa-check"></i> <span data-i18n="btnConfirmOcrSale">Confirm & Save Crop Sale</span>
               </button>
             </div>
           </form>
@@ -2400,7 +2548,7 @@
       <div class="modal-header">
         <div>
           <h3 class="modal-title" id="view-receipt-title"><i class="fas fa-file-invoice text-primary"></i> Sale Receipt Document</h3>
-          <p class="modal-subtitle" id="view-receipt-subtitle">Original uploaded sale slip</p>
+          <p class="modal-subtitle" id="view-receipt-subtitle" data-i18n="modalReceiptViewerTitle">Original uploaded sale slip</p>
         </div>
         <button type="button" class="modal-close-btn btn-modal-cancel" onclick="App.closeModal('modal-view-receipt')"><i class="fas fa-times"></i></button>
       </div>
@@ -2408,7 +2556,7 @@
         <!-- Sale Summary Callout -->
         <div id="view-receipt-meta" style="background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: var(--radius-md); padding: 10px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
           <div>
-            <strong id="view-receipt-crop" style="font-size: 1rem; color: var(--slate-900);">Crop Name</strong>
+            <strong id="view-receipt-crop" style="font-size: 1rem; color: var(--slate-900);" data-i18n="cropNameLabel">Crop Name</strong>
             <span id="view-receipt-buyer" style="color: var(--slate-600); font-size: 0.85rem; margin-left: 6px;">(Buyer Name)</span>
           </div>
           <div>
@@ -2424,7 +2572,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: space-between;">
-        <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-view-receipt')">Close</button>
+        <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-view-receipt')" data-i18n="close">Close</button>
         <div style="display: flex; gap: 8px;">
           <button type="button" id="btn-view-receipt-download" class="btn btn-secondary">
             <i class="fas fa-download"></i> Download Receipt
@@ -2443,7 +2591,7 @@
       <div class="modal-header">
         <div class="modal-header-title">
           <i class="fas fa-seedling"></i>
-          <h3 id="modal-crop-title">Add Crop Record</h3>
+          <h3 id="modal-crop-title" data-i18n="modalCropTitle">Add Crop Record</h3>
         </div>
         <button type="button" class="modal-close-btn" aria-label="Close modal">&times;</button>
       </div>
@@ -2452,75 +2600,75 @@
         <div class="modal-body">
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-crop-name">Crop Name *</label>
+              <label class="form-label" for="modal-crop-name" data-i18n="cropNameLabel">Crop Name *</label>
               <input type="text" id="modal-crop-name" class="form-control" placeholder="e.g. Wheat, Cotton, Sugarcane, Soybean" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-crop-variety">Variety / Hybrid</label>
+              <label class="form-label" for="modal-crop-variety" data-i18n="thEstYield">Variety / Hybrid</label>
               <input type="text" id="modal-crop-variety" class="form-control" placeholder="e.g. Sharbati, BT Cotton, Co 86032">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-crop-season">Crop Season *</label>
+              <label class="form-label" for="modal-crop-season" data-i18n="seasonLabel">Crop Season *</label>
               <select id="modal-crop-season" class="form-control" required>
-                <option value="kharif">Kharif (Monsoon)</option>
-                <option value="rabi">Rabi (Winter)</option>
-                <option value="zaid">Zaid (Summer)</option>
-                <option value="perennial">Perennial / Annual</option>
-                <option value="other">Other</option>
+                <option value="kharif" data-i18n="seasonKharif">Kharif (Monsoon)</option>
+                <option value="rabi" data-i18n="seasonRabi">Rabi (Winter)</option>
+                <option value="zaid" data-i18n="seasonZaid">Zaid (Summer)</option>
+                <option value="perennial" data-i18n="seasonPerennial">Perennial / Annual</option>
+                <option value="other" data-i18n="catOther">Other</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-crop-status">Cultivation Status *</label>
+              <label class="form-label" for="modal-crop-status" data-i18n="cropStatusLabel">Cultivation Status *</label>
               <select id="modal-crop-status" class="form-control" required>
-                <option value="growing">Growing</option>
-                <option value="sown">Sown</option>
-                <option value="harvesting">Harvesting</option>
-                <option value="harvested">Harvested</option>
-                <option value="planned">Planned</option>
-                <option value="completed">Completed</option>
+                <option value="growing" data-i18n="cropStatusGrowing">Growing</option>
+                <option value="sown" data-i18n="cropStatusSown">Sown</option>
+                <option value="harvesting" data-i18n="cropStatusHarvesting">Harvesting</option>
+                <option value="harvested" data-i18n="cropStatusHarvested">Harvested</option>
+                <option value="planned" data-i18n="cropStatusPlanned">Planned</option>
+                <option value="completed" data-i18n="cropStatusCompleted">Completed</option>
               </select>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-crop-date">Sowing / Plantation Date *</label>
+              <label class="form-label" for="modal-crop-date" data-i18n="sowingDateLabel">Sowing / Plantation Date *</label>
               <input type="date" id="modal-crop-date" class="form-control" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-crop-harvest-date">Expected Harvest Date (Future Date Allowed)</label>
+              <label class="form-label" for="modal-crop-harvest-date" data-i18n="expHarvestDateLabel">Expected Harvest Date (Future Date Allowed)</label>
               <input type="date" id="modal-crop-harvest-date" class="form-control">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-crop-area">Cultivated Area (Acres) *</label>
+              <label class="form-label" for="modal-crop-area" data-i18n="cropAcreageLabel">Cultivated Area (Acres) *</label>
               <input type="number" id="modal-crop-area" class="form-control" value="2.5" step="0.1" min="0.1" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-crop-yield">Estimated Yield (Quintals)</label>
+              <label class="form-label" for="modal-crop-yield" data-i18n="estYieldLabel">Estimated Yield (Quintals)</label>
               <input type="number" id="modal-crop-yield" class="form-control" placeholder="e.g. 45" step="0.5" min="0">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="modal-crop-location">Field / Plot Identifier</label>
+              <label class="form-label" for="modal-crop-location" data-i18n="thFieldActivity">Field / Plot Identifier</label>
               <input type="text" id="modal-crop-location" class="form-control" placeholder="e.g. North Plot #3, Canal Field">
             </div>
             <div class="form-group">
-              <label class="form-label" for="modal-crop-notes">Cultivation Notes</label>
+              <label class="form-label" for="modal-crop-notes" data-i18n="fieldNotesLabel">Cultivation Notes</label>
               <input type="text" id="modal-crop-notes" class="form-control" placeholder="e.g. Drip irrigation installed, organic manure used">
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Save Crop Record</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> <span data-i18n="save">Save Crop Record</span></button>
         </div>
       </form>
     </div>
@@ -2532,7 +2680,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <h3 data-i18n="modalWorkerCorrectionTitle">Submit Attendance / Salary Correction Request</h3>
-          <p>Request farm owner to review and update incorrect attendance or wage records</p>
+          <p data-i18n="modalWorkerCorrectionSub">Request farm owner to review and update incorrect attendance or wage records</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -2560,20 +2708,20 @@
               <div class="form-group">
                 <label class="form-label" for="modal-correction-curr-status" data-i18n="currentStatusLabel">Current Status</label>
                 <select id="modal-correction-curr-status" class="form-control">
-                  <option value="absent">Absent</option>
-                  <option value="half_day">Half Day</option>
-                  <option value="present">Present</option>
-                  <option value="overtime">Overtime</option>
-                  <option value="not_recorded">Not Recorded / Missed</option>
+                  <option value="absent" data-i18n="statusAbsent">Absent</option>
+                  <option value="half_day" data-i18n="statusHalfDay">Half Day</option>
+                  <option value="present" data-i18n="statusPresent">Present</option>
+                  <option value="overtime" data-i18n="statusOvertime">Overtime</option>
+                  <option value="not_recorded" data-i18n="statusAbsent">Not Recorded / Missed</option>
                 </select>
               </div>
               <div class="form-group">
                 <label class="form-label" for="modal-correction-req-status" data-i18n="requestedStatusLabel">Requested Status *</label>
                 <select id="modal-correction-req-status" class="form-control">
-                  <option value="present">Present (Full Day)</option>
-                  <option value="overtime">Overtime</option>
-                  <option value="half_day">Half Day</option>
-                  <option value="absent">Absent</option>
+                  <option value="present" data-i18n="statusPresent">Present (Full Day)</option>
+                  <option value="overtime" data-i18n="statusOvertime">Overtime</option>
+                  <option value="half_day" data-i18n="statusHalfDay">Half Day</option>
+                  <option value="absent" data-i18n="statusAbsent">Absent</option>
                 </select>
               </div>
             </div>
@@ -2616,7 +2764,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <h3 data-i18n="modalReviewCorrectionTitle">Review Worker Correction Request</h3>
-          <p>Approve or reject attendance adjustments or wage discrepancy claims</p>
+          <p data-i18n="farmerCorrectionsSub">Approve or reject attendance adjustments or wage discrepancy claims</p>
         </div>
         <button class="modal-close-btn">&times;</button>
       </div>
@@ -2626,24 +2774,24 @@
 
           <div style="background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: var(--radius-md); padding: 16px; margin-bottom: 20px;">
             <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <strong id="review-worker-name" style="font-size: 1.05rem; color: var(--slate-900);">Worker Name</strong>
-              <span id="review-request-type" class="badge badge-primary">Attendance</span>
+              <strong id="review-worker-name" style="font-size: 1.05rem; color: var(--slate-900);" data-i18n="thWorker">Worker Name</strong>
+              <span id="review-request-type" class="badge badge-primary" data-i18n="navAttendance">Attendance</span>
             </div>
             <div style="font-size: 0.85rem; color: var(--slate-600); margin-bottom: 10px;">
               <i class="fas fa-calendar"></i> Target Date: <strong id="review-target-date">2026-10-29</strong>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; padding: 10px; background: #fff; border-radius: var(--radius-sm); border: 1px dashed var(--slate-300);">
               <div>
-                <span style="font-size: 0.75rem; color: var(--slate-500); display: block;">Current Value:</span>
-                <strong id="review-current-val" style="color: var(--slate-700);">Absent</strong>
+                <span style="font-size: 0.75rem; color: var(--slate-500); display: block;" data-i18n="thCurrentVal">Current Value:</span>
+                <strong id="review-current-val" style="color: var(--slate-700);" data-i18n="statusAbsent">Absent</strong>
               </div>
               <div>
-                <span style="font-size: 0.75rem; color: var(--primary-700); display: block;">Requested Correction:</span>
+                <span style="font-size: 0.75rem; color: var(--primary-700); display: block;" data-i18n="thRequestedVal">Requested Correction:</span>
                 <strong id="review-requested-val" style="color: var(--primary-700);">Present (8 hrs)</strong>
               </div>
             </div>
             <div>
-              <span style="font-size: 0.75rem; color: var(--slate-500); display: block; margin-bottom: 4px;">Worker's Reason:</span>
+              <span style="font-size: 0.75rem; color: var(--slate-500); display: block; margin-bottom: 4px;" data-i18n="thReason">Worker's Reason:</span>
               <p id="review-reason" style="font-size: 0.88rem; color: var(--slate-800); background: #fff; padding: 10px; border-radius: var(--radius-sm); margin: 0;"></p>
             </div>
           </div>
@@ -2670,7 +2818,7 @@
       <div class="modal-header">
         <div>
           <h3 class="modal-title"><i class="fas fa-user-plus text-primary"></i> Search & Invite Worker</h3>
-          <p class="modal-subtitle">Search registered workers by full name or email, check connection status, and send invitations</p>
+          <p class="modal-subtitle" data-i18n="modalInviteWorkerSub">Search registered workers by full name or email, check connection status, and send invitations</p>
         </div>
         <button type="button" class="modal-close-btn btn-modal-cancel" onclick="App.closeModal('modal-farmer-invite-worker')"><i class="fas fa-times"></i></button>
       </div>
@@ -2690,7 +2838,7 @@
                 <i class="fas fa-search"></i> Search
               </button>
             </div>
-            <small style="color: var(--slate-500); font-size: 0.78rem; display: block; margin-top: 5px;">
+            <small style="color: var(--slate-500); font-size: 0.78rem; display: block; margin-top: 5px;" data-i18n="modalInviteWorkerSub">
               Search matches registered worker accounts by name (case-insensitive partial match) or email.
             </small>
           </div>
@@ -2709,8 +2857,8 @@
           <div id="invite-selected-worker-banner" style="display: none; margin-bottom: 16px; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: var(--radius-md); padding: 12px 16px;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <span style="font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: #166534; display: block;">Inviting Worker:</span>
-                <strong id="invite-selected-name" style="font-size: 1rem; color: var(--slate-900);">Worker Name</strong>
+                <span style="font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: #166534; display: block;" data-i18n="modalInviteWorkerTitle">Inviting Worker:</span>
+                <strong id="invite-selected-name" style="font-size: 1rem; color: var(--slate-900);" data-i18n="thWorker">Worker Name</strong>
                 <span id="invite-selected-email" style="font-size: 0.82rem; color: var(--slate-600); margin-left: 6px;">(worker@email.com)</span>
               </div>
               <button type="button" id="btn-clear-selected-worker" class="btn btn-sm btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" title="Choose another worker">
@@ -2727,18 +2875,18 @@
                 <input type="number" id="invite-wage-rate" class="form-control" placeholder="e.g. 500" min="50" value="500" required>
               </div>
               <div class="form-group">
-                <label class="form-label" for="invite-specialization">Specialization / Role on Farm</label>
+                <label class="form-label" for="invite-specialization" data-i18n="specializationLabel">Specialization / Role on Farm</label>
                 <input type="text" id="invite-specialization" class="form-control" placeholder="e.g. Harvester, Tractor Driver">
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="invite-notes">Invitation Message / Onboarding Note</label>
+              <label class="form-label" for="invite-notes" data-i18n="notes">Invitation Message / Onboarding Note</label>
               <textarea id="invite-notes" class="form-control" rows="2" placeholder="e.g. Welcome to our farm team for the upcoming harvest season."></textarea>
             </div>
           </div>
         </div>
         <div class="modal-footer" style="padding: 14px 24px;">
-          <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-farmer-invite-worker')">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="App.closeModal('modal-farmer-invite-worker')" data-i18n="cancel">Cancel</button>
           <button type="submit" id="btn-submit-invite-worker" class="btn btn-primary" style="display: none;"><i class="fas fa-paper-plane"></i> Send Farm Invitation</button>
         </div>
       </form>
@@ -2751,7 +2899,7 @@
       <div class="modal-header">
         <div>
           <h3 class="modal-title"><i class="fas fa-handshake text-primary"></i> Worker Connections & Access</h3>
-          <p class="modal-subtitle">Review incoming connection requests, approve workers, or revoke farm access</p>
+          <p class="modal-subtitle" data-i18n="modalConnectionsSub">Review incoming connection requests, approve workers, or revoke farm access</p>
         </div>
         <button class="modal-close-btn btn-modal-cancel"><i class="fas fa-times"></i></button>
       </div>
@@ -2778,7 +2926,7 @@
         <button type="button" class="btn btn-outline-primary btn-sm" onclick="FarmerDashboard.openInviteWorkerModal()">
           <i class="fas fa-paper-plane"></i> Invite Another Worker
         </button>
-        <button type="button" class="btn btn-secondary btn-modal-cancel">Close</button>
+        <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="close">Close</button>
       </div>
     </div>
   </div>
@@ -2789,7 +2937,7 @@
       <div class="modal-header">
         <div>
           <h3 class="modal-title"><i class="fas fa-link text-primary"></i> Connect to Another Farm</h3>
-          <p class="modal-subtitle">Connect with a farm owner using their registered email address</p>
+          <p class="modal-subtitle" data-i18n="modalConnectFarmSub">Connect with a farm owner using their registered email address</p>
         </div>
         <button class="modal-close-btn btn-modal-cancel"><i class="fas fa-times"></i></button>
       </div>
@@ -2798,17 +2946,17 @@
           <div class="form-group">
             <label class="form-label" for="request-farmer-email">Farmer's Email Address <span class="text-danger">*</span></label>
             <input type="email" id="request-farmer-email" class="form-control" placeholder="farmer@farmledger.com" required>
-            <small style="color: var(--slate-500); font-size: 0.78rem; display: block; margin-top: 4px;">
+            <small style="color: var(--slate-500); font-size: 0.78rem; display: block; margin-top: 4px;" data-i18n="modalConnectFarmSub">
               Enter the exact email the farmer uses to sign in to Farm Ledger.
             </small>
           </div>
           <div class="form-group">
-            <label class="form-label" for="request-farm-notes">Introduction / Notes for Farmer</label>
+            <label class="form-label" for="request-farm-notes" data-i18n="notes">Introduction / Notes for Farmer</label>
             <textarea id="request-farm-notes" class="form-control" rows="2" placeholder="e.g. Hello, I am Ramesh. I work as a tractor driver in your east field."></textarea>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-modal-cancel">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> Submit Request</button>
         </div>
       </form>
@@ -2820,14 +2968,14 @@
   <!-- ========================================================================= -->
 
   <!-- Floating Launcher Button (FAB) -->
-  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="मराठी AI शेतकरी मदतनीस उघडा">
+  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="मराठी AI शेतकरी मदतनीस उघडा" data-i18n-title="assistantFabTitle">
     <div class="fab-icon-box">
       <i class="fas fa-robot"></i>
       <span class="fab-pulse-badge"></span>
     </div>
     <div class="fab-label-group">
-      <span class="fab-title">शेतकरी AI</span>
-      <span class="fab-sub">मराठी व्हॉइस मदत</span>
+      <span class="fab-title" data-i18n="assistantFabTitleShort">शेतकरी AI</span>
+      <span class="fab-sub" data-i18n="assistantFabSub">मराठी व्हॉइस मदत</span>
     </div>
   </div>
 
@@ -2838,21 +2986,21 @@
       <div class="assistant-brand">
         <div class="assistant-avatar">🌱</div>
         <div class="assistant-title-group">
-          <h3>शेतकरी मित्र AI</h3>
+          <h3 data-i18n="assistantModalTitle">शेतकरी मित्र AI</h3>
           <div class="assistant-status">
             <span class="status-dot"></span>
-            <span id="assistant-status-text">ऑनलाइन</span>
+            <span id="assistant-status-text" data-i18n="assistantStatusOnline">ऑनलाइन</span>
           </div>
         </div>
       </div>
       <div class="assistant-header-actions">
-        <button type="button" id="btn-assistant-mute-toggle" class="btn-header-tool" title="आवाज सुरू/बंद">
+        <button type="button" id="btn-assistant-mute-toggle" class="btn-header-tool" title="आवाज सुरू/बंद" data-i18n-title="assistantMuteTitle">
           <i class="fas fa-volume-high"></i>
         </button>
-        <button type="button" id="btn-assistant-clear" class="btn-header-tool" title="चॅट साफ करा">
+        <button type="button" id="btn-assistant-clear" class="btn-header-tool" title="चॅट साफ करा" data-i18n-title="assistantClearTitle">
           <i class="fas fa-rotate-left"></i>
         </button>
-        <button type="button" id="btn-assistant-close" class="btn-header-tool" title="बंद करा">
+        <button type="button" id="btn-assistant-close" class="btn-header-tool" title="बंद करा" data-i18n-title="assistantCloseTitle">
           <i class="fas fa-times"></i>
         </button>
       </div>
@@ -2865,7 +3013,7 @@
     <div id="assistant-listening-banner" class="assistant-listening-banner" style="display: none;">
       <div style="display: flex; align-items: center; gap: 8px;">
         <i class="fas fa-microphone-lines text-danger"></i>
-        <span>माइक सुरू आहे... मराठीत बोला</span>
+        <span data-i18n="assistantMicListening">माइक सुरू आहे... मराठीत बोला</span>
       </div>
       <div class="listening-wave">
         <div class="wave-bar"></div>
@@ -2877,8 +3025,8 @@
 
     <!-- Quick Shortcuts Bar (Optional) -->
     <div class="assistant-chips-header" style="padding: 4px 14px; background: #ffffff; font-size: 0.72rem; color: #64748b; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9;">
-      <span><i class="fas fa-bolt text-warning"></i> जलद शॉर्टकट (ऐच्छिक)</span>
-      <span style="font-size: 0.68rem; color: #94a3b8;">कोणताही प्रश्न स्वतः विचारा</span>
+      <span><i class="fas fa-bolt text-warning"></i> <span data-i18n="assistantQuickShortcuts">जलद शॉर्टकट (ऐच्छिक)</span></span>
+      <span style="font-size: 0.68rem; color: #94a3b8;" data-i18n="assistantAskAnyQuestion">कोणताही प्रश्न स्वतः विचारा</span>
     </div>
     <div id="assistant-quick-chips" class="assistant-quick-chips"></div>
 
@@ -2889,7 +3037,8 @@
           type="text"
           id="assistant-text-input"
           class="assistant-input"
-          placeholder="मराठीत विचारा किंवा बोला..."
+          placeholder="मराठीत विचारा किंवा बोला..." data-i18n-placeholder="assistantPlaceholder"
+          data-i18n-placeholder="assistantPlaceholder"
           autocomplete="off"
         />
         <button

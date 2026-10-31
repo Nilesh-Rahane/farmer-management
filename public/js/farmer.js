@@ -287,7 +287,50 @@ const FarmerDashboard = (() => {
     if (btnApprove) btnApprove.addEventListener('click', () => handleReviewSubmit('approved'));
     if (btnReject) btnReject.addEventListener('click', () => handleReviewSubmit('rejected'));
 
+    // Global Topbar Search Input
+    const globalSearchInput = document.getElementById('farmer-global-search');
+    if (globalSearchInput) {
+      globalSearchInput.addEventListener('input', debounce((e) => {
+        const query = e.target.value.trim().toLowerCase();
+        const active = getActiveTab();
+        if (active === 'crops') {
+          const el = document.getElementById('filter-crop-search');
+          if (el) { el.value = query; loadCropsTable(); }
+        } else if (active === 'workers') {
+          const el = document.getElementById('filter-worker-search');
+          if (el) { el.value = query; loadWorkersGrid(); }
+        } else if (active === 'archived-workers') {
+          const el = document.getElementById('filter-archived-search');
+          if (el) { el.value = query; loadArchivedWorkers(); }
+        } else if (active === 'expenses') {
+          const el = document.getElementById('filter-exp-search');
+          if (el) { el.value = query; loadExpensesTable(); }
+        } else if (active === 'sales') {
+          const el = document.getElementById('filter-sale-search');
+          if (el) { el.value = query; loadSalesTable(); }
+        } else if (active === 'transactions') {
+          const el = document.getElementById('filter-tx-search');
+          if (el) { el.value = query; loadTransactionsTable(); }
+        } else {
+          // On overview tab, filter the recent activity items
+          const items = document.querySelectorAll('#recent-activity-list > *');
+          items.forEach((item) => {
+            item.style.display = item.textContent.toLowerCase().includes(query) ? '' : 'none';
+          });
+        }
+      }, 300));
+    }
+
     window.addEventListener('languageChanged', () => {
+      const activeTab = getActiveTab();
+      const titles = window.I18n && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : null;
+      if (titles && titles[activeTab]) {
+        const pageTitleEl = document.getElementById('farmer-page-title');
+        const pageSubEl = document.getElementById('farmer-page-subtitle');
+        if (pageTitleEl) pageTitleEl.textContent = titles[activeTab].title;
+        if (pageSubEl) pageSubEl.textContent = titles[activeTab].sub;
+      }
+      populateWorkerDropdowns();
       loadActiveTab();
     });
 
@@ -392,7 +435,7 @@ const FarmerDashboard = (() => {
     });
 
     // Update topbar breadcrumb
-    const tabTitles = {
+    const tabTitles = window.I18n && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : {
       overview: { title: 'Farm Financial Overview', sub: 'Comprehensive KPIs, Revenue, Expenses & Real-time Analytics' },
       crops: { title: 'Crop Records & Cultivation Ledger', sub: 'Track Planting Dates, Sowing Schedules, Acreage & Expected Harvests' },
       workers: { title: 'Worker Directory & Wage Ledgers', sub: 'Manage Farm Hands, Daily Wage Rates & Outstanding Balances' },
@@ -406,7 +449,7 @@ const FarmerDashboard = (() => {
       corrections: { title: 'Worker Attendance & Salary Correction Requests', sub: 'Review and approve/reject attendance adjustments and wage discrepancy claims' },
     };
 
-    const currentTitle = tabTitles[tabId] || { title: 'Farmer Dashboard', sub: 'Farm Ledger Management System' };
+    const currentTitle = tabTitles[tabId] || { title: window.I18n ? I18n.t('appName', 'Farmer Dashboard') : 'Farmer Dashboard', sub: window.I18n ? I18n.t('appSubtitle', 'Farm Ledger Management System') : 'Farm Ledger Management System' };
     const pageTitleEl = document.getElementById('farmer-page-title');
     const pageSubEl = document.getElementById('farmer-page-subtitle');
     if (pageTitleEl) pageTitleEl.textContent = currentTitle.title;
@@ -460,11 +503,17 @@ const FarmerDashboard = (() => {
         profitEl.style.color = net >= 0 ? 'var(--primary-600)' : 'var(--danger)';
       }
       if (profitBadge) {
-        profitBadge.textContent = `${s.profitMargin}% Net Margin`;
+        profitBadge.textContent = `${s.profitMargin}% ${window.I18n ? I18n.t('kpiNetMargin', 'Net Margin') : 'Net Margin'}`;
         profitBadge.className = s.netProfitLoss >= 0 ? 'trend-up' : 'trend-down';
       }
 
       document.getElementById('kpi-workers-count').textContent = s.activeWorkersCount || 0;
+
+      // Update Top Status Pills
+      const ovBadgeWorkers = document.getElementById('overview-badge-workers');
+      if (ovBadgeWorkers) ovBadgeWorkers.textContent = s.activeWorkersCount || 0;
+      const ovBadgeDues = document.getElementById('overview-badge-dues');
+      if (ovBadgeDues) ovBadgeDues.textContent = `₹${(s.totalWagesPending || 0).toLocaleString('en-IN')}`;
 
       // Update pending corrections badge
       const pendingCorrBadge = document.getElementById('nav-farmer-corrections-badge');
@@ -502,13 +551,15 @@ const FarmerDashboard = (() => {
     const expensesData = trends.map((t) => t.expenses);
     const profitData = trends.map((t) => t.profit);
 
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
     monthlyChartInstance = new Chart(canvas, {
       type: 'bar',
       data: {
         labels,
         datasets: [
           {
-            label: 'Crop Revenue (₹)',
+            label: t('chartRevenueLabel', 'Crop Revenue (₹)'),
             data: revenueData,
             backgroundColor: 'rgba(16, 185, 129, 0.85)',
             borderColor: '#10b981',
@@ -516,7 +567,7 @@ const FarmerDashboard = (() => {
             order: 2,
           },
           {
-            label: 'Total Expenses (Crop + Wages) (₹)',
+            label: t('chartExpensesLabel', 'Total Expenses (Crop + Wages) (₹)'),
             data: expensesData,
             backgroundColor: 'rgba(239, 68, 68, 0.75)',
             borderColor: '#ef4444',
@@ -524,7 +575,7 @@ const FarmerDashboard = (() => {
             order: 2,
           },
           {
-            label: 'Net Profit (₹)',
+            label: t('chartProfitLabel', 'Net Profit (₹)'),
             data: profitData,
             type: 'line',
             borderColor: '#059669',
@@ -578,8 +629,8 @@ const FarmerDashboard = (() => {
 
     const labels = categories.map((c) =>
       c.category === 'worker_wages'
-        ? 'Worker Wages'
-        : c.category.charAt(0).toUpperCase() + c.category.slice(1)
+        ? (window.I18n ? I18n.t('chartWorkerWagesLabel', 'Worker Wages') : 'Worker Wages')
+        : (window.I18n ? I18n.formatCategory(c.category) : c.category.charAt(0).toUpperCase() + c.category.slice(1))
     );
     const dataValues = categories.map((c) => c.total);
 

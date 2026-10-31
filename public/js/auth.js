@@ -78,6 +78,11 @@ const Auth = (() => {
     const registerForm = document.getElementById('form-register');
     if (loginForm) loginForm.addEventListener('submit', handleLogin);
     if (registerForm) registerForm.addEventListener('submit', handleRegister);
+
+    // Language change listener
+    window.addEventListener('languageChanged', () => {
+      renderAuthUI();
+    });
   };
 
   const setMode = (mode) => {
@@ -108,6 +113,9 @@ const Auth = (() => {
     const subtitleEl = document.getElementById('auth-header-subtitle');
     const titleEl = document.getElementById('auth-header-title');
 
+    const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+
     // Update active role tab buttons
     if (farmerTab) farmerTab.classList.toggle('active', currentRole === 'farmer');
     if (workerTab) workerTab.classList.toggle('active', currentRole === 'worker');
@@ -117,25 +125,25 @@ const Auth = (() => {
       if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
       if (workerNotice) {
         workerNotice.style.display = 'block';
-        workerNotice.innerHTML = '<i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don\'t have an account yet, click the <strong>Sign Up</strong> link below to register.';
+        workerNotice.innerHTML = `<i class="fas fa-user-shield"></i> <strong>${t('workerPortal', 'Worker Portal')}:</strong> ${t('workerSignInNotice', "Sign in with your registered account email and password. If you don't have an account yet, click the Sign Up link below to register.")}`;
       }
       if (workerRegisterInfo) workerRegisterInfo.style.display = 'block';
-      if (labelModeRegister) labelModeRegister.textContent = 'Create Account';
-      if (labelRegName) labelRegName.textContent = 'Worker Full Name *';
-      if (inputRegName) inputRegName.placeholder = 'e.g. Vikram Shinde';
+      if (labelModeRegister) labelModeRegister.textContent = t('createAccount', 'Create Account');
+      if (labelRegName) labelRegName.textContent = t('workerFullNameLabel', 'Worker Full Name') + ' *';
+      if (inputRegName) inputRegName.placeholder = isMr ? 'उदा. विक्रम शिंदे' : 'e.g. Vikram Shinde';
       if (farmerFields) farmerFields.style.display = 'none';
-      if (loginBtnSubmit) loginBtnSubmit.innerHTML = 'Sign In as Worker <i class="fas fa-arrow-right"></i>';
-      if (btnSubmitRegister) btnSubmitRegister.innerHTML = 'Create Worker Account <i class="fas fa-user-plus"></i>';
+      if (loginBtnSubmit) loginBtnSubmit.innerHTML = `${t('signInAsWorker', 'Sign In as Worker')} <i class="fas fa-arrow-right"></i>`;
+      if (btnSubmitRegister) btnSubmitRegister.innerHTML = `${t('createWorkerAccountBtn', 'Create Worker Account')} <i class="fas fa-user-plus"></i>`;
     } else {
       if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
       if (workerNotice) workerNotice.style.display = 'none';
       if (workerRegisterInfo) workerRegisterInfo.style.display = 'none';
-      if (labelModeRegister) labelModeRegister.textContent = 'Create Account';
-      if (labelRegName) labelRegName.textContent = 'Farmer Full Name *';
-      if (inputRegName) inputRegName.placeholder = 'e.g. Rajesh Verma';
+      if (labelModeRegister) labelModeRegister.textContent = t('createAccount', 'Create Account');
+      if (labelRegName) labelRegName.textContent = t('fullNameLabel', 'Farmer Full Name') + ' *';
+      if (inputRegName) inputRegName.placeholder = isMr ? 'उदा. राजेश वर्मा' : 'e.g. Rajesh Verma';
       if (farmerFields) farmerFields.style.display = 'block';
-      if (loginBtnSubmit) loginBtnSubmit.innerHTML = 'Sign In as Farmer <i class="fas fa-arrow-right"></i>';
-      if (btnSubmitRegister) btnSubmitRegister.innerHTML = 'Register Farm & Continue <i class="fas fa-check"></i>';
+      if (loginBtnSubmit) loginBtnSubmit.innerHTML = `${t('signInAsFarmer', 'Sign In as Farmer')} <i class="fas fa-arrow-right"></i>`;
+      if (btnSubmitRegister) btnSubmitRegister.innerHTML = `${t('registerFarmContinueBtn', 'Register Farm & Continue')} <i class="fas fa-check"></i>`;
     }
 
     // Update mode buttons active styles
@@ -150,13 +158,13 @@ const Auth = (() => {
     if (currentAuthMode === 'login') {
       if (loginSection) loginSection.style.display = 'block';
       if (registerSection) registerSection.style.display = 'none';
-      if (subtitleEl) subtitleEl.textContent = 'Welcome back';
-      if (titleEl) titleEl.textContent = 'Sign in Account';
+      if (subtitleEl) subtitleEl.textContent = t('welcomeBack', 'Welcome back');
+      if (titleEl) titleEl.textContent = t('signInAccount', 'Sign in Account');
     } else {
       if (loginSection) loginSection.style.display = 'none';
       if (registerSection) registerSection.style.display = 'block';
-      if (subtitleEl) subtitleEl.textContent = 'Welcome to Farm Ledger';
-      if (titleEl) titleEl.textContent = 'Create Account';
+      if (subtitleEl) subtitleEl.textContent = t('welcomeToApp', 'Welcome to Farm Ledger');
+      if (titleEl) titleEl.textContent = t('createAccount', 'Create Account');
     }
   };
 

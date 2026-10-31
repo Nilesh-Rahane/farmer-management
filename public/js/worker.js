@@ -276,6 +276,9 @@ const WorkerDashboard = (() => {
       const w = res.worker || {};
       const f = res.farmInfo || null;
 
+      const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+      const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+
       // Populate Worker Hero Card
       const nameEl = document.getElementById('worker-hero-name');
       const specEl = document.getElementById('worker-hero-spec');
@@ -283,12 +286,12 @@ const WorkerDashboard = (() => {
       const avatarEl = document.getElementById('worker-hero-avatar');
 
       if (nameEl && w.name) nameEl.textContent = w.name;
-      if (specEl) specEl.textContent = `${w.specialization || 'Farm Worker'} • Daily Wage Rate: ₹${w.dailyWageRate || 0}/day`;
+      if (specEl) specEl.textContent = `${w.specialization || t('workerSpecializationFallback', 'Farm Worker')} • ${t('dailyWageRateLabel', 'Daily Wage Rate')}: ₹${w.dailyWageRate || 0}/${isMr ? 'दिवस' : 'day'}`;
       if (farmEl) {
         if (f) {
-          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${f.farmName}</strong> (${f.farmLocation || 'Farm'}) • Farmer: <strong>${f.farmerName}</strong>`;
+          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${f.farmName}</strong> (${f.farmLocation || (isMr ? 'शेत' : 'Farm')}) • ${isMr ? 'शेतकरी' : 'Farmer'}: <strong>${f.farmerName}</strong>`;
         } else {
-          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <em>No approved farm selected</em>`;
+          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <em>${t('noApprovedFarmSelected', 'No approved farm selected')}</em>`;
         }
       }
       if (avatarEl && w.name) {
@@ -307,8 +310,8 @@ const WorkerDashboard = (() => {
         else pendingBox.classList.remove('highlight');
       }
 
-      document.getElementById('worker-kpi-days').textContent = `${m.totalWorkdays} Days`;
-      document.getElementById('worker-kpi-hours').textContent = `${m.totalHours} hrs logged (${m.overtimeDays} overtime)`;
+      document.getElementById('worker-kpi-days').textContent = `${m.totalWorkdays} ${isMr ? 'दिवस' : 'Days'}`;
+      document.getElementById('worker-kpi-hours').textContent = `${m.totalHours} ${isMr ? 'तास नोंदवले' : 'hrs logged'} (${m.overtimeDays} ${isMr ? 'ओव्हरटाईम' : 'overtime'})`;
 
       // Render Worker Monthly Chart
       renderWorkerChart(res.monthlyTrends);
@@ -340,20 +343,22 @@ const WorkerDashboard = (() => {
     const earnedData = trends.map((t) => t.earned);
     const receivedData = trends.map((t) => t.received);
 
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
     workerChartInstance = new Chart(canvas, {
       type: 'bar',
       data: {
         labels,
         datasets: [
           {
-            label: 'Wages Earned (₹)',
+            label: `${t('workerWagesEarned', 'Wages Earned')} (₹)`,
             data: earnedData,
             backgroundColor: 'rgba(16, 185, 129, 0.85)',
             borderColor: '#10b981',
             borderRadius: 6,
           },
           {
-            label: 'Payments Received (₹)',
+            label: `${t('workerPaymentsReceived', 'Payments Received')} (₹)`,
             data: receivedData,
             backgroundColor: 'rgba(59, 130, 246, 0.85)',
             borderColor: '#3b82f6',

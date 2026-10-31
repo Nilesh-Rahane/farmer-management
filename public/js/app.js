@@ -153,6 +153,8 @@ const App = (() => {
 
       if (nameEl) nameEl.textContent = user.name;
       if (farmNameEl) farmNameEl.textContent = user.farmName || 'My Farm';
+      const farmTopEl = document.getElementById('farmer-farm-name-top');
+      if (farmTopEl) farmTopEl.textContent = user.farmName || 'My Farm';
       if (avatarEl) avatarEl.textContent = (user.name && user.name[0]) ? user.name[0].toUpperCase() : 'F';
 
       await FarmerDashboard.init();
