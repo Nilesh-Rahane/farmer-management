@@ -26,8 +26,12 @@ const { requireFarmer } = require('../middleware/roles');
 
 // Backward compatibility: ensure legacy local upload directory exists
 const uploadDir = path.join(__dirname, '..', 'uploads', 'receipts');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+try {
+  if (!fs.existsSync(uploadDir)) {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  }
+} catch (err) {
+  // Gracefully ignored on read-only serverless environments (e.g. Vercel) where MongoDB GridFS is used
 }
 
 // Multer memory storage for MongoDB GridFS receipts (validates MIME and 15MB limit)

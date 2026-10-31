@@ -1,12 +1,10 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const cors = require('cors');
 const morgan = require('morgan');
 const connectDB = require('./config/db');
-
-// Connect to Database
-connectDB();
 
 const app = express();
 
@@ -61,7 +59,11 @@ app.use((req, res, next) => {
   }
   // Otherwise serve SPA index.html
   if (req.method === 'GET') {
-    return res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    const indexPath = path.join(__dirname, 'public', 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+    return res.status(404).send('Not Found');
   }
   next();
 });
@@ -99,21 +101,28 @@ app.use((err, req, res, next) => {
   });
 });
 
+let server;
 if (require.main === module) {
   const PORT = process.env.PORT || 5000;
 
-  app.listen(PORT, () => {
+  // Warm up database connection on standalone server startup
+  connectDB().catch((err) => {
+    console.error('Initial DB connection warning:', err.message);
+  });
+
+  server = app.listen(PORT, () => {
     console.log(`Farm Ledger running on port ${PORT}`);
   });
 }
-module.exports = app;
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
   console.log('SIGTERM signal received: closing HTTP server');
-  server.close(() => {
-    console.log('HTTP server closed');
-  });
+  if (server) {
+    server.close(() => {
+      console.log('HTTP server closed');
+    });
+  }
 });
 
 module.exports = app;
