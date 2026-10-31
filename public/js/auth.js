@@ -19,6 +19,54 @@ const Auth = (() => {
     if (loginToggleBtn) loginToggleBtn.addEventListener('click', () => setMode('login'));
     if (registerToggleBtn) registerToggleBtn.addEventListener('click', () => setMode('register'));
 
+    // Switch links ("Don't have an account? Sign Up" / "Already have an account? Sign In")
+    document.querySelectorAll('.link-switch-to-register').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        setMode('register');
+      });
+    });
+    document.querySelectorAll('.link-switch-to-login').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        setMode('login');
+      });
+    });
+
+    // Password visibility eye toggles
+    document.querySelectorAll('.password-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const wrap = btn.closest('.password-input-wrap');
+        const input = wrap ? wrap.querySelector('input') : null;
+        const icon = btn.querySelector('i');
+        if (!input) return;
+
+        if (input.type === 'password') {
+          input.type = 'text';
+          if (icon) {
+            icon.classList.remove('fa-eye-slash');
+            icon.classList.add('fa-eye');
+          }
+        } else {
+          input.type = 'password';
+          if (icon) {
+            icon.classList.remove('fa-eye');
+            icon.classList.add('fa-eye-slash');
+          }
+        }
+      });
+    });
+
+    // Restore Remembered Email if saved
+    const rememberCheckbox = document.getElementById('login-remember');
+    const savedEmail = localStorage.getItem('farm_ledger_remembered_email');
+    if (savedEmail) {
+      const emailInput = document.getElementById('login-email');
+      if (emailInput && !emailInput.value) emailInput.value = savedEmail;
+      if (rememberCheckbox) rememberCheckbox.checked = true;
+    }
+
     // Role tabs (Farmer vs Worker)
     const farmerRoleTab = document.getElementById('tab-role-farmer');
     const workerRoleTab = document.getElementById('tab-role-worker');
@@ -57,6 +105,8 @@ const Auth = (() => {
     const workerRegisterInfo = document.getElementById('worker-register-info');
     const loginBtnSubmit = document.getElementById('login-btn-submit');
     const btnSubmitRegister = document.getElementById('btn-submit-register');
+    const subtitleEl = document.getElementById('auth-header-subtitle');
+    const titleEl = document.getElementById('auth-header-title');
 
     // Update active role tab buttons
     if (farmerTab) farmerTab.classList.toggle('active', currentRole === 'farmer');
@@ -67,7 +117,7 @@ const Auth = (() => {
       if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
       if (workerNotice) {
         workerNotice.style.display = 'block';
-        workerNotice.innerHTML = '<i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don\'t have an account yet, click the <strong>Create Account</strong> tab above to register.';
+        workerNotice.innerHTML = '<i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don\'t have an account yet, click the <strong>Sign Up</strong> link below to register.';
       }
       if (workerRegisterInfo) workerRegisterInfo.style.display = 'block';
       if (labelModeRegister) labelModeRegister.textContent = 'Create Account';
@@ -96,13 +146,17 @@ const Auth = (() => {
       btnRegisterTab.classList.toggle('active', currentAuthMode === 'register');
     }
 
-    // Toggle Section visibility
+    // Toggle Section visibility & card titles
     if (currentAuthMode === 'login') {
       if (loginSection) loginSection.style.display = 'block';
       if (registerSection) registerSection.style.display = 'none';
+      if (subtitleEl) subtitleEl.textContent = 'Welcome back';
+      if (titleEl) titleEl.textContent = 'Sign in Account';
     } else {
       if (loginSection) loginSection.style.display = 'none';
       if (registerSection) registerSection.style.display = 'block';
+      if (subtitleEl) subtitleEl.textContent = 'Welcome to Farm Ledger';
+      if (titleEl) titleEl.textContent = 'Create Account';
     }
   };
 
@@ -111,6 +165,7 @@ const Auth = (() => {
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
     const submitBtn = document.getElementById('login-btn-submit') || e.target.querySelector('button[type="submit"]');
+    const rememberCheckbox = document.getElementById('login-remember');
 
     if (!email || !password) {
       App.showToast('Please enter both email and password', 'warning');
@@ -127,6 +182,13 @@ const Auth = (() => {
         email,
         password,
       });
+
+      // Handle Remember Me persistence
+      if (rememberCheckbox && rememberCheckbox.checked) {
+        localStorage.setItem('farm_ledger_remembered_email', email);
+      } else {
+        localStorage.removeItem('farm_ledger_remembered_email');
+      }
 
       API.setToken(res.token);
       API.setUser(res.user);

@@ -47,122 +47,202 @@
   <!-- 1. AUTHENTICATION VIEW (Farmer & Worker Login / Register)                 -->
   <!-- ========================================================================= -->
   <div id="view-auth" class="auth-wrapper" style="display: flex;">
-    <div class="auth-card">
-      <div style="display: flex; justify-content: flex-end; margin-bottom: 8px;">
-        <button type="button" class="btn btn-sm btn-lang-toggle" title="Switch Language / भाषा बदला">
+    
+    <!-- LEFT PANE: Large Agriculture Hero Image with Dark Green Overlay & Branding -->
+    <div class="auth-left-pane">
+      <div class="auth-left-overlay"></div>
+      
+      <!-- Top-Left Branding (Existing Application Identity) -->
+      <div class="auth-left-branding">
+        <div class="auth-brand-badge">
+          <i class="fas fa-seedling"></i>
+        </div>
+        <div class="auth-brand-info">
+          <h1 class="auth-brand-title" data-i18n="appName">Farm Ledger</h1>
+          <span class="auth-brand-tag" data-i18n="appSubtitle">Agricultural ERP & Wage System</span>
+        </div>
+      </div>
+
+      <!-- Bottom Caption / Feature Highlight on Left Pane -->
+      <div class="auth-left-footer">
+        <div class="auth-left-badge">
+          <i class="fas fa-leaf"></i> <span>Smart Agriculture Platform</span>
+        </div>
+        <p class="auth-left-desc">Empowering farmers and agricultural workers with unified crop records, attendance, and instant wage ledgers.</p>
+      </div>
+    </div>
+
+    <!-- RIGHT PANE: Bright Green Background with Large White Auth Card -->
+    <div class="auth-right-pane">
+      
+      <!-- Top Language Switcher -->
+      <div class="auth-right-topbar">
+        <button type="button" class="btn btn-sm btn-lang-toggle auth-lang-btn" title="Switch Language / भाषा बदला">
           <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
         </button>
       </div>
-      <div class="auth-brand">
-        <div class="brand-icon-box">
-          <i class="fas fa-seedling"></i>
+
+      <!-- WHITE AUTH CARD (Rounded corners, modern elevation) -->
+      <div class="auth-card">
+        
+        <!-- Header Text -->
+        <div class="auth-card-header">
+          <p class="auth-card-welcome" id="auth-header-subtitle">Welcome back</p>
+          <h2 class="auth-card-heading" id="auth-header-title">Sign in Account</h2>
         </div>
-        <div class="auth-brand-text">
-          <h1 data-i18n="appName">Farm Ledger</h1>
-          <span data-i18n="appSubtitle">Agricultural ERP & Wage System</span>
-        </div>
-      </div>
 
-      <!-- Role Selector Tabs -->
-      <div class="auth-role-tabs">
-        <button type="button" id="tab-role-farmer" class="role-tab-btn active">
-          <i class="fas fa-hat-cowboy"></i> Farmer Portal
-        </button>
-        <button type="button" id="tab-role-worker" class="role-tab-btn">
-          <i class="fas fa-user-gear"></i> Worker Portal
-        </button>
-      </div>
-
-      <!-- Mode Selector Tabs (Sign In vs Create Account) -->
-      <div class="auth-mode-tabs" id="auth-mode-tabs">
-        <button type="button" id="btn-mode-login" class="mode-tab-btn active">
-          <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login">Sign In</span>
-        </button>
-        <button type="button" id="btn-mode-register" class="mode-tab-btn">
-          <i class="fas fa-user-plus"></i> <span id="label-mode-register">Create Account</span>
-        </button>
-      </div>
-
-      <!-- SIGN IN FORM -->
-      <div id="section-login">
-        <form id="form-login">
-          <div class="form-group">
-            <label class="form-label" for="login-email">Registered Email Address</label>
-            <input type="email" id="login-email" class="form-control" placeholder="name@farmledger.com" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="login-password">Password</label>
-            <input type="password" id="login-password" class="form-control" placeholder="••••••••" required>
-          </div>
-          <button type="submit" id="login-btn-submit" class="btn btn-primary btn-block">
-            Sign In to Dashboard <i class="fas fa-arrow-right"></i>
+        <!-- Role Selector Tabs (Farmer Portal vs Worker Portal) -->
+        <div class="auth-role-tabs">
+          <button type="button" id="tab-role-farmer" class="role-tab-btn active">
+            <i class="fas fa-hat-cowboy"></i> <span data-i18n="farmerPortal">Farmer Portal</span>
           </button>
-          <div id="worker-login-notice" style="display: none; margin-top: 14px; padding: 12px 14px; background: rgba(14, 165, 233, 0.08); border-left: 3px solid var(--sky-blue); border-radius: var(--radius-sm); font-size: 0.82rem; color: #0369a1; line-height: 1.45;">
-            <i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong>Create Account</strong> tab above to register.
-          </div>
-        </form>
-      </div>
+          <button type="button" id="tab-role-worker" class="role-tab-btn">
+            <i class="fas fa-user-gear"></i> <span data-i18n="workerPortal">Worker Portal</span>
+          </button>
+        </div>
 
-      <!-- REGISTER FORM (Worker & Farmer) -->
-      <div id="section-register" style="display: none;">
-        <form id="form-register">
-          <div class="form-group">
-            <label class="form-label" id="label-reg-name" for="reg-name">Full Name *</label>
-            <input type="text" id="reg-name" class="form-control" placeholder="e.g. Vikram Shinde" required>
-          </div>
+        <!-- Mode Selector Tabs (Preserved in DOM for seamless JS state) -->
+        <div class="auth-mode-tabs" id="auth-mode-tabs" style="display: none;">
+          <button type="button" id="btn-mode-login" class="mode-tab-btn active">
+            <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login">Sign In</span>
+          </button>
+          <button type="button" id="btn-mode-register" class="mode-tab-btn">
+            <i class="fas fa-user-plus"></i> <span id="label-mode-register">Create Account</span>
+          </button>
+        </div>
 
-          <div class="form-group">
-            <label class="form-label" for="reg-email">Account Email Address *</label>
-            <input type="email" id="reg-email" class="form-control" placeholder="name@farmledger.com" required>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="reg-password">Password (min 6 characters) *</label>
-              <input type="password" id="reg-password" class="form-control" placeholder="••••••••" minlength="6" required>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="reg-confirm-password">Confirm Password *</label>
-              <input type="password" id="reg-confirm-password" class="form-control" placeholder="••••••••" minlength="6" required>
-            </div>
-          </div>
-
-          <div class="form-group" id="group-reg-phone">
-            <label class="form-label" for="reg-phone">Phone Number (Optional)</label>
-            <input type="tel" id="reg-phone" class="form-control" placeholder="+91 98765 43210">
-          </div>
-
-          <!-- Worker Registration Info Notice -->
-          <div id="worker-register-info" style="display: none; margin-bottom: 16px; padding: 12px 14px; background: rgba(16, 185, 129, 0.08); border-left: 3px solid var(--primary-500); border-radius: var(--radius-sm); font-size: 0.8rem; color: var(--primary-900); line-height: 1.45;">
-            <i class="fas fa-id-card text-primary"></i> <strong>One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
-          </div>
-
-          <!-- Farmer-Specific Registration Fields -->
-          <div id="reg-farmer-fields">
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="reg-farm-name">Farm / Estate Name</label>
-                <input type="text" id="reg-farm-name" class="form-control" placeholder="e.g. Green Acres Farm">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="reg-farm-size">Farm Size (Acres)</label>
-                <input type="number" id="reg-farm-size" class="form-control" placeholder="e.g. 40" min="0">
+        <!-- SIGN IN FORM SECTION -->
+        <div id="section-login">
+          <form id="form-login">
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="login-email">
+                Username Or Email <span class="required-star">*</span>
+              </label>
+              <div class="input-icon-wrap">
+                <input type="email" id="login-email" class="form-control auth-input" placeholder="name@farmledger.com" required autocomplete="username">
               </div>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="reg-farm-location">Farm Location / Region</label>
-              <input type="text" id="reg-farm-location" class="form-control" placeholder="e.g. Karnal, Haryana">
+
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="login-password">
+                Password <span class="required-star">*</span>
+              </label>
+              <div class="password-input-wrap">
+                <input type="password" id="login-password" class="form-control auth-input" placeholder="••••••••" required autocomplete="current-password">
+                <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                  <i class="fas fa-eye-slash"></i>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <button type="submit" id="btn-submit-register" class="btn btn-primary btn-block">
-            Create Account & Continue <i class="fas fa-check"></i>
-          </button>
-        </form>
-      </div>
+            <div class="auth-options-row">
+              <label class="auth-checkbox-label" for="login-remember">
+                <input type="checkbox" id="login-remember">
+                <span>Remember Me</span>
+              </label>
+            </div>
 
-      <div style="margin-top: 24px; text-align: center; font-size: 0.78rem; color: var(--slate-500);">
-        Protected by JWT Authentication • Shared Live MongoDB Backend
+            <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block">
+              Login
+            </button>
+
+            <div id="worker-login-notice" style="display: none;" class="auth-notice-box worker-notice">
+              <i class="fas fa-user-shield"></i> <strong>Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong>Sign Up</strong> link below to register.
+            </div>
+
+            <div class="auth-card-footer">
+              <p class="auth-switch-text">
+                Don't have an account? <a href="javascript:void(0)" class="auth-switch-link link-switch-to-register">Sign Up</a>
+              </p>
+            </div>
+          </form>
+        </div>
+
+        <!-- REGISTER FORM SECTION (Worker & Farmer - Matching Design) -->
+        <div id="section-register" style="display: none;">
+          <form id="form-register">
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" id="label-reg-name" for="reg-name">
+                Full Name <span class="required-star">*</span>
+              </label>
+              <input type="text" id="reg-name" class="form-control auth-input" placeholder="e.g. Rajesh Verma" required>
+            </div>
+
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="reg-email">
+                Account Email Address <span class="required-star">*</span>
+              </label>
+              <input type="email" id="reg-email" class="form-control auth-input" placeholder="name@farmledger.com" required autocomplete="email">
+            </div>
+
+            <div class="form-row auth-form-row">
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" for="reg-password">
+                  Password <span class="required-star">*</span>
+                </label>
+                <div class="password-input-wrap">
+                  <input type="password" id="reg-password" class="form-control auth-input" placeholder="Min 6 characters" minlength="6" required autocomplete="new-password">
+                  <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                    <i class="fas fa-eye-slash"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" for="reg-confirm-password">
+                  Confirm Password <span class="required-star">*</span>
+                </label>
+                <div class="password-input-wrap">
+                  <input type="password" id="reg-confirm-password" class="form-control auth-input" placeholder="Confirm password" minlength="6" required autocomplete="new-password">
+                  <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                    <i class="fas fa-eye-slash"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group auth-field-group" id="group-reg-phone">
+              <label class="form-label auth-label" for="reg-phone">Phone Number (Optional)</label>
+              <input type="tel" id="reg-phone" class="form-control auth-input" placeholder="+91 98765 43210">
+            </div>
+
+            <!-- Worker Registration Info Notice -->
+            <div id="worker-register-info" style="display: none;" class="auth-notice-box worker-info">
+              <i class="fas fa-id-card text-primary"></i> <strong>One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
+            </div>
+
+            <!-- Farmer-Specific Registration Fields -->
+            <div id="reg-farmer-fields">
+              <div class="form-row auth-form-row">
+                <div class="form-group auth-field-group">
+                  <label class="form-label auth-label" for="reg-farm-name">Farm / Estate Name</label>
+                  <input type="text" id="reg-farm-name" class="form-control auth-input" placeholder="e.g. Green Acres Farm">
+                </div>
+                <div class="form-group auth-field-group">
+                  <label class="form-label auth-label" for="reg-farm-size">Farm Size (Acres)</label>
+                  <input type="number" id="reg-farm-size" class="form-control auth-input" placeholder="e.g. 40" min="0">
+                </div>
+              </div>
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" for="reg-farm-location">Farm Location / Region</label>
+                <input type="text" id="reg-farm-location" class="form-control auth-input" placeholder="e.g. Karnal, Haryana">
+              </div>
+            </div>
+
+            <button type="submit" id="btn-submit-register" class="btn btn-auth-submit btn-block">
+              Register Farm & Continue <i class="fas fa-check"></i>
+            </button>
+
+            <div class="auth-card-footer">
+              <p class="auth-switch-text">
+                Already have an account? <a href="javascript:void(0)" class="auth-switch-link link-switch-to-login">Sign In</a>
+              </p>
+            </div>
+          </form>
+        </div>
+
+        <div class="auth-security-badge">
+          <i class="fas fa-shield-alt"></i> Protected by Secure JWT Authentication
+        </div>
       </div>
     </div>
   </div>
