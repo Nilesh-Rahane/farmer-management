@@ -1,0 +1,513 @@
+/**
+ * Farm Ledger - Welcome Email Service
+ * Supports English and Marathi localized templates, Gmail SMTP / standard SMTP,
+ * idempotent dispatch, safe fallback logging, verification, and retry mechanisms.
+ */
+
+const nodemailer = require('nodemailer');
+const User = require('../models/User');
+
+/**
+ * Masks an email or username for safe logging without exposing credentials
+ */
+const maskEmail = (email) => {
+  if (!email || typeof email !== 'string') return 'N/A';
+  const parts = email.split('@');
+  if (parts.length === 2) {
+    const name = parts[0];
+    const visible = name.slice(0, Math.min(2, name.length));
+    return `${visible}***@${parts[1]}`;
+  }
+  return `${email.slice(0, 2)}***`;
+};
+
+/**
+ * Resolves SMTP configuration from environment variables with robust defaults for Gmail
+ */
+const getSmtpConfig = () => {
+  // Support standard SMTP and common Gmail-specific environment variable aliases
+  const user = (process.env.SMTP_USER || process.env.GMAIL_USER || process.env.EMAIL_USER || '').trim();
+  const rawPass = (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || process.env.EMAIL_PASS || process.env.GMAIL_PASS || '').trim();
+  // Strip spaces from 16-character Google App Passwords (e.g. "abcd efgh ijkl mnop" -> "abcdefghijklmnop")
+  const pass = rawPass.replace(/\s+/g, '');
+
+  let host = (process.env.SMTP_HOST || '').trim();
+  if (!host && user && user.toLowerCase().endsWith('@gmail.com')) {
+    host = 'smtp.gmail.com';
+  }
+
+  const port = Number(process.env.SMTP_PORT) || (process.env.SMTP_SECURE === 'true' ? 465 : (host === 'smtp.gmail.com' ? 465 : 587));
+  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+
+  return {
+    user,
+    pass,
+    host,
+    port,
+    secure,
+    isConfigured: Boolean(user && pass && host),
+  };
+};
+
+/**
+ * Creates and configures Nodemailer transport
+ */
+const createTransporter = () => {
+  const config = getSmtpConfig();
+
+  if (config.isConfigured) {
+    const isGmail = config.host === 'smtp.gmail.com' || config.user.toLowerCase().endsWith('@gmail.com');
+    if (isGmail) {
+      return nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: config.user,
+          pass: config.pass,
+        },
+        tls: {
+          rejectUnauthorized: false,
+        },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 5000,
+      });
+    }
+
+    return nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure, // true for 465 (SSL), false for 587 (STARTTLS)
+      auth: {
+        user: config.user,
+        pass: config.pass,
+      },
+      tls: {
+        rejectUnauthorized: process.env.NODE_ENV === 'production',
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+  }
+
+  // Development/Test mock transporter that safely logs to console
+  return {
+    isMock: true,
+    sendMail: async (options) => {
+      console.log('--------------------------------------------------');
+      console.log(`[EmailService MOCK] Sending email to: ${options.to}`);
+      console.log(`[EmailService MOCK] Subject: ${options.subject}`);
+      console.log('--------------------------------------------------');
+      return {
+        messageId: `mock_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+        accepted: [options.to],
+      };
+    },
+    verify: async () => true,
+  };
+};
+
+/**
+ * Verifies transporter connection to SMTP host using transporter.verify()
+ */
+const verifyTransporter = async () => {
+  const config = getSmtpConfig();
+
+  if (!config.isConfigured) {
+    return {
+      success: false,
+      configured: false,
+      message: 'SMTP credentials (SMTP_USER/SMTP_PASS) not configured. Using safe mock transporter.',
+    };
+  }
+
+  try {
+    const transporter = createTransporter();
+    if (transporter.isMock) {
+      return { success: false, configured: false, message: 'Running with mock transporter.' };
+    }
+
+    await transporter.verify();
+    console.log(`[EmailService] SMTP Connection verified successfully (${config.host}:${config.port}, secure=${config.secure}, user=${maskEmail(config.user)})`);
+    return {
+      success: true,
+      configured: true,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      user: maskEmail(config.user),
+      message: 'SMTP server is ready to deliver messages.',
+    };
+  } catch (error) {
+    console.error(`[EmailService] SMTP Verification failed for ${config.host}:${config.port} (${maskEmail(config.user)}):`, error.message);
+    return {
+      success: false,
+      configured: true,
+      error: error.message,
+      code: error.code || 'UNKNOWN',
+    };
+  }
+};
+
+/**
+ * Returns safe diagnostic status without exposing passwords
+ */
+const getSmtpStatus = () => {
+  const config = getSmtpConfig();
+  return {
+    configured: config.isConfigured,
+    host: config.host || 'Not set (defaulting to smtp.gmail.com when user is gmail)',
+    port: config.port,
+    secure: config.secure,
+    user: maskEmail(config.user),
+    provider: config.host.includes('gmail') ? 'Gmail SMTP' : (config.isConfigured ? 'Custom SMTP' : 'Mock Transporter'),
+  };
+};
+
+/**
+ * Resolves appropriate sender address according to Gmail policies
+ */
+const getSenderAddress = (smtpUser) => {
+  const envFrom = (process.env.EMAIL_FROM || '').trim();
+  if (envFrom && !envFrom.includes('no-reply@farmledger.com')) {
+    return envFrom;
+  }
+  // If authenticated with Gmail, use authenticated account as email with Farm Ledger display name
+  if (smtpUser) {
+    return `"Farm Ledger" <${smtpUser}>`;
+  }
+  return '"Farm Ledger" <no-reply@farmledger.com>';
+};
+
+/**
+ * Generates responsive branded HTML email template in English or Marathi.
+ * Designed with table-based layout and inline CSS for 100% compatibility across
+ * Gmail, Apple Mail, Outlook, Android, iOS, and webmail clients.
+ */
+const buildWelcomeEmailTemplate = ({ name, email, role, lang = 'en' }) => {
+  const isMr = lang === 'mr';
+  const roleLabel = role === 'worker'
+    ? (isMr ? 'शेती कामगार (Worker)' : 'Agricultural Worker')
+    : (isMr ? 'शेतकरी प्रशासक (Farmer)' : 'Farm Owner / Farmer');
+
+  const subject = isMr
+    ? 'फार्म लेजर मध्ये आपले स्वागत आहे! 🌱'
+    : 'Welcome to Farm Ledger! 🌱';
+
+  const greeting = isMr ? `नमस्कार ${name},` : `Hello ${name},`;
+  const welcomeText = isMr
+    ? 'फार्म लेजर मध्ये आपले स्वागत आहे! आपण आमच्या कृषी व्यवस्थापन मंचावर जोडले गेल्याचा आम्हाला मनापासून आनंद आहे.'
+    : "Welcome to Farm Ledger! We're happy to have you with us.";
+
+  const introText = isMr
+    ? 'फार्म लेजर हे आपल्या शेतीचे दैनंदिन कामकाज, कामगारांची हजेरी, शेती निविष्ठा खर्च आणि पीक विक्रीचे अचूक हिशोब ठेवण्यास मदत करते.'
+    : 'Farm Ledger helps you easily manage daily farm activities, worker attendance, crop expenses, and harvest sales all in one unified system.';
+
+  const feature1Title = isMr ? 'पीक नोंदी व शेती व्यवस्थापन' : 'Crop Records & Farm Management';
+  const feature1Desc = isMr ? 'पेरणीपासून काढणीपर्यंतच्या सर्व नोंदी ठेवा' : 'Track crop life cycle, planting, and yield';
+
+  const feature2Title = isMr ? 'कामगार हजेरी व मजुरी वाटप' : 'Worker Attendance & Wages';
+  const feature2Desc = isMr ? 'दैनंदिन हजेरी आणि थेट मजुरी खात्याचे सुलभ वाटप' : 'Manage attendance, daily wage rates, and payouts';
+
+  const feature3Title = isMr ? 'खर्च, विक्री व नफा-तोटा' : 'Expenses & Produce Sales';
+  const feature3Desc = isMr ? 'खते, बियाणे, डिझेल खर्च व बाजार समिती विक्री' : 'Monitor input costs, mandi sales, and net farm profit';
+
+  const ctaText = isMr ? 'फार्म लेजर डॅशबोर्ड उघडा →' : 'Open Farm Ledger Dashboard →';
+  const closing = isMr ? 'यशस्वी आणि समृद्ध शेती! 🌾' : 'Happy Farming! 🌾';
+  const footerText = isMr
+    ? 'फार्म लेजर - आधुनिक शेतकरी व शेतमजूर व्यवस्थापन प्रणाली • सर्व हक्क राखीव'
+    : 'Farm Ledger - Agricultural ERP & Wage Management System • All Rights Reserved';
+
+  const appUrl = process.env.APP_URL || `http://localhost:${process.env.PORT || 5000}`;
+
+  const html = `
+<!DOCTYPE html>
+<html lang="${isMr ? 'mr' : 'en'}">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${subject}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f0fdf4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;">
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="table-layout: fixed; background-color: #f0fdf4; padding: 32px 12px;">
+    <tr>
+      <td align="center">
+        <!-- Main Email Container -->
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(6, 78, 59, 0.08); border: 1px solid #dcfce7;">
+          
+          <!-- Green Header Banner -->
+          <tr>
+            <td align="center" style="background: linear-gradient(135deg, #059669 0%, #047857 50%, #064e3b 100%); padding: 38px 24px 34px 24px; text-align: center;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td align="center">
+                    <div style="font-size: 44px; line-height: 44px; margin-bottom: 10px; display: inline-block;">🌱</div>
+                    <h1 style="color: #ffffff; font-size: 28px; font-weight: 800; margin: 0 0 6px 0; letter-spacing: -0.02em;">Farm Ledger</h1>
+                    <p style="color: #a7f3d0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; margin: 0;">
+                      ${isMr ? 'डिजिटल शेती व कामगार हिशोब प्रणाली' : 'Modern Farm Management System'}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Email Body Content -->
+          <tr>
+            <td style="padding: 36px 32px 28px 32px;">
+              
+              <!-- Personalized Greeting -->
+              <h2 style="color: #064e3b; font-size: 22px; font-weight: 800; margin: 0 0 14px 0; letter-spacing: -0.01em;">
+                ${greeting}
+              </h2>
+
+              <!-- Welcome Paragraph -->
+              <p style="color: #1e293b; font-size: 16px; line-height: 1.6; font-weight: 600; margin: 0 0 14px 0;">
+                ${welcomeText}
+              </p>
+
+              <!-- Intro Description -->
+              <p style="color: #475569; font-size: 14px; line-height: 1.65; margin: 0 0 20px 0;">
+                ${introText}
+              </p>
+
+              <!-- Account Role Badge -->
+              <table border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 26px;">
+                <tr>
+                  <td style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 50px; padding: 7px 18px;">
+                    <span style="color: #065f46; font-size: 13px; font-weight: 700; display: inline-block;">
+                      🌾 ${roleLabel} • ${email}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Highlights Section Card -->
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; margin-bottom: 28px; padding: 20px 18px;">
+                <tr>
+                  <td>
+                    <p style="color: #059669; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 14px 0;">
+                      ${isMr ? 'फार्म लेजर मुख्य वैशिष्ट्ये' : 'Farm Ledger Highlights'}
+                    </p>
+
+                    <!-- Feature 1 -->
+                    <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 12px;">
+                      <tr>
+                        <td valign="top" width="28" style="font-size: 18px; line-height: 22px;">🌾</td>
+                        <td valign="top">
+                          <p style="color: #0f172a; font-size: 14px; font-weight: 700; margin: 0;">${feature1Title}</p>
+                          <p style="color: #64748b; font-size: 12px; margin: 2px 0 0 0; line-height: 1.4;">${feature1Desc}</p>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <!-- Feature 2 -->
+                    <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 12px;">
+                      <tr>
+                        <td valign="top" width="28" style="font-size: 18px; line-height: 22px;">👥</td>
+                        <td valign="top">
+                          <p style="color: #0f172a; font-size: 14px; font-weight: 700; margin: 0;">${feature2Title}</p>
+                          <p style="color: #64748b; font-size: 12px; margin: 2px 0 0 0; line-height: 1.4;">${feature2Desc}</p>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <!-- Feature 3 -->
+                    <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="top" width="28" style="font-size: 18px; line-height: 22px;">📊</td>
+                        <td valign="top">
+                          <p style="color: #0f172a; font-size: 14px; font-weight: 700; margin: 0;">${feature3Title}</p>
+                          <p style="color: #64748b; font-size: 12px; margin: 2px 0 0 0; line-height: 1.4;">${feature3Desc}</p>
+                        </td>
+                      </tr>
+                    </table>
+
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 28px;">
+                <tr>
+                  <td align="center">
+                    <a href="${appUrl}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 32px; border-radius: 12px; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35); text-align: center;">
+                      ${ctaText}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Friendly Closing -->
+              <p style="color: #15803d; font-size: 18px; font-weight: 800; margin: 0 0 4px 0;">
+                ${closing}
+              </p>
+              <p style="color: #64748b; font-size: 13px; font-weight: 600; margin: 0;">
+                Team Farm Ledger
+              </p>
+
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 22px 32px; text-align: center;">
+              <p style="color: #94a3b8; font-size: 12px; line-height: 1.5; margin: 0 0 6px 0;">
+                ${footerText}
+              </p>
+              <p style="color: #cbd5e1; font-size: 11px; margin: 0;">
+                ${isMr ? 'हा ईमेल स्वयंचलित आहे, कृपया थेट उत्तर देऊ नका.' : 'This is an automated welcome email. Please do not reply directly.'}
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+
+  const text = isMr
+    ? `${greeting}\n\n${welcomeText}\n\n${introText}\n\n• ${feature1Title}: ${feature1Desc}\n• ${feature2Title}: ${feature2Desc}\n• ${feature3Title}: ${feature3Desc}\n\n${ctaText}: ${appUrl}\n\n${closing}\n\nTeam Farm Ledger\n${footerText}`
+    : `${greeting}\n\n${welcomeText}\n\n${introText}\n\n• ${feature1Title}: ${feature1Desc}\n• ${feature2Title}: ${feature2Desc}\n• ${feature3Title}: ${feature3Desc}\n\n${ctaText}: ${appUrl}\n\n${closing}\n\nTeam Farm Ledger\n${footerText}`;
+
+  return { subject, html, text };
+};
+
+/**
+ * Sends a welcome email to a newly created user account.
+ * Idempotent: checks welcomeEmailSent flag first to prevent duplicate emails.
+ * Safe: catches and logs any transport errors without interrupting account registration.
+ *
+ * @param {Object} user - The mongoose User document or user object
+ * @param {Object} options - Options including language { lang: 'en' | 'mr' }
+ * @returns {Promise<{success: boolean, messageId?: string, alreadySent?: boolean, error?: string}>}
+ */
+const sendWelcomeEmail = async (user, options = {}) => {
+  if (!user || !user.email) {
+    return { success: false, error: 'No user email provided' };
+  }
+
+  try {
+    // 1. Check if user already received welcome email (Prevent duplicate emails!)
+    if (user.welcomeEmailSent) {
+      console.log(`[EmailService] User ${user.email} already received welcome email. Skipping.`);
+      return { success: true, alreadySent: true, message: 'Welcome email was already sent.' };
+    }
+
+    // 2. Fetch fresh user if id provided to ensure state accuracy
+    let userDoc = user;
+    if (user._id && typeof user.save !== 'function') {
+      userDoc = await User.findById(user._id);
+    }
+    if (userDoc && userDoc.welcomeEmailSent) {
+      console.log(`[EmailService] User ${user.email} already marked as sent in DB. Skipping.`);
+      return { success: true, alreadySent: true, message: 'Welcome email was already sent.' };
+    }
+
+    const lang = options.lang || 'en';
+    const { subject, html, text } = buildWelcomeEmailTemplate({
+      name: user.name || 'Farmer',
+      email: user.email,
+      role: user.role || 'farmer',
+      lang,
+    });
+
+    const config = getSmtpConfig();
+    const transporter = createTransporter();
+    const fromAddress = getSenderAddress(config.user);
+
+    const mailOptions = {
+      from: fromAddress,
+      to: user.email,
+      subject,
+      text,
+      html,
+    };
+
+    console.log(`[EmailService] Delivering Welcome Email to ${user.email} using ${config.isConfigured ? `${config.host}:${config.port}` : 'Mock Transport'} (From: ${fromAddress})...`);
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EmailService]  Welcome Email sent successfully to ${user.email}! Message ID: ${info.messageId}`);
+
+    // 3. Mark as sent in database to prevent duplicates
+    if (userDoc && typeof userDoc.save === 'function') {
+      userDoc.welcomeEmailSent = true;
+      userDoc.welcomeEmailSentAt = new Date();
+      userDoc.welcomeEmailError = null;
+      await userDoc.save();
+    } else if (user._id) {
+      await User.findByIdAndUpdate(user._id, {
+        welcomeEmailSent: true,
+        welcomeEmailSentAt: new Date(),
+        welcomeEmailError: null,
+      });
+    }
+
+    return {
+      success: true,
+      messageId: info.messageId,
+      message: 'Welcome email sent successfully.',
+    };
+  } catch (error) {
+    console.error(`[EmailService] ❌ Failed to send welcome email to ${user.email}:`);
+    console.error(`   - Error Message: ${error.message}`);
+    console.error(`   - Error Code: ${error.code || 'N/A'}`);
+    if (error.response) {
+      console.error(`   - SMTP Server Response: ${error.response}`);
+    }
+    if (error.message.includes('534') || error.message.includes('Application-specific password')) {
+      console.error('   👉 [Google SMTP Notice] Google requires a 16-character App Password instead of your normal account password.');
+      console.error('      1. Enable 2-Step Verification at https://myaccount.google.com/security');
+      console.error('      2. Generate an App Password at https://myaccount.google.com/apppasswords');
+      console.error('      3. Update SMTP_PASS=<your_16_digit_app_password> in .env and Vercel.');
+    }
+
+    // Record error in database safely without crashing registration
+    try {
+      if (user._id) {
+        await User.findByIdAndUpdate(user._id, {
+          welcomeEmailError: `${error.code ? `[${error.code}] ` : ''}${error.message}`,
+        });
+      }
+    } catch (dbErr) {
+      console.error('[EmailService] Failed to record email error in user doc:', dbErr.message);
+    }
+
+    return {
+      success: false,
+      error: error.message,
+      code: error.code || null,
+    };
+  }
+};
+
+/**
+ * Retries sending welcome email for an existing user whose email previously failed
+ */
+const resendWelcomeEmail = async (userIdOrEmail, options = {}) => {
+  const query = typeof userIdOrEmail === 'string' && userIdOrEmail.includes('@')
+    ? { email: userIdOrEmail.toLowerCase().trim() }
+    : { _id: userIdOrEmail };
+
+  const user = await User.findOne(query);
+  if (!user) {
+    return { success: false, error: 'User not found' };
+  }
+
+  // Force re-send by resetting flag
+  user.welcomeEmailSent = false;
+  return await sendWelcomeEmail(user, options);
+};
+
+module.exports = {
+  sendWelcomeEmail,
+  resendWelcomeEmail,
+  buildWelcomeEmailTemplate,
+  createTransporter,
+  verifyTransporter,
+  getSmtpStatus,
+};

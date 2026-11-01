@@ -131,6 +131,13 @@ const App = (() => {
       handleAuthStateChange();
     });
 
+    // Listen for Language Change to update welcome greeting dynamically
+    window.addEventListener('languageChanged', () => {
+      if (activeGoogleWelcomeUser) {
+        updateGoogleWelcomeText(activeGoogleWelcomeUser);
+      }
+    });
+
     // Initialize Auth UI
     Auth.init();
   };
@@ -174,6 +181,7 @@ const App = (() => {
 
     if (window.I18n) I18n.applyTranslationsToDOM();
     if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
+    checkAndShowGoogleWelcome(user);
   };
 
   const handleAuthStateChange = async () => {
@@ -183,6 +191,8 @@ const App = (() => {
 
     if (!API.isAuthenticated()) {
       currentUser = null;
+      dismissGoogleWelcome();
+      activeGoogleWelcomeUser = null;
       document.documentElement.classList.remove('is-authenticated');
       if (authWrapper) authWrapper.style.display = 'flex';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
@@ -297,12 +307,118 @@ const App = (() => {
     }
   };
 
+  // =========================================================================
+  // Personalized Google Welcome Banner Controller
+  // =========================================================================
+  let activeGoogleWelcomeUser = null;
+  let googleWelcomeTimer = null;
+
+  const getFirstName = (fullName) => {
+    if (!fullName) return '';
+    const trimmed = fullName.trim();
+    return trimmed.split(/\s+/)[0] || trimmed;
+  };
+
+  const checkAndShowGoogleWelcome = (user) => {
+    try {
+      const pendingRaw = sessionStorage.getItem('farm_ledger_google_welcome_pending');
+      if (!pendingRaw) return;
+
+      // Consume the flag immediately so refresh never shows it again
+      sessionStorage.removeItem('farm_ledger_google_welcome_pending');
+
+      const pending = JSON.parse(pendingRaw);
+      const targetUser = { ...pending, ...(user || {}) };
+      showGoogleWelcomeBanner(targetUser);
+    } catch (e) {
+      console.warn('Error checking Google welcome greeting:', e);
+    }
+  };
+
+  const showGoogleWelcomeBanner = (user) => {
+    if (!user) return;
+    activeGoogleWelcomeUser = user;
+
+    const banner = document.getElementById('google-welcome-banner');
+    const avatarEl = document.getElementById('google-welcome-avatar');
+    const titleEl = document.getElementById('google-welcome-title');
+
+    if (!banner || !titleEl) return;
+
+    // Set Avatar (Profile image or stylized letter)
+    if (avatarEl) {
+      if (user.avatar) {
+        avatarEl.innerHTML = `<img src="${user.avatar}" alt="${user.name}" onerror="this.parentElement.textContent='🌱'">`;
+      } else {
+        const initial = user.name ? user.name[0].toUpperCase() : '🌱';
+        avatarEl.textContent = initial;
+      }
+    }
+
+    // Set text according to current language
+    updateGoogleWelcomeText(user);
+
+    // Show banner with slide-down animation
+    if (googleWelcomeTimer) {
+      clearTimeout(googleWelcomeTimer);
+      googleWelcomeTimer = null;
+    }
+
+    banner.classList.remove('hide');
+    banner.style.display = 'block';
+
+    // Auto-dismiss after 6.5 seconds
+    googleWelcomeTimer = setTimeout(() => {
+      dismissGoogleWelcome();
+    }, 6500);
+  };
+
+  const updateGoogleWelcomeText = (user) => {
+    const targetUser = user || activeGoogleWelcomeUser;
+    if (!targetUser) return;
+
+    const titleEl = document.getElementById('google-welcome-title');
+    const subtitleEl = document.getElementById('google-welcome-subtitle');
+    if (!titleEl || !subtitleEl) return;
+
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const firstName = getFirstName(targetUser.name);
+
+    if (isMr) {
+      titleEl.textContent = `नमस्कार ${firstName}! Farm Ledger मध्ये तुमचे स्वागत आहे. 🌱`;
+      subtitleEl.textContent = targetUser.role === 'worker'
+        ? 'Google सह यशस्वीरित्या प्रमाणीकृत • कामगार पोर्टल डॅशबोर्ड'
+        : 'Google सह यशस्वीरित्या प्रमाणीकृत • शेतकरी प्रशासक डॅशबोर्ड';
+    } else {
+      titleEl.textContent = `Welcome, ${firstName}! We're glad to have you back. 🌱`;
+      subtitleEl.textContent = targetUser.role === 'worker'
+        ? 'Authenticated with Google • Worker Portal Dashboard'
+        : 'Authenticated with Google • Farmer Admin Dashboard';
+    }
+  };
+
+  const dismissGoogleWelcome = () => {
+    const banner = document.getElementById('google-welcome-banner');
+    if (!banner) return;
+    if (googleWelcomeTimer) {
+      clearTimeout(googleWelcomeTimer);
+      googleWelcomeTimer = null;
+    }
+    banner.classList.add('hide');
+    setTimeout(() => {
+      banner.style.display = 'none';
+      banner.classList.remove('hide');
+    }, 350);
+  };
+
   return {
     init,
     handleAuthStateChange,
     showToast,
     openModal,
     closeModal,
+    showGoogleWelcomeBanner,
+    dismissGoogleWelcome,
     getCurrentUser: () => currentUser,
   };
 })();

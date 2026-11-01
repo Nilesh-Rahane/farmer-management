@@ -110,6 +110,12 @@ const API = (() => {
           method: 'PUT',
           body: JSON.stringify(data),
         }),
+      getGoogleConfig: () => request('/api/auth/google/config'),
+      googleLogin: (data) =>
+        request('/api/auth/google', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
     },
 
     // Farmer-specific endpoints

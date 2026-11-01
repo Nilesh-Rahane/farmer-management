@@ -6,10 +6,13 @@ const Auth = (() => {
   let currentAuthMode = 'login'; // 'login' | 'register'
   let currentRole = 'farmer'; // 'farmer' | 'worker'
   let cachedFarms = [];
+  let googleClientId = null;
+  let googleGisInitialized = false;
 
   const init = () => {
     bindEvents();
     renderAuthUI();
+    initGoogleAuth();
   };
 
   const bindEvents = () => {
@@ -166,6 +169,11 @@ const Auth = (() => {
       if (subtitleEl) subtitleEl.textContent = t('welcomeToApp', 'Welcome to Farm Ledger');
       if (titleEl) titleEl.textContent = t('createAccount', 'Create Account');
     }
+
+    // Sync active role to Google button badges
+    document.querySelectorAll('.google-active-role-label').forEach((el) => {
+      el.textContent = currentRole === 'worker' ? t('workerPortal', 'Worker') : t('farmerPortal', 'Farmer');
+    });
   };
 
   const handleLogin = async (e) => {
@@ -259,6 +267,7 @@ const Auth = (() => {
           phone,
           role: 'worker',
           specialization: 'General Labor',
+          lang: window.I18n ? I18n.getLanguage() : 'en',
         };
       } else {
         payload = {
@@ -271,6 +280,7 @@ const Auth = (() => {
           farmName: document.getElementById('reg-farm-name')?.value.trim() || 'My Farm',
           farmLocation: document.getElementById('reg-farm-location')?.value.trim() || '',
           farmSizeAcres: document.getElementById('reg-farm-size')?.value || 0,
+          lang: window.I18n ? I18n.getLanguage() : 'en',
         };
       }
 
@@ -301,9 +311,196 @@ const Auth = (() => {
     App.handleAuthStateChange();
   };
 
+  // =========================================================================
+  // Google OAuth 2.0 / Google Identity Services (GIS) Integration
+  // =========================================================================
+  const initGoogleAuth = async () => {
+    try {
+      const config = await API.auth.getGoogleConfig();
+      if (config && config.clientId) {
+        googleClientId = config.clientId;
+        setupGoogleGis();
+      } else {
+        bindCustomGoogleButtons();
+      }
+    } catch (e) {
+      console.warn('Google auth config could not be fetched:', e.message);
+      bindCustomGoogleButtons();
+    }
+  };
+
+  const bindCustomGoogleButtons = () => {
+    const customLoginBtn = document.getElementById('btn-custom-google-login');
+    const customRegBtn = document.getElementById('btn-custom-google-register');
+
+    const handleCustomGoogleClick = () => {
+      const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
+      if (!googleClientId) {
+        App.showToast(
+          t('googleConfigMissing', 'Google OAuth requires GOOGLE_CLIENT_ID. Please set GOOGLE_CLIENT_ID in your .env file.'),
+          'warning'
+        );
+        return;
+      }
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        window.google.accounts.id.prompt();
+      } else {
+        App.showToast('Google Identity Services is loading. Please wait a moment...', 'info');
+      }
+    };
+
+    if (customLoginBtn && !customLoginBtn.dataset.bound) {
+      customLoginBtn.dataset.bound = 'true';
+      customLoginBtn.addEventListener('click', handleCustomGoogleClick);
+    }
+    if (customRegBtn && !customRegBtn.dataset.bound) {
+      customRegBtn.dataset.bound = 'true';
+      customRegBtn.addEventListener('click', handleCustomGoogleClick);
+    }
+  };
+
+  const setupGoogleGis = () => {
+    bindCustomGoogleButtons();
+
+    const tryInitGis = () => {
+      if (typeof window.google === 'undefined' || !window.google.accounts || !window.google.accounts.id) {
+        return false;
+      }
+
+      if (!googleGisInitialized) {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: handleGoogleCredentialResponse,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+        googleGisInitialized = true;
+      }
+
+      renderGoogleButtons();
+      return true;
+    };
+
+    if (!tryInitGis()) {
+      let attempts = 0;
+      const interval = setInterval(() => {
+        attempts++;
+        if (tryInitGis() || attempts > 25) {
+          clearInterval(interval);
+        }
+      }, 300);
+    }
+  };
+
+  const renderGoogleButtons = () => {
+    if (!googleGisInitialized || typeof window.google === 'undefined' || !window.google.accounts?.id) {
+      return;
+    }
+
+    const loginSlot = document.getElementById('g-btn-login');
+    const regSlot = document.getElementById('g-btn-register');
+    const customLoginBtn = document.getElementById('btn-custom-google-login');
+    const customRegBtn = document.getElementById('btn-custom-google-register');
+
+    const cardWidth = Math.min(Math.max((loginSlot ? loginSlot.offsetWidth : 360) || 360, 240), 400);
+
+    if (loginSlot) {
+      window.google.accounts.id.renderButton(loginSlot, {
+        theme: 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+        width: cardWidth,
+      });
+      if (customLoginBtn) customLoginBtn.style.display = 'none';
+    }
+
+    if (regSlot) {
+      window.google.accounts.id.renderButton(regSlot, {
+        theme: 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+        width: cardWidth,
+      });
+      if (customRegBtn) customRegBtn.style.display = 'none';
+    }
+  };
+
+  const setGoogleButtonsLoading = (isLoading) => {
+    document.querySelectorAll('.btn-google-continue').forEach((btn) => {
+      btn.disabled = isLoading;
+      if (isLoading) {
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating with Google...';
+      } else {
+        btn.innerHTML = `
+          <svg class="google-icon" viewBox="0 0 24 24" width="20" height="20">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+          </svg>
+          <span class="google-btn-text" data-i18n="continueWithGoogle">Continue with Google</span>
+        `;
+      }
+    });
+  };
+
+  const handleGoogleCredentialResponse = async (response) => {
+    if (!response || !response.credential) {
+      App.showToast('Google sign-in was cancelled or failed.', 'error');
+      return;
+    }
+
+    const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
+
+    try {
+      setGoogleButtonsLoading(true);
+      App.showToast(t('authenticatingWithGoogle', 'Authenticating with Google...'), 'info');
+
+      // Send Google credential token, current role, and any registration fields
+      const payload = {
+        credential: response.credential,
+        role: currentRole,
+        farmName: document.getElementById('reg-farm-name')?.value.trim() || '',
+        farmLocation: document.getElementById('reg-farm-location')?.value.trim() || '',
+        farmSizeAcres: document.getElementById('reg-farm-size')?.value || 0,
+        phone: document.getElementById('reg-phone')?.value.trim() || '',
+        lang: window.I18n ? I18n.getLanguage() : 'en',
+      };
+
+      const res = await API.auth.googleLogin(payload);
+
+      API.setToken(res.token);
+      API.setUser(res.user);
+      document.documentElement.classList.add('is-authenticated');
+
+      // Store transient Google welcome greeting flag to display on dashboard
+      sessionStorage.setItem('farm_ledger_google_welcome_pending', JSON.stringify({
+        name: res.user.name,
+        email: res.user.email,
+        role: res.user.role,
+        avatar: res.user.avatar || '',
+        isNewUser: !!res.isNewUser,
+        timestamp: Date.now(),
+      }));
+
+      App.showToast(res.message || t('googleAuthSuccess', 'Signed in with Google successfully!'), 'success');
+      await App.handleAuthStateChange();
+    } catch (err) {
+      console.error('Google login error:', err);
+      App.showToast(err.message || t('googleAuthFailed', 'Google authentication failed'), 'error');
+    } finally {
+      setGoogleButtonsLoading(false);
+    }
+  };
+
   return {
     init,
     logout,
+    initGoogleAuth,
     getCurrentRole: () => currentRole,
   };
 })();

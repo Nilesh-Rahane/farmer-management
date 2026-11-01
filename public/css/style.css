@@ -208,6 +208,146 @@ a:hover {
 }
 
 /* ==========================================================================
+   Personalized Google Welcome Banner / Popup
+   ========================================================================== */
+.google-welcome-banner {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  z-index: 10001;
+  width: calc(100% - 32px);
+  max-width: 540px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(16, 185, 129, 0.35);
+  border-radius: 20px;
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.16),
+    0 8px 18px rgba(16, 185, 129, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.8) inset;
+  padding: 14px 18px;
+  box-sizing: border-box;
+  animation: slideDownWelcome 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+}
+
+.google-welcome-banner.hide {
+  transform: translateX(-50%) translateY(-25px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes slideDownWelcome {
+  from {
+    transform: translateX(-50%) translateY(-35px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(-50%) translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.google-welcome-inner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.google-welcome-avatar-col {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.google-welcome-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ecfdf5, #a7f3d0);
+  color: #065f46;
+  font-size: 1.35rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
+  border: 2px solid #ffffff;
+  overflow: hidden;
+}
+
+.google-welcome-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.google-welcome-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.google-welcome-text-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.google-welcome-title {
+  font-family: var(--font-heading);
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #064e3b;
+  margin: 0 0 2px 0;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  word-break: break-word;
+}
+
+.google-welcome-subtitle {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #047857;
+  margin: 0;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.google-welcome-close {
+  background: rgba(16, 185, 129, 0.12);
+  border: none;
+  color: #047857;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+  font-size: 0.88rem;
+}
+
+.google-welcome-close:hover {
+  background: rgba(16, 185, 129, 0.24);
+  color: #064e3b;
+  transform: rotate(90deg);
+}
+
+/* ==========================================================================
    AUTH SCREEN (Split Screen Agricultural Theme - Match Reference Design)
    ========================================================================== */
 .auth-wrapper {
@@ -581,6 +721,129 @@ a:hover {
   opacity: 0.75;
   cursor: not-allowed;
   transform: none;
+}
+
+/* ==========================================================================
+   Google OAuth 2.0 Identity Services - Button & Divider Styles
+   ========================================================================== */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  margin: 18px 0 16px 0;
+  gap: 12px;
+}
+
+.auth-divider-line {
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.auth-divider-text {
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  user-select: none;
+}
+
+.google-auth-wrapper {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.g-btn-slot {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Style injected Google iframe container for perfect centering */
+.g-btn-slot > div {
+  margin: 0 auto !important;
+  max-width: 100% !important;
+}
+
+.btn-google-continue {
+  width: 100%;
+  background: #ffffff;
+  color: #374151;
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 12px 18px;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.btn-google-continue:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #111827;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
+}
+
+.btn-google-continue:active {
+  transform: translateY(0);
+  background: #f1f5f9;
+}
+
+.btn-google-continue:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.google-icon {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.google-btn-text {
+  font-weight: 600;
+  font-size: 0.94rem;
+  letter-spacing: -0.01em;
+}
+
+.google-role-badge {
+  font-size: 0.76rem;
+  color: #64748b;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  letter-spacing: 0.01em;
+}
+
+.google-role-badge i {
+  color: #10b981;
+  font-size: 0.8rem;
+}
+
+.google-role-badge strong {
+  color: #15803d;
+  font-weight: 700;
+  text-transform: capitalize;
 }
 
 /* Auth Notices */
