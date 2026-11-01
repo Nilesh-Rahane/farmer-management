@@ -2570,13 +2570,45 @@
             <div style="display: flex; align-items: center; gap: 10px;">
               <i class="fas fa-check-circle fa-lg" style="color: #16a34a;"></i>
               <div>
-                <strong style="color: #15803d; font-size: 0.95rem; display: block;" id="ocr-review-header-title" data-i18n="ocrScanSuccessMsg">Receipt Data Extracted Successfully!</strong>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <strong style="color: #15803d; font-size: 0.95rem;" id="ocr-review-header-title" data-i18n="ocrScanSuccessMsg">Receipt Data Extracted Successfully!</strong>
+                  <span id="ocr-lang-badge" class="badge" style="font-size: 0.76rem; padding: 3px 9px; border-radius: 12px; background: #e0e7ff; color: #3730a3; font-weight: 600;">
+                    <i class="fas fa-language"></i> <span id="ocr-lang-text">English</span>
+                  </span>
+                </div>
                 <span style="font-size: 0.8rem; color: #166534;" id="ocr-review-header-sub" data-i18n="modalOcrSub">Please review and edit any details below before saving to your farm records.</span>
               </div>
             </div>
             <button type="button" id="btn-reupload-receipt" class="btn btn-sm btn-secondary" style="font-size: 0.75rem;">
               <i class="fas fa-redo"></i> Scan Another
             </button>
+          </div>
+
+          <!-- Duplicate Receipt Warning Banner -->
+          <div id="ocr-duplicate-warning" style="display: none; background: #fff1f2; border: 1.5px solid #fda4af; border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: flex-start; gap: 12px;">
+              <i class="fas fa-clone fa-lg" style="color: #e11d48; margin-top: 3px;"></i>
+              <div style="flex: 1;">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                  <strong style="color: #9f1239; font-size: 0.95rem;" id="ocr-duplicate-warning-title">
+                    <i class="fas fa-exclamation-circle"></i> <span data-i18n="duplicateReceiptDetected">Duplicate Receipt Detected</span>
+                  </strong>
+                  <span id="ocr-duplicate-type-badge" class="badge badge-danger" style="font-size: 0.75rem;">Exact File Duplicate</span>
+                </div>
+                <p id="ocr-duplicate-warning-text" style="font-size: 0.83rem; color: #881337; margin: 6px 0 10px 0; line-height: 1.45;"></p>
+                <div id="ocr-duplicate-existing-details" style="background: #ffffff; border: 1px solid #fecdd3; border-radius: 6px; padding: 10px 12px; font-size: 0.82rem; color: #374151; margin-bottom: 12px;">
+                  <!-- Populated dynamically with existing receipt details -->
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <button type="button" id="btn-duplicate-cancel" class="btn btn-sm btn-secondary" onclick="App.closeModal('modal-scan-receipt')" data-i18n="btnDuplicateCancel">
+                    <i class="fas fa-times"></i> Cancel & Keep Existing
+                  </button>
+                  <button type="button" id="btn-duplicate-continue" class="btn btn-sm btn-outline-danger" style="border: 1.5px solid #e11d48; color: #e11d48; background: #ffffff; font-weight: 600;" data-i18n="btnDuplicateContinue">
+                    <i class="fas fa-check-double"></i> Review & Save Anyway
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Validation: Quantity × Rate vs Total Amount Mismatch Alert -->
@@ -2608,6 +2640,9 @@
             <input type="hidden" id="ocr-receipt-mime">
             <input type="hidden" id="ocr-receipt-size">
             <input type="hidden" id="ocr-original-receipt-total">
+            <input type="hidden" id="ocr-receipt-hash">
+            <input type="hidden" id="ocr-is-duplicate" value="false">
+            <input type="hidden" id="ocr-confirm-duplicate" value="false">
 
             <div style="display: grid; grid-template-columns: 260px 1fr; gap: 20px;">
               <!-- Receipt Preview Column -->
@@ -2632,12 +2667,21 @@
               <div>
                 <div class="form-row">
                   <div class="form-group">
+                    <label class="form-label" for="ocr-receipt-number">
+                      <span data-i18n="receiptNumberLabel">Receipt / Bill No. (पावती क्र.)</span>
+                    </label>
+                    <input type="text" id="ocr-receipt-number" class="form-control" placeholder="e.g. RCP-101 / 1849">
+                  </div>
+                  <div class="form-group">
                     <label class="form-label" for="ocr-crop-name">
                       Crop Name <span class="text-danger">*</span>
                       <span id="ocr-badge-crop" class="badge badge-warning" style="display:none; font-size:0.7rem; margin-left:6px;" data-i18n="optional">Needs Manual Entry</span>
                     </label>
                     <input type="text" id="ocr-crop-name" class="form-control" placeholder="e.g. Wheat, Basmati Rice, Onion" required>
                   </div>
+                </div>
+
+                <div class="form-row">
                   <div class="form-group">
                     <label class="form-label" for="ocr-variety" data-i18n="thEstYield">Variety / Grade</label>
                     <input type="text" id="ocr-variety" class="form-control" placeholder="e.g. Sharbati, Desi, Grade-A">

@@ -91,6 +91,17 @@ const cropSaleSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    receiptHash: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    receiptNumber: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     ocrExtracted: {
       type: Boolean,
       default: false,
@@ -127,6 +138,8 @@ cropSaleSchema.pre('save', function () {
 
 cropSaleSchema.index({ farmer: 1, saleDate: -1 });
 cropSaleSchema.index({ farmer: 1, cropName: 1 });
+cropSaleSchema.index({ farmer: 1, receiptHash: 1 });
+cropSaleSchema.index({ farmer: 1, receiptNumber: 1 });
 cropSaleSchema.index({ receiptFileId: 1 });
 
 module.exports = mongoose.model('CropSale', cropSaleSchema);

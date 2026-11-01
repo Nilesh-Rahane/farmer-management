@@ -29,9 +29,10 @@ function getGridFSBucket() {
  * @param {string|mongoose.Types.ObjectId} options.farmerId - Owning farmer ID for strict data isolation
  * @param {string} [options.originalName] - Original filename submitted by user
  * @param {number} [options.size] - Size in bytes
+ * @param {string} [options.fileHash] - SHA-256 hash of file
  * @returns {Promise<Object>} Stored GridFS file document
  */
-async function uploadReceiptToGridFS({ buffer, filename, mimetype, farmerId, originalName, size }) {
+async function uploadReceiptToGridFS({ buffer, filename, mimetype, farmerId, originalName, size, fileHash }) {
   if (!buffer || !Buffer.isBuffer(buffer)) {
     throw new Error('Valid file buffer is required for GridFS upload');
   }
@@ -48,6 +49,7 @@ async function uploadReceiptToGridFS({ buffer, filename, mimetype, farmerId, ori
     originalName: cleanOriginal,
     mimeType: cleanMime,
     size: fileSize,
+    fileHash: fileHash || '',
     uploadedAt: new Date(),
   };
 

@@ -13,7 +13,7 @@ const Crop = require('../models/Crop');
 const CorrectionRequest = require('../models/CorrectionRequest');
 const WorkerConnection = require('../models/WorkerConnection');
 const { syncLegacyConnections, isWorkerConnected } = require('../utils/connectionHelper');
-const { extractReceiptData } = require('../utils/receiptOcr');
+const { extractReceiptData, calculateFileHash } = require('../utils/receiptOcr');
 const {
   uploadReceiptToGridFS,
   findReceiptFile,
@@ -2494,11 +2494,52 @@ router.post('/sales/scan-receipt', (req, res) => {
     }
 
     try {
+      const fileHash = calculateFileHash(req.file.buffer);
+
+      // 1. Exact Duplicate Detection Check (by SHA-256 file hash for this farmer)
+      let duplicateDetection = {
+        isDuplicate: false,
+        duplicateType: null,
+        matchReason: '',
+        message: '',
+        existingReceipt: null,
+      };
+
+      if (fileHash) {
+        const existingExact = await CropSale.findOne({
+          farmer: req.user._id,
+          receiptHash: fileHash,
+        }).lean();
+
+        if (existingExact) {
+          duplicateDetection = {
+            isDuplicate: true,
+            duplicateType: 'exact',
+            matchReason: 'Exact SHA-256 file hash match',
+            message: `Exact duplicate receipt detected! This exact receipt file was already saved for "${existingExact.cropName}" on ${existingExact.saleDate ? new Date(existingExact.saleDate).toISOString().slice(0, 10) : 'earlier date'} (₹${existingExact.totalRevenue}).`,
+            existingReceipt: {
+              saleId: existingExact._id,
+              cropName: existingExact.cropName,
+              variety: existingExact.variety || '',
+              saleDate: existingExact.saleDate ? new Date(existingExact.saleDate).toISOString().slice(0, 10) : '',
+              quantity: existingExact.quantity,
+              unit: existingExact.unit,
+              unitPrice: existingExact.unitPrice,
+              totalRevenue: existingExact.totalRevenue,
+              buyerName: existingExact.buyerName,
+              receiptNumber: existingExact.receiptNumber || '',
+              receiptOriginalName: existingExact.receiptOriginalName || '',
+              receiptUrl: existingExact.receiptUrl || '',
+            },
+          };
+        }
+      }
+
       const ext = path.extname(req.file.originalname).toLowerCase();
       const cleanBase = path.basename(req.file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 30);
       const uniqueName = `receipt_${req.user._id}_${Date.now()}_${cleanBase}${ext}`;
 
-      // 1. Store in MongoDB GridFS bucket 'receipts'
+      // 2. Store in MongoDB GridFS bucket 'receipts'
       const gridfsDoc = await uploadReceiptToGridFS({
         buffer: req.file.buffer,
         filename: uniqueName,
@@ -2506,16 +2547,103 @@ router.post('/sales/scan-receipt', (req, res) => {
         farmerId: req.user._id,
         originalName: req.file.originalname,
         size: req.file.size,
+        fileHash,
       });
 
-      // 2. Extract OCR data using buffer directly
+      // 3. Extract OCR data using buffer directly
       const extracted = await extractReceiptData(req.file.buffer, req.file.mimetype, req.file.originalname);
+
+      // 4. Possible/Similar Duplicate Detection Check (if not already exact duplicate)
+      if (!duplicateDetection.isDuplicate) {
+        // A. Match by receiptNumber if extracted and non-empty
+        if (extracted.receiptNumber && extracted.receiptNumber.trim()) {
+          const existingByNum = await CropSale.findOne({
+            farmer: req.user._id,
+            receiptNumber: extracted.receiptNumber.trim(),
+          }).lean();
+
+          if (existingByNum) {
+            duplicateDetection = {
+              isDuplicate: true,
+              duplicateType: 'similar',
+              matchReason: `Matching Receipt #${extracted.receiptNumber.trim()}`,
+              message: `Possible duplicate detected: Receipt #${extracted.receiptNumber.trim()} matches an existing record for "${existingByNum.cropName}" on ${existingByNum.saleDate ? new Date(existingByNum.saleDate).toISOString().slice(0, 10) : 'earlier date'} (₹${existingByNum.totalRevenue}).`,
+              existingReceipt: {
+                saleId: existingByNum._id,
+                cropName: existingByNum.cropName,
+                variety: existingByNum.variety || '',
+                saleDate: existingByNum.saleDate ? new Date(existingByNum.saleDate).toISOString().slice(0, 10) : '',
+                quantity: existingByNum.quantity,
+                unit: existingByNum.unit,
+                unitPrice: existingByNum.unitPrice,
+                totalRevenue: existingByNum.totalRevenue,
+                buyerName: existingByNum.buyerName,
+                receiptNumber: existingByNum.receiptNumber || '',
+                receiptOriginalName: existingByNum.receiptOriginalName || '',
+                receiptUrl: existingByNum.receiptUrl || '',
+              },
+            };
+          }
+        }
+
+        // B. Match by extracted details (same crop, saleDate, and buyer or amount)
+        if (!duplicateDetection.isDuplicate && extracted.cropName && extracted.saleDate) {
+          const sDate = new Date(extracted.saleDate);
+          if (!isNaN(sDate.getTime())) {
+            const startOfDay = new Date(sDate);
+            startOfDay.setHours(0, 0, 0, 0);
+            const endOfDay = new Date(sDate);
+            endOfDay.setHours(23, 59, 59, 999);
+
+            const queryOr = [];
+            if (extracted.totalRevenue) queryOr.push({ totalRevenue: extracted.totalRevenue });
+            if (extracted.buyerName) queryOr.push({ buyerName: extracted.buyerName });
+
+            if (queryOr.length > 0) {
+              const existingSimilar = await CropSale.findOne({
+                farmer: req.user._id,
+                cropName: extracted.cropName,
+                saleDate: { $gte: startOfDay, $lte: endOfDay },
+                $or: queryOr,
+              }).lean();
+
+              if (existingSimilar) {
+                duplicateDetection = {
+                  isDuplicate: true,
+                  duplicateType: 'similar',
+                  matchReason: 'Matching Crop, Sale Date, and Buyer/Amount',
+                  message: `Possible duplicate detected: A sale for "${existingSimilar.cropName}" on ${extracted.saleDate} with matching details (₹${existingSimilar.totalRevenue}) already exists.`,
+                  existingReceipt: {
+                    saleId: existingSimilar._id,
+                    cropName: existingSimilar.cropName,
+                    variety: existingSimilar.variety || '',
+                    saleDate: existingSimilar.saleDate ? new Date(existingSimilar.saleDate).toISOString().slice(0, 10) : '',
+                    quantity: existingSimilar.quantity,
+                    unit: existingSimilar.unit,
+                    unitPrice: existingSimilar.unitPrice,
+                    totalRevenue: existingSimilar.totalRevenue,
+                    buyerName: existingSimilar.buyerName,
+                    receiptNumber: existingSimilar.receiptNumber || '',
+                    receiptOriginalName: existingSimilar.receiptOriginalName || '',
+                    receiptUrl: existingSimilar.receiptUrl || '',
+                  },
+                };
+              }
+            }
+          }
+        }
+      }
 
       const receiptUrl = `/api/farmer/sales/receipts/${gridfsDoc._id}`;
 
       res.json({
         success: true,
-        message: 'Receipt scanned and data extracted successfully!',
+        message: duplicateDetection.isDuplicate
+          ? (duplicateDetection.duplicateType === 'exact'
+              ? 'Warning: Exact duplicate receipt detected!'
+              : 'Warning: Possible duplicate receipt detected!')
+          : 'Receipt scanned and data extracted successfully!',
+        fileHash,
         receipt: {
           fileId: gridfsDoc._id,
           receiptFileId: gridfsDoc._id,
@@ -2524,8 +2652,10 @@ router.post('/sales/scan-receipt', (req, res) => {
           originalName: req.file.originalname,
           mimeType: req.file.mimetype,
           size: req.file.size,
+          fileHash,
         },
         extracted,
+        duplicateDetection,
       });
     } catch (ocrErr) {
       console.error('[CropSale OCR Scan Error]', ocrErr);
@@ -2688,6 +2818,9 @@ router.post('/sales', async (req, res) => {
       receiptOriginalName,
       receiptMimeType,
       receiptSize,
+      receiptHash,
+      receiptNumber,
+      confirmDuplicate,
       ocrExtracted,
       ocrData,
       clientTxId,
@@ -2711,6 +2844,71 @@ router.post('/sales', async (req, res) => {
           message: `Crop sale already recorded (idempotent duplicate prevented)`,
           sale: existingByTx,
           idempotent: true,
+        });
+      }
+    }
+
+    // 1b. Duplicate Receipt Pre-Save Checks (Never overwrite or silently discard receipts)
+    const isConfirmDuplicate = (confirmDuplicate === true || confirmDuplicate === 'true');
+
+    if (receiptHash && !isConfirmDuplicate) {
+      const existingByHash = await CropSale.findOne({
+        farmer: req.user._id,
+        receiptHash: receiptHash.trim(),
+      }).lean();
+
+      if (existingByHash) {
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          isDuplicate: true,
+          duplicateType: 'exact',
+          message: `Duplicate Receipt: An identical receipt file was already saved for "${existingByHash.cropName}" on ${existingByHash.saleDate ? new Date(existingByHash.saleDate).toISOString().slice(0, 10) : 'earlier date'} (₹${existingByHash.totalRevenue}).`,
+          existingRecord: existingByHash,
+          existingReceipt: {
+            saleId: existingByHash._id,
+            cropName: existingByHash.cropName,
+            variety: existingByHash.variety || '',
+            saleDate: existingByHash.saleDate ? new Date(existingByHash.saleDate).toISOString().slice(0, 10) : '',
+            quantity: existingByHash.quantity,
+            unit: existingByHash.unit,
+            unitPrice: existingByHash.unitPrice,
+            totalRevenue: existingByHash.totalRevenue,
+            buyerName: existingByHash.buyerName,
+            receiptNumber: existingByHash.receiptNumber || '',
+            receiptUrl: existingByHash.receiptUrl || '',
+          },
+        });
+      }
+    }
+
+    if (receiptNumber && receiptNumber.trim() && !isConfirmDuplicate) {
+      const existingByNum = await CropSale.findOne({
+        farmer: req.user._id,
+        receiptNumber: receiptNumber.trim(),
+      }).lean();
+
+      if (existingByNum) {
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          isDuplicate: true,
+          duplicateType: 'similar',
+          message: `Duplicate Receipt: Receipt #${receiptNumber.trim()} already exists for "${existingByNum.cropName}" on ${existingByNum.saleDate ? new Date(existingByNum.saleDate).toISOString().slice(0, 10) : 'earlier date'} (₹${existingByNum.totalRevenue}).`,
+          existingRecord: existingByNum,
+          existingReceipt: {
+            saleId: existingByNum._id,
+            cropName: existingByNum.cropName,
+            variety: existingByNum.variety || '',
+            saleDate: existingByNum.saleDate ? new Date(existingByNum.saleDate).toISOString().slice(0, 10) : '',
+            quantity: existingByNum.quantity,
+            unit: existingByNum.unit,
+            unitPrice: existingByNum.unitPrice,
+            totalRevenue: existingByNum.totalRevenue,
+            buyerName: existingByNum.buyerName,
+            receiptNumber: existingByNum.receiptNumber || '',
+            receiptUrl: existingByNum.receiptUrl || '',
+          },
         });
       }
     }
@@ -2742,7 +2940,7 @@ router.post('/sales', async (req, res) => {
       saleDate: { $gte: startOfDay, $lte: endOfDay },
     });
 
-    if (existingSale) {
+    if (existingSale && !isConfirmDuplicate) {
       if (resolveConflict === 'overwrite') {
         existingSale.quantity = qty;
         existingSale.unit = unit || 'quintal';
@@ -2841,6 +3039,8 @@ router.post('/sales', async (req, res) => {
       receiptOriginalName: receiptOriginalName ? receiptOriginalName.trim() : '',
       receiptMimeType: receiptMimeType ? receiptMimeType.trim() : '',
       receiptSize: receiptSize ? Number(receiptSize) : 0,
+      receiptHash: receiptHash ? receiptHash.trim() : '',
+      receiptNumber: receiptNumber ? receiptNumber.trim() : '',
       ocrExtracted: Boolean(ocrExtracted),
       ocrData: ocrData || null,
       clientTxId: clientTxId || undefined,

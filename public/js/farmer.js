@@ -3019,6 +3019,16 @@ const FarmerDashboard = (() => {
     }
   };
 
+  const escapeHtml = (str) => {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
   // ==========================================
   // OCR SCAN RECEIPT WORKFLOW
   // ==========================================
@@ -3041,6 +3051,25 @@ const FarmerDashboard = (() => {
       scanBtn.disabled = true;
       scanBtn.innerHTML = '<i class="fas fa-bolt"></i> Scan & Extract Data';
     }
+
+    // Reset duplicate warnings and hidden inputs
+    const dupWarning = document.getElementById('ocr-duplicate-warning');
+    if (dupWarning) {
+      dupWarning.style.display = 'none';
+      dupWarning.style.background = '#fff1f2';
+      dupWarning.style.borderColor = '#fda4af';
+    }
+    const btnDupCont = document.getElementById('btn-duplicate-continue');
+    if (btnDupCont) btnDupCont.style.display = 'inline-block';
+
+    const isDupInput = document.getElementById('ocr-is-duplicate');
+    if (isDupInput) isDupInput.value = 'false';
+    const confirmDupInput = document.getElementById('ocr-confirm-duplicate');
+    if (confirmDupInput) confirmDupInput.value = 'false';
+    const rHashInput = document.getElementById('ocr-receipt-hash');
+    if (rHashInput) rHashInput.value = '';
+    const rNumInput = document.getElementById('ocr-receipt-number');
+    if (rNumInput) rNumInput.value = '';
 
     const stepUpload = document.getElementById('ocr-step-upload');
     const stepReview = document.getElementById('ocr-step-review');
@@ -3121,9 +3150,30 @@ const FarmerDashboard = (() => {
       const ext = res.extracted || {};
       const receipt = res.receipt || {};
       const val = ext.validation || {};
+      const dup = res.duplicateDetection || {};
       const token = API.getToken();
 
-      // Populate extracted values
+      // Language detection pill
+      const langBadge = document.getElementById('ocr-lang-badge');
+      const langText = document.getElementById('ocr-lang-text');
+      const detectedLang = ext.detectedLanguage || 'en';
+      if (langText) {
+        if (detectedLang === 'mr') {
+          langText.textContent = (typeof App !== 'undefined' && App.i18n ? App.i18n('langMarathi') : null) || 'मराठी (Marathi)';
+          if (langBadge) { langBadge.style.background = '#fef3c7'; langBadge.style.color = '#92400e'; }
+        } else if (detectedLang === 'mixed') {
+          langText.textContent = (typeof App !== 'undefined' && App.i18n ? App.i18n('langMixed') : null) || 'Mixed (मराठी + English)';
+          if (langBadge) { langBadge.style.background = '#e0e7ff'; langBadge.style.color = '#3730a3'; }
+        } else {
+          langText.textContent = (typeof App !== 'undefined' && App.i18n ? App.i18n('langEnglish') : null) || 'English';
+          if (langBadge) { langBadge.style.background = '#f1f5f9'; langBadge.style.color = '#334155'; }
+        }
+      }
+
+      // Populate extracted values into editable fields
+      const rNumInput = document.getElementById('ocr-receipt-number');
+      if (rNumInput) rNumInput.value = ext.receiptNumber || '';
+
       document.getElementById('ocr-crop-name').value = ext.cropName || '';
       document.getElementById('ocr-variety').value = ext.variety || '';
       document.getElementById('ocr-qty').value = ext.quantity !== null && ext.quantity !== undefined ? ext.quantity : '';
@@ -3146,6 +3196,75 @@ const FarmerDashboard = (() => {
       document.getElementById('ocr-receipt-size').value = receipt.size || selectedOcrFile.size;
       document.getElementById('ocr-original-receipt-total').value =
         ext.totalRevenue !== null && ext.totalRevenue !== undefined ? ext.totalRevenue : '';
+
+      const rHashInput = document.getElementById('ocr-receipt-hash');
+      if (rHashInput) rHashInput.value = res.fileHash || receipt.fileHash || ext.receiptHash || '';
+
+      // Duplicate Receipt Warning Handling
+      const dupWarning = document.getElementById('ocr-duplicate-warning');
+      const dupTypeBadge = document.getElementById('ocr-duplicate-type-badge');
+      const dupText = document.getElementById('ocr-duplicate-warning-text');
+      const dupDetails = document.getElementById('ocr-duplicate-existing-details');
+      const isDupInput = document.getElementById('ocr-is-duplicate');
+      const confirmDupInput = document.getElementById('ocr-confirm-duplicate');
+
+      if (dup && dup.isDuplicate && dup.existingReceipt) {
+        if (isDupInput) isDupInput.value = 'true';
+        if (confirmDupInput) confirmDupInput.value = 'false';
+
+        const ex = dup.existingReceipt;
+        if (dupTypeBadge) {
+          dupTypeBadge.textContent = dup.duplicateType === 'exact'
+            ? ((typeof App !== 'undefined' && App.i18n ? App.i18n('exactDuplicateBadge') : null) || 'Exact File Duplicate')
+            : ((typeof App !== 'undefined' && App.i18n ? App.i18n('similarDuplicateBadge') : null) || 'Similar Receipt Details');
+          dupTypeBadge.className = dup.duplicateType === 'exact' ? 'badge badge-danger' : 'badge badge-warning';
+        }
+
+        if (dupText) {
+          dupText.textContent = dup.message || 'Warning: A matching receipt already exists in your records.';
+        }
+
+        if (dupDetails) {
+          const dateStr = ex.saleDate ? new Date(ex.saleDate).toLocaleDateString() : 'N/A';
+          const amtStr = ex.totalRevenue ? `₹${Number(ex.totalRevenue).toLocaleString('en-IN')}` : 'N/A';
+          dupDetails.innerHTML = `
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px;">
+              <div><strong>Crop:</strong> ${escapeHtml(ex.cropName || 'N/A')}</div>
+              <div><strong>Date:</strong> ${escapeHtml(dateStr)}</div>
+              <div><strong>Total Amount:</strong> <span style="color:#047857; font-weight:700;">${escapeHtml(amtStr)}</span></div>
+              <div><strong>Buyer:</strong> ${escapeHtml(ex.buyerName || 'N/A')}</div>
+              ${ex.receiptNumber ? `<div><strong>Receipt #:</strong> ${escapeHtml(ex.receiptNumber)}</div>` : ''}
+            </div>
+          `;
+        }
+
+        if (dupWarning) {
+          dupWarning.style.display = 'block';
+          dupWarning.style.background = '#fff1f2';
+          dupWarning.style.borderColor = '#fda4af';
+        }
+
+        const btnDupContinue = document.getElementById('btn-duplicate-continue');
+        if (btnDupContinue) {
+          btnDupContinue.style.display = 'inline-block';
+          btnDupContinue.onclick = () => {
+            if (confirmDupInput) confirmDupInput.value = 'true';
+            if (dupWarning) {
+              dupWarning.style.background = '#f0fdf4';
+              dupWarning.style.borderColor = '#86efac';
+            }
+            if (dupText) {
+              dupText.textContent = 'Decision: You chose to continue and save this receipt anyway without overwriting existing records.';
+            }
+            btnDupContinue.style.display = 'none';
+            App.showToast('Duplicate acknowledged. You may now confirm and save.', 'info');
+          };
+        }
+      } else {
+        if (isDupInput) isDupInput.value = 'false';
+        if (confirmDupInput) confirmDupInput.value = 'false';
+        if (dupWarning) dupWarning.style.display = 'none';
+      }
 
       // Badges for missing fields requiring manual entry (never guess policy)
       const needs = val.needsManualEntry || {};
@@ -3281,6 +3400,10 @@ const FarmerDashboard = (() => {
     const receiptMimeType = document.getElementById('ocr-receipt-mime').value;
     const receiptSize = document.getElementById('ocr-receipt-size').value;
 
+    const receiptHash = document.getElementById('ocr-receipt-hash')?.value || '';
+    const receiptNumber = document.getElementById('ocr-receipt-number')?.value.trim() || '';
+    const confirmDuplicate = document.getElementById('ocr-confirm-duplicate')?.value === 'true';
+
     const saveBtn = document.getElementById('btn-save-ocr-sale');
     if (saveBtn) {
       saveBtn.disabled = true;
@@ -3307,6 +3430,9 @@ const FarmerDashboard = (() => {
         receiptOriginalName,
         receiptMimeType,
         receiptSize,
+        receiptHash,
+        receiptNumber,
+        confirmDuplicate,
         ocrExtracted: true,
       });
 
@@ -3315,7 +3441,60 @@ const FarmerDashboard = (() => {
       await loadSalesTable();
       await loadSummary();
     } catch (err) {
-      App.showToast(err.message || 'Error saving confirmed crop sale', 'error');
+      console.warn('[OCR Save Error]', err);
+
+      // Handle duplicate conflict response (409)
+      const dupWarning = document.getElementById('ocr-duplicate-warning');
+      const dupText = document.getElementById('ocr-duplicate-warning-text');
+      const dupDetails = document.getElementById('ocr-duplicate-existing-details');
+      const confirmDupInput = document.getElementById('ocr-confirm-duplicate');
+      const btnDupContinue = document.getElementById('btn-duplicate-continue');
+
+      if (err.isDuplicate || err.conflict || (err.message && err.message.toLowerCase().includes('duplicate'))) {
+        if (dupWarning) {
+          dupWarning.style.display = 'block';
+          dupWarning.style.background = '#fff1f2';
+          dupWarning.style.borderColor = '#fda4af';
+        }
+        if (dupText) dupText.textContent = err.message || 'Duplicate receipt warning: An existing record matches this receipt.';
+
+        if (err.existingReceipt && dupDetails) {
+          const ex = err.existingReceipt;
+          const dateStr = ex.saleDate ? new Date(ex.saleDate).toLocaleDateString() : 'N/A';
+          const amtStr = ex.totalRevenue ? `₹${Number(ex.totalRevenue).toLocaleString('en-IN')}` : 'N/A';
+          dupDetails.innerHTML = `
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px;">
+              <div><strong>Crop:</strong> ${escapeHtml(ex.cropName || 'N/A')}</div>
+              <div><strong>Date:</strong> ${escapeHtml(dateStr)}</div>
+              <div><strong>Amount:</strong> <span style="color:#047857; font-weight:700;">${escapeHtml(amtStr)}</span></div>
+              <div><strong>Buyer:</strong> ${escapeHtml(ex.buyerName || 'N/A')}</div>
+              ${ex.receiptNumber ? `<div><strong>Receipt #:</strong> ${escapeHtml(ex.receiptNumber)}</div>` : ''}
+            </div>
+          `;
+        }
+
+        if (btnDupContinue) {
+          btnDupContinue.style.display = 'inline-block';
+          btnDupContinue.onclick = () => {
+            if (confirmDupInput) confirmDupInput.value = 'true';
+            if (dupWarning) {
+              dupWarning.style.background = '#f0fdf4';
+              dupWarning.style.borderColor = '#86efac';
+            }
+            if (dupText) dupText.textContent = 'Acknowledged: You chose to continue and save this receipt anyway.';
+            btnDupContinue.style.display = 'none';
+            App.showToast('Duplicate acknowledged. Click "Confirm & Save" to proceed.', 'info');
+          };
+        }
+
+        // Scroll modal to top so duplicate warning is visible
+        const modalBody = document.querySelector('#modal-scan-receipt .modal-card');
+        if (modalBody) modalBody.scrollTop = 0;
+
+        App.showToast(err.message || 'Duplicate receipt detected. Review warning above.', 'warning');
+      } else {
+        App.showToast(err.message || 'Error saving confirmed crop sale', 'error');
+      }
     } finally {
       if (saveBtn) {
         saveBtn.disabled = false;
@@ -3521,16 +3700,6 @@ const FarmerDashboard = (() => {
     } catch (err) {
       console.error('Error updating connections badge:', err);
     }
-  };
-
-  const escapeHtml = (str) => {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
   };
 
   const openInviteWorkerModal = () => {
