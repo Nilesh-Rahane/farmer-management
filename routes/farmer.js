@@ -1689,13 +1689,29 @@ router.get('/attendance', async (req, res) => {
 // POST /api/farmer/attendance - Mark attendance (Single or Batch)
 router.post('/attendance', async (req, res) => {
   try {
-    const { workerId, date, status, hoursWorked, customWageRate, cropField, activity, notes } = req.body;
+    const { workerId, date, status, hoursWorked, customWageRate, cropField, activity, notes, clientTxId, resolveConflict } = req.body;
 
     if (!workerId || !date || !status) {
       return res.status(400).json({
         success: false,
         message: 'Worker, date, and attendance status are required',
       });
+    }
+
+    // 1. Idempotency Check: if clientTxId exists and is already stored, return existing
+    if (clientTxId) {
+      const existingByTx = await Attendance.findOne({ farmer: req.user._id, clientTxId }).populate(
+        'worker',
+        'name email phone specialization dailyWageRate'
+      );
+      if (existingByTx) {
+        return res.status(200).json({
+          success: true,
+          message: `Attendance already recorded (idempotent duplicate prevented)`,
+          attendance: existingByTx,
+          idempotent: true,
+        });
+      }
     }
 
     // Verify worker belongs to this farmer via approved connection or legacy assignment
@@ -1757,6 +1773,101 @@ router.post('/attendance', async (req, res) => {
     // Format date to normalize time
     const attendanceDate = new Date(date);
 
+    // 2. Conflict Detection: Check if attendance for this worker on this calendar day already exists
+    const startOfDay = new Date(attendanceDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(attendanceDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingDateRecord = await Attendance.findOne({
+      farmer: req.user._id,
+      worker: worker._id,
+      date: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingDateRecord) {
+      if (resolveConflict === 'overwrite') {
+        existingDateRecord.status = status;
+        existingDateRecord.hoursWorked = actualHours;
+        existingDateRecord.wageRate = wageRate;
+        existingDateRecord.dailyWage = calculatedWage;
+        if (cropField) existingDateRecord.cropField = cropField.trim();
+        if (activity) existingDateRecord.activity = activity.trim();
+        if (notes) existingDateRecord.notes = notes.trim();
+        if (clientTxId) existingDateRecord.clientTxId = clientTxId;
+        await existingDateRecord.save();
+
+        const populated = await Attendance.findById(existingDateRecord._id).populate(
+          'worker',
+          'name email phone specialization dailyWageRate'
+        );
+        return res.status(200).json({
+          success: true,
+          message: `Attendance updated for ${worker.name} (conflict resolved: overwritten)`,
+          attendance: populated,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'keep_server') {
+        const populated = await Attendance.findById(existingDateRecord._id).populate(
+          'worker',
+          'name email phone specialization dailyWageRate'
+        );
+        return res.status(200).json({
+          success: true,
+          message: `Kept existing server attendance for ${worker.name}`,
+          attendance: populated,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'save_copy') {
+        // Proceed with creating new record below
+      } else {
+        // Check if values are identical
+        const isIdentical =
+          existingDateRecord.status === status &&
+          existingDateRecord.dailyWage === calculatedWage &&
+          existingDateRecord.hoursWorked === actualHours;
+
+        if (isIdentical) {
+          if (clientTxId && !existingDateRecord.clientTxId) {
+            existingDateRecord.clientTxId = clientTxId;
+            await existingDateRecord.save();
+          }
+          const populated = await Attendance.findById(existingDateRecord._id).populate(
+            'worker',
+            'name email phone specialization dailyWageRate'
+          );
+          return res.status(200).json({
+            success: true,
+            message: `Identical attendance already exists for ${worker.name}`,
+            attendance: populated,
+            idempotent: true,
+          });
+        }
+
+        // Distinct conflict detected: do not overwrite silently!
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          conflictType: 'attendance_conflict',
+          message: `Conflict: Attendance for "${worker.name}" on ${attendanceDate.toISOString().slice(0, 10)} already exists (${existingDateRecord.status.toUpperCase()}, ₹${existingDateRecord.dailyWage}).`,
+          existingRecord: existingDateRecord,
+          pendingRecord: {
+            workerId: worker._id,
+            workerName: worker.name,
+            date,
+            status,
+            hoursWorked: actualHours,
+            wageRate,
+            dailyWage: calculatedWage,
+            cropField: cropField ? cropField.trim() : 'General Farm',
+            activity: activity ? activity.trim() : 'Farm Labor',
+            notes: notes ? notes.trim() : '',
+            clientTxId,
+          },
+        });
+      }
+    }
+
     // Create record
     const attendance = await Attendance.create({
       worker: worker._id,
@@ -1769,6 +1880,7 @@ router.post('/attendance', async (req, res) => {
       cropField: cropField ? cropField.trim() : 'General Farm',
       activity: activity ? activity.trim() : 'Farm Labor',
       notes: notes ? notes.trim() : '',
+      clientTxId: clientTxId || undefined,
     });
 
     const populated = await Attendance.findById(attendance._id).populate(
@@ -2082,7 +2194,7 @@ router.get('/expenses', async (req, res) => {
 // POST /api/farmer/expenses - Create crop expense
 router.post('/expenses', async (req, res) => {
   try {
-    const { cropName, category, amount, date, vendor, description, paymentMode } = req.body;
+    const { cropName, category, amount, date, vendor, description, paymentMode, clientTxId, resolveConflict } = req.body;
 
     if (!category || !amount) {
       return res.status(400).json({
@@ -2098,15 +2210,107 @@ router.post('/expenses', async (req, res) => {
       });
     }
 
+    // 1. Idempotency Check: if clientTxId exists and is already stored, return existing
+    if (clientTxId) {
+      const existingByTx = await CropExpense.findOne({ farmer: req.user._id, clientTxId });
+      if (existingByTx) {
+        return res.status(200).json({
+          success: true,
+          message: `Expense already recorded (idempotent duplicate prevented)`,
+          expense: existingByTx,
+          idempotent: true,
+        });
+      }
+    }
+
+    const expDate = date ? new Date(date) : new Date();
+
+    // 2. Conflict Detection: Check if an expense with same date, category, cropName & vendor already exists
+    const startOfDay = new Date(expDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(expDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingExpense = await CropExpense.findOne({
+      farmer: req.user._id,
+      cropName: cropName ? cropName.trim() : 'General Farm',
+      category,
+      vendor: vendor ? vendor.trim() : '',
+      date: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingExpense) {
+      if (resolveConflict === 'overwrite') {
+        existingExpense.amount = Number(amount);
+        if (description !== undefined) existingExpense.description = description.trim();
+        if (paymentMode) existingExpense.paymentMode = paymentMode;
+        if (clientTxId) existingExpense.clientTxId = clientTxId;
+        await existingExpense.save();
+
+        return res.status(200).json({
+          success: true,
+          message: `Expense updated (conflict resolved: overwritten)`,
+          expense: existingExpense,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'keep_server') {
+        return res.status(200).json({
+          success: true,
+          message: `Kept existing server expense`,
+          expense: existingExpense,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'save_copy') {
+        // Proceed to create new expense below
+      } else {
+        const isIdentical =
+          existingExpense.amount === Number(amount) &&
+          existingExpense.paymentMode === (paymentMode || 'cash');
+
+        if (isIdentical) {
+          if (clientTxId && !existingExpense.clientTxId) {
+            existingExpense.clientTxId = clientTxId;
+            await existingExpense.save();
+          }
+          return res.status(200).json({
+            success: true,
+            message: `Identical expense already exists`,
+            expense: existingExpense,
+            idempotent: true,
+          });
+        }
+
+        // Conflict: Different amount or details for same vendor & category on same date!
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          conflictType: 'expense_conflict',
+          message: `Conflict: Expense for "${category}" (${existingExpense.cropName || 'General Farm'}) on ${expDate.toISOString().slice(0, 10)} already exists with amount ₹${existingExpense.amount}.`,
+          existingRecord: existingExpense,
+          pendingRecord: {
+            cropName: cropName ? cropName.trim() : 'General Farm',
+            category,
+            amount: Number(amount),
+            date: expDate,
+            vendor: vendor ? vendor.trim() : '',
+            description: description ? description.trim() : '',
+            paymentMode: paymentMode || 'cash',
+            clientTxId,
+          },
+        });
+      }
+    }
+
     const expense = await CropExpense.create({
       farmer: req.user._id,
       cropName: cropName ? cropName.trim() : 'General Farm',
       category,
       amount: Number(amount),
-      date: date ? new Date(date) : new Date(),
+      date: expDate,
       vendor: vendor ? vendor.trim() : '',
       description: description ? description.trim() : '',
       paymentMode: paymentMode || 'cash',
+      clientTxId: clientTxId || undefined,
     });
 
     res.status(201).json({
@@ -2486,6 +2690,9 @@ router.post('/sales', async (req, res) => {
       receiptSize,
       ocrExtracted,
       ocrData,
+      clientTxId,
+      isDraft,
+      resolveConflict,
     } = req.body;
 
     if (!cropName || !quantity || !unitPrice) {
@@ -2493,6 +2700,19 @@ router.post('/sales', async (req, res) => {
         success: false,
         message: 'Crop name, quantity, and unit price are required',
       });
+    }
+
+    // 1. Idempotency Check: if clientTxId exists and is already stored, return existing
+    if (clientTxId) {
+      const existingByTx = await CropSale.findOne({ farmer: req.user._id, clientTxId });
+      if (existingByTx) {
+        return res.status(200).json({
+          success: true,
+          message: `Crop sale already recorded (idempotent duplicate prevented)`,
+          sale: existingByTx,
+          idempotent: true,
+        });
+      }
     }
 
     const qty = Number(quantity);
@@ -2507,6 +2727,94 @@ router.post('/sales', async (req, res) => {
       received = finalRevenue;
     }
 
+    const sDate = saleDate ? new Date(saleDate) : new Date();
+
+    // 2. Conflict Detection: Check if a sale on the same date with same crop and buyer exists
+    const startOfDay = new Date(sDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(sDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingSale = await CropSale.findOne({
+      farmer: req.user._id,
+      cropName: cropName.trim(),
+      buyerName: buyerName ? buyerName.trim() : '',
+      saleDate: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingSale) {
+      if (resolveConflict === 'overwrite') {
+        existingSale.quantity = qty;
+        existingSale.unit = unit || 'quintal';
+        existingSale.unitPrice = price;
+        existingSale.totalRevenue = finalRevenue;
+        existingSale.paymentStatus = paymentStatus || 'received';
+        existingSale.amountReceived = received;
+        if (notes !== undefined) existingSale.notes = notes.trim();
+        if (clientTxId) existingSale.clientTxId = clientTxId;
+        if (isDraft !== undefined) existingSale.isDraft = Boolean(isDraft);
+        await existingSale.save();
+
+        return res.status(200).json({
+          success: true,
+          message: `Crop sale updated (conflict resolved: overwritten)`,
+          sale: existingSale,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'keep_server') {
+        return res.status(200).json({
+          success: true,
+          message: `Kept existing server crop sale`,
+          sale: existingSale,
+          resolved: true,
+        });
+      } else if (resolveConflict === 'save_copy') {
+        // Proceed to create new sale below
+      } else {
+        const isIdentical =
+          existingSale.quantity === qty &&
+          existingSale.unitPrice === price &&
+          existingSale.paymentStatus === (paymentStatus || 'received');
+
+        if (isIdentical) {
+          if (clientTxId && !existingSale.clientTxId) {
+            existingSale.clientTxId = clientTxId;
+            await existingSale.save();
+          }
+          return res.status(200).json({
+            success: true,
+            message: `Identical crop sale already exists`,
+            sale: existingSale,
+            idempotent: true,
+          });
+        }
+
+        // Conflict: Different quantity, price or paymentStatus on same date!
+        return res.status(409).json({
+          success: false,
+          conflict: true,
+          conflictType: 'sale_conflict',
+          message: `Conflict: Sale for "${cropName}" to "${buyerName || 'Mandi'}" on ${sDate.toISOString().slice(0, 10)} already exists with ${existingSale.quantity} ${existingSale.unit} at ₹${existingSale.unitPrice}.`,
+          existingRecord: existingSale,
+          pendingRecord: {
+            cropName: cropName.trim(),
+            variety: variety ? variety.trim() : '',
+            saleDate: sDate,
+            quantity: qty,
+            unit: unit || 'quintal',
+            unitPrice: price,
+            totalRevenue: finalRevenue,
+            buyerName: buyerName ? buyerName.trim() : '',
+            paymentStatus: paymentStatus || 'received',
+            amountReceived: received,
+            notes: notes ? notes.trim() : '',
+            clientTxId,
+            isDraft: Boolean(isDraft),
+          },
+        });
+      }
+    }
+
     let finalReceiptFileId = receiptFileId || null;
     if (!finalReceiptFileId && receiptUrl) {
       const match = String(receiptUrl).match(/\/receipts\/([a-f\d]{24})/i);
@@ -2518,7 +2826,7 @@ router.post('/sales', async (req, res) => {
       cropName: cropName.trim(),
       variety: variety ? variety.trim() : '',
       harvestDate: harvestDate ? new Date(harvestDate) : null,
-      saleDate: saleDate ? new Date(saleDate) : new Date(),
+      saleDate: sDate,
       quantity: qty,
       unit: unit || 'quintal',
       unitPrice: price,
@@ -2535,6 +2843,8 @@ router.post('/sales', async (req, res) => {
       receiptSize: receiptSize ? Number(receiptSize) : 0,
       ocrExtracted: Boolean(ocrExtracted),
       ocrData: ocrData || null,
+      clientTxId: clientTxId || undefined,
+      isDraft: Boolean(isDraft),
     });
 
     res.status(201).json({
@@ -2790,120 +3100,373 @@ router.get('/transactions', async (req, res) => {
 // ==========================================
 // 8. FINANCIAL & PRODUCTION REPORTS
 // ==========================================
+const compileFarmerReport = async (farmerId, query) => {
+  const { period, startDate, endDate } = query;
+
+  let rangeStart = new Date(2020, 0, 1);
+  let rangeEnd = new Date(2099, 11, 31, 23, 59, 59, 999);
+  let resolvedPeriod = period || 'season';
+  let periodLabel = 'Current Season';
+
+  if (startDate || endDate) {
+    resolvedPeriod = 'custom';
+    periodLabel = 'Custom Range';
+    if (startDate) {
+      rangeStart = new Date(startDate);
+      rangeStart.setHours(0, 0, 0, 0);
+    }
+    if (endDate) {
+      rangeEnd = new Date(endDate);
+      rangeEnd.setHours(23, 59, 59, 999);
+    }
+  } else if (period === 'daily' || period === 'today') {
+    resolvedPeriod = 'daily';
+    periodLabel = 'Daily (Today)';
+    rangeStart = new Date();
+    rangeStart.setHours(0, 0, 0, 0);
+    rangeEnd = new Date();
+    rangeEnd.setHours(23, 59, 59, 999);
+  } else if (period === 'monthly' || period === 'month' || period === 'this_month') {
+    resolvedPeriod = 'monthly';
+    periodLabel = 'Monthly (This Month)';
+    const now = new Date();
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  } else if (period === 'yearly' || period === 'year' || period === 'this_year') {
+    resolvedPeriod = 'yearly';
+    periodLabel = 'Yearly (This Year)';
+    const now = new Date();
+    rangeStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+  } else if (period === '7days') {
+    resolvedPeriod = '7days';
+    periodLabel = 'Last 7 Days';
+    rangeStart = new Date();
+    rangeStart.setDate(rangeStart.getDate() - 7);
+    rangeStart.setHours(0, 0, 0, 0);
+    rangeEnd = new Date();
+    rangeEnd.setHours(23, 59, 59, 999);
+  } else if (period === '30days') {
+    resolvedPeriod = '30days';
+    periodLabel = 'Last 30 Days';
+    rangeStart = new Date();
+    rangeStart.setDate(rangeStart.getDate() - 30);
+    rangeStart.setHours(0, 0, 0, 0);
+    rangeEnd = new Date();
+    rangeEnd.setHours(23, 59, 59, 999);
+  } else if (period === 'season' || period === 'quarter') {
+    resolvedPeriod = 'season';
+    periodLabel = 'Current Season';
+    rangeStart = new Date();
+    rangeStart.setMonth(rangeStart.getMonth() - 4);
+    rangeStart.setHours(0, 0, 0, 0);
+    rangeEnd = new Date();
+    rangeEnd.setHours(23, 59, 59, 999);
+  } else if (period === 'all') {
+    resolvedPeriod = 'all';
+    periodLabel = 'All Time';
+    rangeStart = new Date(2020, 0, 1);
+    rangeEnd = new Date(2099, 11, 31, 23, 59, 59, 999);
+  } else {
+    // Default: season
+    resolvedPeriod = 'season';
+    periodLabel = 'Current Season';
+    rangeStart = new Date();
+    rangeStart.setMonth(rangeStart.getMonth() - 4);
+    rangeStart.setHours(0, 0, 0, 0);
+    rangeEnd = new Date();
+    rangeEnd.setHours(23, 59, 59, 999);
+  }
+
+  const dateQuery = { $gte: rangeStart, $lte: rangeEnd };
+
+  // Strict Farmer Scoping
+  const [farmer, sales, expenses, attendance, payments, registeredCrops] = await Promise.all([
+    User.findById(farmerId).select('name email farmName farmLocation location phone farmSize'),
+    CropSale.find({ farmer: farmerId, saleDate: dateQuery }).sort({ saleDate: 1 }),
+    CropExpense.find({ farmer: farmerId, date: dateQuery }).sort({ date: 1 }),
+    Attendance.find({ farmer: farmerId, date: dateQuery }).populate('worker', 'name specialization phone'),
+    Payment.find({ farmer: farmerId, date: dateQuery }).populate('worker', 'name phone'),
+    Crop.find({ farmer: farmerId }),
+  ]);
+
+  // Financial Totals
+  const totalSalesRevenue = sales.reduce((sum, s) => sum + (s.totalRevenue || 0), 0);
+  const totalCropExpenses = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+  const totalWagesIncurred = attendance.reduce((sum, a) => sum + (a.dailyWage || 0), 0);
+  const totalWagesPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalWagesPending = Math.max(0, totalWagesIncurred - totalWagesPaid);
+  const totalCost = totalCropExpenses + totalWagesIncurred;
+  const netProfit = totalSalesRevenue - totalCost;
+  const isProfit = netProfit >= 0;
+  const profitMargin = totalSalesRevenue > 0
+    ? Number(((netProfit / totalSalesRevenue) * 100).toFixed(1))
+    : (totalCost > 0 ? -100 : 0);
+
+  // Crop-Wise Performance aggregation
+  const cropMap = new Map();
+
+  // Add registered crops
+  registeredCrops.forEach((c) => {
+    cropMap.set(c.cropName, {
+      cropName: c.cropName,
+      variety: c.variety || '',
+      areaAcres: c.areaAcres || 0,
+      season: c.season || '',
+      quantitySold: 0,
+      unit: 'quintal',
+      salesRevenue: 0,
+      cropExpenses: 0,
+      salesCount: 0,
+      expenseCount: 0,
+    });
+  });
+
+  // Aggregate Sales per crop
+  sales.forEach((s) => {
+    if (!cropMap.has(s.cropName)) {
+      cropMap.set(s.cropName, {
+        cropName: s.cropName,
+        variety: s.variety || '',
+        areaAcres: 0,
+        season: '',
+        quantitySold: 0,
+        unit: s.unit || 'quintal',
+        salesRevenue: 0,
+        cropExpenses: 0,
+        salesCount: 0,
+        expenseCount: 0,
+      });
+    }
+    const item = cropMap.get(s.cropName);
+    item.salesRevenue += (s.totalRevenue || 0);
+    item.quantitySold += (s.quantity || 0);
+    if (s.unit) item.unit = s.unit;
+    item.salesCount += 1;
+  });
+
+  // Aggregate Expenses per crop
+  expenses.forEach((e) => {
+    const cName = e.cropName && e.cropName.trim() ? e.cropName.trim() : 'General Farm';
+    if (!cropMap.has(cName)) {
+      cropMap.set(cName, {
+        cropName: cName,
+        variety: '',
+        areaAcres: 0,
+        season: '',
+        quantitySold: 0,
+        unit: 'quintal',
+        salesRevenue: 0,
+        cropExpenses: 0,
+        salesCount: 0,
+        expenseCount: 0,
+      });
+    }
+    const item = cropMap.get(cName);
+    item.cropExpenses += (e.amount || 0);
+    item.expenseCount += 1;
+  });
+
+  const cropPerformance = Array.from(cropMap.values())
+    .filter((c) => c.salesRevenue > 0 || c.cropExpenses > 0 || c.quantitySold > 0)
+    .map((c) => {
+      const cropProfit = c.salesRevenue - c.cropExpenses;
+      const margin = c.salesRevenue > 0
+        ? Number(((cropProfit / c.salesRevenue) * 100).toFixed(1))
+        : (c.cropExpenses > 0 ? -100 : 0);
+      let status = 'breakeven';
+      if (cropProfit > 0) status = 'profitable';
+      else if (cropProfit < 0) status = 'loss';
+
+      return {
+        ...c,
+        netProfit: cropProfit,
+        profitMargin: margin,
+        status,
+      };
+    })
+    .sort((a, b) => b.salesRevenue - a.salesRevenue);
+
+  // Legacy cropSummary
+  const cropSummary = cropPerformance
+    .filter((c) => c.salesRevenue > 0 || c.quantitySold > 0)
+    .map((c) => ({
+      cropName: c.cropName,
+      revenue: c.salesRevenue,
+      quantity: c.quantitySold,
+      unit: c.unit,
+    }));
+
+  // Expense summary by category
+  const expenseSummary = {};
+  expenses.forEach((e) => {
+    if (!expenseSummary[e.category]) expenseSummary[e.category] = 0;
+    expenseSummary[e.category] += (e.amount || 0);
+  });
+
+  return {
+    farmer: {
+      name: farmer?.name || 'Farmer',
+      farmName: farmer?.farmName || 'My Farm',
+      phone: farmer?.phone || '',
+      location: farmer?.farmLocation || farmer?.location || '',
+      farmSize: farmer?.farmSize || 0,
+    },
+    period: resolvedPeriod,
+    periodLabel,
+    dateRange: { start: rangeStart, end: rangeEnd },
+    metrics: {
+      totalSalesRevenue,
+      totalCropExpenses,
+      totalWagesIncurred,
+      totalWagesPaid,
+      totalWagesPending,
+      totalCost,
+      netProfit,
+      isProfit,
+      profitMargin,
+      salesCount: sales.length,
+      expenseCount: expenses.length,
+      workdaysCount: attendance.length,
+      paymentsCount: payments.length,
+    },
+    cropPerformance,
+    cropSummary,
+    expenseSummary,
+    sales,
+    expenses,
+    attendance,
+    payments,
+  };
+};
+
+const generateReportCSV = (reportData) => {
+  const { farmer, periodLabel, dateRange, metrics, cropPerformance, expenseSummary, sales, expenses, attendance, payments } = reportData;
+  const lines = [];
+
+  // Header / Metadata
+  lines.push(`"FARM FINANCIAL & PRODUCTION REPORT - ONE-CLICK FARM REPORT"`);
+  lines.push(`"Farm Name:","${(farmer.farmName || '').replace(/"/g, '""')}"`);
+  lines.push(`"Farmer Name:","${(farmer.name || '').replace(/"/g, '""')}"`);
+  lines.push(`"Report Period:","${periodLabel}"`);
+  lines.push(`"Date Range:","${new Date(dateRange.start).toLocaleDateString()} to ${new Date(dateRange.end).toLocaleDateString()}"`);
+  lines.push(`"Generated On:","${new Date().toLocaleString()}"`);
+  lines.push('');
+
+  // 1. Executive Summary
+  lines.push(`"EXECUTIVE FINANCIAL SUMMARY"`);
+  lines.push(`"Metric","Amount (INR)","Notes"`);
+  lines.push(`"Total Crop Sales",${metrics.totalSalesRevenue},"${metrics.salesCount} sale records"`);
+  lines.push(`"Total Farm Expenses",${metrics.totalCropExpenses},"${metrics.expenseCount} expense entries"`);
+  lines.push(`"Total Worker Wages Incurred",${metrics.totalWagesIncurred},"${metrics.workdaysCount} workdays"`);
+  lines.push(`"Total Worker Wages Disbursed",${metrics.totalWagesPaid},"${metrics.paymentsCount} payouts"`);
+  lines.push(`"Pending Wage Dues",${metrics.totalWagesPending},"Outstanding wages"`);
+  lines.push(`"Total Operating Cost",${metrics.totalCost},"Crop Inputs + Worker Wages"`);
+  lines.push(`"Net Operating Profit / Loss",${metrics.netProfit},"${metrics.isProfit ? 'PROFIT' : 'LOSS'}"`);
+  lines.push(`"Net Profit Margin (%)",${metrics.profitMargin}%,"Revenue conversion rate"`);
+  lines.push('');
+
+  // 2. Crop-Wise Performance
+  lines.push(`"CROP-WISE PERFORMANCE BREAKDOWN"`);
+  lines.push(`"Crop Name","Quantity Sold","Unit","Sales Revenue (INR)","Crop Expenses (INR)","Net Profit / Loss (INR)","Margin (%)","Status"`);
+  cropPerformance.forEach((c) => {
+    lines.push(`"${c.cropName.replace(/"/g, '""')}",${c.quantitySold},"${c.unit}",${c.salesRevenue},${c.cropExpenses},${c.netProfit},${c.profitMargin}%,"${c.status.toUpperCase()}"`);
+  });
+  lines.push('');
+
+  // 3. Operating Expense Breakdown
+  lines.push(`"OPERATING EXPENSE CATEGORY BREAKDOWN"`);
+  lines.push(`"Category","Cost (INR)","Percentage (%)"`);
+  Object.entries(expenseSummary).forEach(([cat, amt]) => {
+    const pct = metrics.totalCost > 0 ? ((amt / metrics.totalCost) * 100).toFixed(1) : 0;
+    lines.push(`"${cat.toUpperCase()}",${amt},${pct}%`);
+  });
+  if (metrics.totalWagesIncurred > 0) {
+    const wagePct = metrics.totalCost > 0 ? ((metrics.totalWagesIncurred / metrics.totalCost) * 100).toFixed(1) : 0;
+    lines.push(`"WORKER_WAGES",${metrics.totalWagesIncurred},${wagePct}%`);
+  }
+  lines.push('');
+
+  // 4. Detailed Sales Transactions
+  lines.push(`"DETAILED CROP SALES LOG"`);
+  lines.push(`"Date","Crop Name","Buyer","Quantity","Unit","Unit Price","Total Revenue","Payment Status"`);
+  sales.forEach((s) => {
+    const d = new Date(s.saleDate).toISOString().slice(0, 10);
+    lines.push(`"${d}","${(s.cropName || '').replace(/"/g, '""')}","${(s.buyerName || '').replace(/"/g, '""')}",${s.quantity},"${s.unit}",${s.unitPrice},${s.totalRevenue},"${s.paymentStatus || 'received'}"`);
+  });
+  lines.push('');
+
+  // 5. Detailed Expenses Log
+  lines.push(`"DETAILED FARM EXPENSES LOG"`);
+  lines.push(`"Date","Crop / Field","Category","Vendor","Amount (INR)","Payment Mode"`);
+  expenses.forEach((e) => {
+    const d = new Date(e.date).toISOString().slice(0, 10);
+    lines.push(`"${d}","${(e.cropName || 'General Farm').replace(/"/g, '""')}","${e.category}","${(e.vendor || '').replace(/"/g, '""')}",${e.amount},"${e.paymentMode || 'cash'}"`);
+  });
+  lines.push('');
+
+  // 6. Detailed Wages / Attendance Log
+  lines.push(`"DETAILED WORKER ATTENDANCE & WAGES LOG"`);
+  lines.push(`"Date","Worker Name","Status","Hours Worked","Wage Rate","Daily Wage (INR)"`);
+  attendance.forEach((a) => {
+    const d = new Date(a.date).toISOString().slice(0, 10);
+    const wName = a.worker ? a.worker.name : 'Unknown Worker';
+    lines.push(`"${d}","${wName.replace(/"/g, '""')}","${a.status}",${a.hoursWorked},${a.wageRate},${a.dailyWage}`);
+  });
+  lines.push('');
+
+  // 7. Detailed Payment Disbursements Log
+  lines.push(`"DETAILED WAGE DISBURSEMENTS LOG"`);
+  lines.push(`"Date","Worker Name","Amount (INR)","Payment Mode","Notes"`);
+  payments.forEach((p) => {
+    const d = new Date(p.date).toISOString().slice(0, 10);
+    const wName = p.worker ? p.worker.name : 'Unknown Worker';
+    lines.push(`"${d}","${wName.replace(/"/g, '""')}",${p.amount},"${p.paymentMode || 'cash'}","${(p.notes || '').replace(/"/g, '""')}"`);
+  });
+
+  return lines.join('\n');
+};
+
+// GET /api/farmer/reports - Full Farm Financial & Production Report (JSON or CSV)
 router.get('/reports', async (req, res) => {
   try {
-    const { period, startDate, endDate } = req.query;
     const farmerId = req.user._id;
+    const reportData = await compileFarmerReport(farmerId, req.query);
 
-    let rangeStart = new Date(2020, 0, 1);
-    let rangeEnd = new Date(2099, 11, 31);
-
-    if (startDate || endDate) {
-      if (startDate) rangeStart = new Date(startDate);
-      if (endDate) {
-        rangeEnd = new Date(endDate);
-        rangeEnd.setHours(23, 59, 59, 999);
-      }
-    } else if (period === '7days') {
-      rangeStart = new Date();
-      rangeStart.setDate(rangeStart.getDate() - 7);
-      rangeEnd = new Date();
-      rangeEnd.setHours(23, 59, 59, 999);
-    } else if (period === '30days') {
-      rangeStart = new Date();
-      rangeStart.setDate(rangeStart.getDate() - 30);
-      rangeEnd = new Date();
-      rangeEnd.setHours(23, 59, 59, 999);
-    } else if (period === 'season' || period === 'quarter') {
-      rangeStart = new Date();
-      rangeStart.setMonth(rangeStart.getMonth() - 4);
-      rangeEnd = new Date();
-      rangeEnd.setHours(23, 59, 59, 999);
-    } else if (period === 'year') {
-      rangeStart = new Date();
-      rangeStart.setFullYear(rangeStart.getFullYear() - 1);
-      rangeEnd = new Date();
-      rangeEnd.setHours(23, 59, 59, 999);
-    } else {
-      // Default: All time including future projected/advance records
-      rangeStart = new Date(2020, 0, 1);
-      rangeEnd = new Date(2099, 11, 31);
+    if (req.query.format === 'csv' || req.query.format === 'excel') {
+      const csvContent = generateReportCSV(reportData);
+      const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.csv`;
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send('\uFEFF' + csvContent);
     }
-
-    const dateQuery = { $gte: rangeStart, $lte: rangeEnd };
-
-    // 1. Sales in period
-    const sales = await CropSale.find({ farmer: farmerId, saleDate: dateQuery }).sort({
-      saleDate: 1,
-    });
-    const totalSalesRevenue = sales.reduce((sum, s) => sum + s.totalRevenue, 0);
-
-    // 2. Crop Expenses in period
-    const expenses = await CropExpense.find({ farmer: farmerId, date: dateQuery }).sort({
-      date: 1,
-    });
-    const totalCropExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-
-    // 3. Worker Attendance in period (Wages earned)
-    const attendance = await Attendance.find({ farmer: farmerId, date: dateQuery }).populate(
-      'worker',
-      'name specialization'
-    );
-    const totalWagesIncurred = attendance.reduce((sum, a) => sum + a.dailyWage, 0);
-
-    // 4. Payments disbursed in period
-    const payments = await Payment.find({ farmer: farmerId, date: dateQuery }).populate(
-      'worker',
-      'name'
-    );
-    const totalWagesPaid = payments.reduce((sum, p) => sum + p.amount, 0);
-
-    // 5. Net Profit
-    const netProfit = totalSalesRevenue - (totalCropExpenses + totalWagesIncurred);
-
-    // 6. Summary breakdown by crops
-    const cropSummary = {};
-    sales.forEach((s) => {
-      if (!cropSummary[s.cropName]) {
-        cropSummary[s.cropName] = { cropName: s.cropName, revenue: 0, quantity: 0, unit: s.unit };
-      }
-      cropSummary[s.cropName].revenue += s.totalRevenue;
-      cropSummary[s.cropName].quantity += s.quantity;
-    });
-
-    // 7. Expense breakdown by category
-    const expenseSummary = {};
-    expenses.forEach((e) => {
-      if (!expenseSummary[e.category]) expenseSummary[e.category] = 0;
-      expenseSummary[e.category] += e.amount;
-    });
 
     res.json({
       success: true,
-      period: period || 'custom',
-      dateRange: { start: rangeStart, end: rangeEnd },
-      metrics: {
-        totalSalesRevenue,
-        totalCropExpenses,
-        totalWagesIncurred,
-        totalWagesPaid,
-        totalCost: totalCropExpenses + totalWagesIncurred,
-        netProfit,
-        profitMargin: totalSalesRevenue > 0 ? ((netProfit / totalSalesRevenue) * 100).toFixed(1) : 0,
-        salesCount: sales.length,
-        expenseCount: expenses.length,
-        workdaysCount: attendance.length,
-      },
-      cropSummary: Object.values(cropSummary),
-      expenseSummary,
-      sales,
-      expenses,
-      payments,
+      ...reportData,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
       message: error.message || 'Error generating reports',
+    });
+  }
+});
+
+// GET /api/farmer/reports/export - Direct download endpoint
+router.get('/reports/export', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const reportData = await compileFarmerReport(farmerId, req.query);
+    const csvContent = generateReportCSV(reportData);
+    const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.send('\uFEFF' + csvContent);
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error exporting report',
     });
   }
 });
@@ -3152,4 +3715,425 @@ router.get('/assistant/context', async (req, res) => {
   }
 });
 
+// ==========================================
+// 12. OFFLINE FARMER MODE SYNCHRONIZATION
+// ==========================================
+
+// Helper function to process single sync entry
+async function processSyncEntry(farmerId, entry) {
+  const { clientTxId, type, data, resolveConflict } = entry;
+
+  if (!clientTxId) {
+    return { clientTxId, status: 'failed', message: 'Client transaction ID (clientTxId) is required for offline sync' };
+  }
+
+  if (type === 'attendance') {
+    const { workerId, date, status, hoursWorked, customWageRate, cropField, activity, notes } = data || {};
+    if (!workerId || !date || !status) {
+      return { clientTxId, status: 'failed', message: 'Worker, date, and attendance status are required' };
+    }
+
+    // 1. Idempotency check
+    const existingByTx = await Attendance.findOne({ farmer: farmerId, clientTxId }).populate(
+      'worker',
+      'name email phone specialization dailyWageRate'
+    );
+    if (existingByTx) {
+      return { clientTxId, status: 'synced', record: existingByTx, idempotent: true, message: 'Already synchronized (idempotent)' };
+    }
+
+    const worker = await User.findById(workerId);
+    if (!worker || worker.role !== 'worker') {
+      return { clientTxId, status: 'failed', message: 'Worker not found' };
+    }
+
+    const connection = await WorkerConnection.findOne({
+      farmer: farmerId,
+      worker: workerId,
+      status: 'approved',
+    });
+    const isLegacy = worker.farmerId && worker.farmerId.equals(farmerId);
+    if (!connection && !isLegacy) {
+      return { clientTxId, status: 'failed', message: 'Worker not assigned to your farm' };
+    }
+
+    const wageRate = customWageRate !== undefined && customWageRate !== ''
+      ? Number(customWageRate)
+      : (connection?.dailyWageRate || worker.dailyWageRate || 500);
+
+    let calculatedWage = 0;
+    let actualHours = hoursWorked !== undefined ? Number(hoursWorked) : 8;
+    if (status === 'present') {
+      calculatedWage = wageRate;
+      actualHours = actualHours || 8;
+    } else if (status === 'half_day') {
+      calculatedWage = Math.round((wageRate * 0.5) * 100) / 100;
+      actualHours = 4;
+    } else if (status === 'overtime') {
+      const overtimeHours = actualHours > 8 ? actualHours - 8 : 2;
+      const hourlyRate = wageRate / 8;
+      calculatedWage = Math.round((wageRate + overtimeHours * hourlyRate * 1.5) * 100) / 100;
+      actualHours = actualHours || 10;
+    } else if (status === 'absent') {
+      calculatedWage = 0;
+      actualHours = 0;
+    }
+
+    const attendanceDate = new Date(date);
+    const startOfDay = new Date(attendanceDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(attendanceDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingDateRecord = await Attendance.findOne({
+      farmer: farmerId,
+      worker: worker._id,
+      date: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingDateRecord) {
+      if (resolveConflict === 'overwrite') {
+        existingDateRecord.status = status;
+        existingDateRecord.hoursWorked = actualHours;
+        existingDateRecord.wageRate = wageRate;
+        existingDateRecord.dailyWage = calculatedWage;
+        if (cropField) existingDateRecord.cropField = cropField.trim();
+        if (activity) existingDateRecord.activity = activity.trim();
+        if (notes) existingDateRecord.notes = notes.trim();
+        existingDateRecord.clientTxId = clientTxId;
+        await existingDateRecord.save();
+        const populated = await Attendance.findById(existingDateRecord._id).populate(
+          'worker',
+          'name email phone specialization dailyWageRate'
+        );
+        return { clientTxId, status: 'synced', record: populated, resolved: true, message: 'Conflict resolved (overwritten)' };
+      } else if (resolveConflict === 'keep_server') {
+        const populated = await Attendance.findById(existingDateRecord._id).populate(
+          'worker',
+          'name email phone specialization dailyWageRate'
+        );
+        return { clientTxId, status: 'synced', record: populated, resolved: true, message: 'Conflict resolved (kept server version)' };
+      } else if (resolveConflict === 'save_copy') {
+        // proceed to create
+      } else {
+        const isIdentical =
+          existingDateRecord.status === status &&
+          existingDateRecord.dailyWage === calculatedWage &&
+          existingDateRecord.hoursWorked === actualHours;
+
+        if (isIdentical) {
+          if (!existingDateRecord.clientTxId) {
+            existingDateRecord.clientTxId = clientTxId;
+            await existingDateRecord.save();
+          }
+          const populated = await Attendance.findById(existingDateRecord._id).populate(
+            'worker',
+            'name email phone specialization dailyWageRate'
+          );
+          return { clientTxId, status: 'synced', record: populated, idempotent: true, message: 'Identical record already exists' };
+        }
+
+        return {
+          clientTxId,
+          status: 'conflict',
+          conflictType: 'attendance_conflict',
+          message: `Attendance for ${worker.name} on ${attendanceDate.toISOString().slice(0, 10)} already exists (${existingDateRecord.status.toUpperCase()}, ₹${existingDateRecord.dailyWage}).`,
+          existingRecord: existingDateRecord,
+          pendingRecord: {
+            workerId: worker._id,
+            workerName: worker.name,
+            date,
+            status,
+            hoursWorked: actualHours,
+            wageRate,
+            dailyWage: calculatedWage,
+            cropField,
+            activity,
+            notes,
+            clientTxId,
+          },
+        };
+      }
+    }
+
+    const attendance = await Attendance.create({
+      worker: worker._id,
+      farmer: farmerId,
+      date: attendanceDate,
+      status,
+      hoursWorked: actualHours,
+      wageRate,
+      dailyWage: calculatedWage,
+      cropField: cropField ? cropField.trim() : 'General Farm',
+      activity: activity ? activity.trim() : 'Farm Labor',
+      notes: notes ? notes.trim() : '',
+      clientTxId,
+    });
+    const populated = await Attendance.findById(attendance._id).populate(
+      'worker',
+      'name email phone specialization dailyWageRate'
+    );
+    return { clientTxId, status: 'synced', record: populated, message: `Attendance marked for ${worker.name}` };
+
+  } else if (type === 'expense') {
+    const { cropName, category, amount, date, vendor, description, paymentMode } = data || {};
+    if (!category || !amount) {
+      return { clientTxId, status: 'failed', message: 'Category and amount are required' };
+    }
+
+    const existingByTx = await CropExpense.findOne({ farmer: farmerId, clientTxId });
+    if (existingByTx) {
+      return { clientTxId, status: 'synced', record: existingByTx, idempotent: true, message: 'Already synchronized (idempotent)' };
+    }
+
+    const expDate = date ? new Date(date) : new Date();
+    const startOfDay = new Date(expDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(expDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingExpense = await CropExpense.findOne({
+      farmer: farmerId,
+      cropName: cropName ? cropName.trim() : 'General Farm',
+      category,
+      vendor: vendor ? vendor.trim() : '',
+      date: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingExpense) {
+      if (resolveConflict === 'overwrite') {
+        existingExpense.amount = Number(amount);
+        if (description !== undefined) existingExpense.description = description.trim();
+        if (paymentMode) existingExpense.paymentMode = paymentMode;
+        existingExpense.clientTxId = clientTxId;
+        await existingExpense.save();
+        return { clientTxId, status: 'synced', record: existingExpense, resolved: true, message: 'Conflict resolved (overwritten)' };
+      } else if (resolveConflict === 'keep_server') {
+        return { clientTxId, status: 'synced', record: existingExpense, resolved: true, message: 'Conflict resolved (kept server version)' };
+      } else if (resolveConflict === 'save_copy') {
+        // proceed to create
+      } else {
+        const isIdentical =
+          existingExpense.amount === Number(amount) &&
+          existingExpense.paymentMode === (paymentMode || 'cash');
+
+        if (isIdentical) {
+          if (!existingExpense.clientTxId) {
+            existingExpense.clientTxId = clientTxId;
+            await existingExpense.save();
+          }
+          return { clientTxId, status: 'synced', record: existingExpense, idempotent: true, message: 'Identical expense already exists' };
+        }
+
+        return {
+          clientTxId,
+          status: 'conflict',
+          conflictType: 'expense_conflict',
+          message: `Expense for ${category} on ${expDate.toISOString().slice(0, 10)} already exists with amount ₹${existingExpense.amount}.`,
+          existingRecord: existingExpense,
+          pendingRecord: { cropName, category, amount: Number(amount), date: expDate, vendor, description, paymentMode, clientTxId },
+        };
+      }
+    }
+
+    const expense = await CropExpense.create({
+      farmer: farmerId,
+      cropName: cropName ? cropName.trim() : 'General Farm',
+      category,
+      amount: Number(amount),
+      date: expDate,
+      vendor: vendor ? vendor.trim() : '',
+      description: description ? description.trim() : '',
+      paymentMode: paymentMode || 'cash',
+      clientTxId,
+    });
+    return { clientTxId, status: 'synced', record: expense, message: `Expense of ₹${amount} recorded for ${category}` };
+
+  } else if (type === 'sale') {
+    const { cropName, variety, harvestDate, saleDate, quantity, unit, unitPrice, buyerName, buyerContact, paymentStatus, amountReceived, notes, isDraft } = data || {};
+    if (!cropName || !quantity || !unitPrice) {
+      return { clientTxId, status: 'failed', message: 'Crop name, quantity, and unit price are required' };
+    }
+
+    const existingByTx = await CropSale.findOne({ farmer: farmerId, clientTxId });
+    if (existingByTx) {
+      return { clientTxId, status: 'synced', record: existingByTx, idempotent: true, message: 'Already synchronized (idempotent)' };
+    }
+
+    const qty = Number(quantity);
+    const price = Number(unitPrice);
+    const calculatedRevenue = Math.round(qty * price * 100) / 100;
+    const finalRevenue = (data.totalRevenue !== undefined && data.totalRevenue !== null && !isNaN(Number(data.totalRevenue)) && Number(data.totalRevenue) > 0)
+      ? Number(data.totalRevenue)
+      : calculatedRevenue;
+
+    let received = amountReceived !== undefined ? Number(amountReceived) : 0;
+    if (paymentStatus === 'received' && received === 0) {
+      received = finalRevenue;
+    }
+
+    const sDate = saleDate ? new Date(saleDate) : new Date();
+    const startOfDay = new Date(sDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(sDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingSale = await CropSale.findOne({
+      farmer: farmerId,
+      cropName: cropName.trim(),
+      buyerName: buyerName ? buyerName.trim() : '',
+      saleDate: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    if (existingSale) {
+      if (resolveConflict === 'overwrite') {
+        existingSale.quantity = qty;
+        existingSale.unit = unit || 'quintal';
+        existingSale.unitPrice = price;
+        existingSale.totalRevenue = finalRevenue;
+        existingSale.paymentStatus = paymentStatus || 'received';
+        existingSale.amountReceived = received;
+        if (notes !== undefined) existingSale.notes = notes.trim();
+        existingSale.clientTxId = clientTxId;
+        if (isDraft !== undefined) existingSale.isDraft = Boolean(isDraft);
+        await existingSale.save();
+        return { clientTxId, status: 'synced', record: existingSale, resolved: true, message: 'Conflict resolved (overwritten)' };
+      } else if (resolveConflict === 'keep_server') {
+        return { clientTxId, status: 'synced', record: existingSale, resolved: true, message: 'Conflict resolved (kept server version)' };
+      } else if (resolveConflict === 'save_copy') {
+        // proceed to create
+      } else {
+        const isIdentical =
+          existingSale.quantity === qty &&
+          existingSale.unitPrice === price &&
+          existingSale.paymentStatus === (paymentStatus || 'received');
+
+        if (isIdentical) {
+          if (!existingSale.clientTxId) {
+            existingSale.clientTxId = clientTxId;
+            await existingSale.save();
+          }
+          return { clientTxId, status: 'synced', record: existingSale, idempotent: true, message: 'Identical sale already exists' };
+        }
+
+        return {
+          clientTxId,
+          status: 'conflict',
+          conflictType: 'sale_conflict',
+          message: `Sale for ${cropName} on ${sDate.toISOString().slice(0, 10)} already exists with ${existingSale.quantity} ${existingSale.unit} at ₹${existingSale.unitPrice}.`,
+          existingRecord: existingSale,
+          pendingRecord: { cropName, quantity: qty, unitPrice: price, totalRevenue: finalRevenue, buyerName, clientTxId },
+        };
+      }
+    }
+
+    const sale = await CropSale.create({
+      farmer: farmerId,
+      cropName: cropName.trim(),
+      variety: variety ? variety.trim() : '',
+      harvestDate: harvestDate ? new Date(harvestDate) : null,
+      saleDate: sDate,
+      quantity: qty,
+      unit: unit || 'quintal',
+      unitPrice: price,
+      totalRevenue: finalRevenue,
+      buyerName: buyerName ? buyerName.trim() : '',
+      buyerContact: buyerContact ? buyerContact.trim() : '',
+      paymentStatus: paymentStatus || 'received',
+      amountReceived: received,
+      notes: notes ? notes.trim() : '',
+      clientTxId,
+      isDraft: Boolean(isDraft),
+    });
+    return { clientTxId, status: 'synced', record: sale, message: `Sale of ${cropName} recorded (Revenue: ₹${finalRevenue})` };
+
+  } else {
+    return { clientTxId, status: 'failed', message: `Unknown offline sync entry type: ${type}` };
+  }
+}
+
+// POST /api/farmer/sync/offline-batch - Synchronize batch of offline entries
+router.post('/sync/offline-batch', async (req, res) => {
+  try {
+    const { entries } = req.body;
+    if (!Array.isArray(entries) || entries.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No offline entries provided for synchronization',
+      });
+    }
+
+    const results = [];
+    let syncedCount = 0;
+    let conflictCount = 0;
+    let failedCount = 0;
+
+    for (const entry of entries) {
+      try {
+        const result = await processSyncEntry(req.user._id, entry);
+        results.push(result);
+        if (result.status === 'synced') syncedCount++;
+        else if (result.status === 'conflict') conflictCount++;
+        else failedCount++;
+      } catch (err) {
+        console.error('Error processing single sync entry:', err);
+        results.push({
+          clientTxId: entry.clientTxId,
+          status: 'failed',
+          message: err.message || 'Error processing record',
+        });
+        failedCount++;
+      }
+    }
+
+    res.json({
+      success: true,
+      results,
+      syncedCount,
+      conflictCount,
+      failedCount,
+      totalCount: entries.length,
+      message: `Sync completed: ${syncedCount} synced, ${conflictCount} conflicts, ${failedCount} failed`,
+    });
+  } catch (error) {
+    console.error('Batch sync error:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error executing batch sync',
+    });
+  }
+});
+
+// POST /api/farmer/sync/resolve-conflict - Resolve individual conflict
+router.post('/sync/resolve-conflict', async (req, res) => {
+  try {
+    const { clientTxId, type, resolution, data } = req.body;
+    if (!clientTxId || !type || !resolution) {
+      return res.status(400).json({
+        success: false,
+        message: 'clientTxId, type, and resolution (overwrite, keep_server, save_copy) are required',
+      });
+    }
+
+    const result = await processSyncEntry(req.user._id, {
+      clientTxId,
+      type,
+      data,
+      resolveConflict: resolution,
+    });
+
+    res.json({
+      success: result.status === 'synced',
+      result,
+    });
+  } catch (error) {
+    console.error('Conflict resolution error:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error resolving sync conflict',
+    });
+  }
+});
+
 module.exports = router;
+

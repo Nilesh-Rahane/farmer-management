@@ -99,6 +99,16 @@ const cropSaleSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    clientTxId: {
+      type: String,
+      trim: true,
+      sparse: true,
+      index: true,
+    },
+    isDraft: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

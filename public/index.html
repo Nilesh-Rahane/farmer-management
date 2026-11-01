@@ -358,6 +358,13 @@
         </div>
 
         <div class="topbar-right">
+          <!-- Offline / Online Mode & Sync Status Widget -->
+          <div id="offline-status-pill" class="offline-status-pill online" title="Click to view Offline Sync Center" data-i18n-title="offlineSyncCenterTitle" onclick="App.openModal('modal-offline-sync-center');">
+            <span class="status-indicator-dot"></span>
+            <span id="network-status-text" class="status-text" data-i18n="onlineStatus">Online</span>
+            <span id="offline-pending-badge" class="sync-count-badge badge-pending" style="display: none;">0 pending</span>
+          </div>
+
           <button type="button" id="farmer-refresh-btn" class="btn-topbar-icon" title="Live Sync Data with MongoDB" data-i18n-title="liveSyncMongoTitle">
             <i class="fas fa-rotate"></i>
           </button>
@@ -1143,104 +1150,285 @@
           </div>
         </div>
 
-        <!-- TAB 8: REPORTS & ANALYTICS -->
+        <!-- TAB 8: REPORTS & ANALYTICS (ONE-CLICK FARM REPORT) -->
         <div id="farmer-tab-reports" class="farmer-tab-pane" style="display: none;">
-          <div class="data-card">
-            <div class="data-card-header">
+          
+          <!-- One-Click Farm Report Top Action Bar -->
+          <div class="data-card" style="margin-bottom: 20px;">
+            <div class="data-card-header" style="flex-wrap: wrap; gap: 14px;">
               <div class="data-card-title">
-                <h3 data-i18n="reportsHeader">Farm Financial & Production Reports</h3>
-                <p data-i18n="reportsSub">Analyze performance metrics across seasons, download CSV reports, or print summaries</p>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <span class="report-badge-icon" style="background: rgba(16, 185, 129, 0.15); color: var(--primary-700); padding: 8px 12px; border-radius: var(--radius-md); font-size: 1.15rem;">
+                    <i class="fas fa-file-invoice-dollar"></i>
+                  </span>
+                  <div>
+                    <h3 data-i18n="reportsHeader" style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--slate-900);">One-Click Farm Financial & Production Report</h3>
+                    <p data-i18n="reportsSub" style="margin: 3px 0 0; font-size: 0.85rem; color: var(--slate-500);">Instant complete farmer-wise financial report: Sales, Expenses, Wages, Profit/Loss, and Crop Analytics</p>
+                  </div>
+                </div>
               </div>
-              <div class="data-card-actions">
-                <select id="report-period-select" class="form-control" style="width: auto;">
-                  <option value="7days" data-i18n="periodLast7Days">Last 7 Days</option>
-                  <option value="30days" data-i18n="periodLast30Days">Last 30 Days</option>
-                  <option value="season" selected data-i18n="periodCurrentSeason">Current Agricultural Season</option>
-                  <option value="year" data-i18n="periodPast12Months">Past 12 Months</option>
-                  <option value="all" data-i18n="periodAllTime">All-Time Performance</option>
-                </select>
-                <button id="btn-export-csv" class="btn btn-secondary btn-sm">
+
+              <!-- Action Toolbar -->
+              <div class="data-card-actions report-actions-group" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" id="btn-one-click-report" class="btn btn-success" style="box-shadow: 0 3px 10px rgba(16, 185, 129, 0.35); font-weight: 600;">
+                  <i class="fas fa-bolt"></i> <span data-i18n="btnOneClickReport">One-Click Farm Report</span>
+                </button>
+                <button type="button" id="btn-export-pdf" class="btn btn-primary btn-sm" style="font-weight: 600;">
+                  <i class="fas fa-file-pdf"></i> <span data-i18n="btnExportPdf">Export PDF</span>
+                </button>
+                <button type="button" id="btn-export-excel" class="btn btn-secondary btn-sm" style="font-weight: 600;">
+                  <i class="fas fa-file-excel"></i> <span data-i18n="btnExportExcel">Export Excel</span>
+                </button>
+                <!-- Fallback / Backward compatible buttons -->
+                <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm" style="display: none;">
                   <i class="fas fa-file-csv"></i> Export CSV
                 </button>
-                <button id="btn-print-report" class="btn btn-primary btn-sm">
+                <button type="button" id="btn-print-report" class="btn btn-secondary btn-sm" style="display: none;">
                   <i class="fas fa-print"></i> Print Report
                 </button>
               </div>
             </div>
 
-            <div id="report-metrics-container" style="padding: 24px;">
-              <!-- Report KPI Cards -->
-              <div class="stat-grid" style="margin-bottom: 24px;">
-                <div class="stat-card card-revenue">
-                  <span class="stat-label" data-i18n="kpiCropSales">Crop Sales Revenue</span>
-                  <div id="report-revenue" class="stat-value">₹0</div>
-                </div>
-                <div class="stat-card card-expense">
-                  <span class="stat-label" data-i18n="reportInputCosts">Crop Input Costs</span>
-                  <div id="report-expenses" class="stat-value">₹0</div>
-                </div>
-                <div class="stat-card card-wages">
-                  <span class="stat-label" data-i18n="reportLaborWages">Labor Wages Incurred</span>
-                  <div id="report-wages" class="stat-value">₹0</div>
-                </div>
-                <div class="stat-card card-profit">
-                  <span class="stat-label" data-i18n="reportNetMargin">Net Operating Profit</span>
-                  <div id="report-net-profit" class="stat-value">₹0</div>
-                  <div class="stat-subtext"><span id="report-margin">0%</span> Net Margin</div>
-                </div>
+            <!-- Filter Controls Bar: Daily, Monthly, Yearly, Custom -->
+            <div class="report-filters-bar" style="padding: 16px 24px; background: var(--slate-50); border-top: 1px solid var(--slate-200); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+              <!-- Quick Filter Pills -->
+              <div class="report-period-pills" id="report-period-pills" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.85rem; font-weight: 600; color: var(--slate-600); margin-right: 4px;" data-i18n="periodSelect">Select Period:</span>
+                <button type="button" class="btn-period-pill" data-period="daily">
+                  <i class="fas fa-calendar-day"></i> <span data-i18n="periodDaily">Daily (Today)</span>
+                </button>
+                <button type="button" class="btn-period-pill" data-period="monthly">
+                  <i class="fas fa-calendar-alt"></i> <span data-i18n="periodMonthly">Monthly (This Month)</span>
+                </button>
+                <button type="button" class="btn-period-pill" data-period="yearly">
+                  <i class="fas fa-calendar-check"></i> <span data-i18n="periodYearly">Yearly (This Year)</span>
+                </button>
+                <button type="button" class="btn-period-pill active" data-period="season">
+                  <i class="fas fa-seedling"></i> <span data-i18n="periodCurrentSeason">Current Season</span>
+                </button>
+                <button type="button" class="btn-period-pill" data-period="custom">
+                  <i class="fas fa-sliders"></i> <span data-i18n="periodCustom">Custom Range</span>
+                </button>
+                <select id="report-period-select" class="form-control" style="width: auto; height: 34px; padding: 4px 10px; font-size: 0.85rem; display: none;">
+                  <option value="daily" data-i18n="periodDaily">Daily (Today)</option>
+                  <option value="monthly" data-i18n="periodMonthly">Monthly (This Month)</option>
+                  <option value="yearly" data-i18n="periodYearly">Yearly (This Year)</option>
+                  <option value="season" selected data-i18n="periodCurrentSeason">Current Agricultural Season</option>
+                  <option value="7days" data-i18n="periodLast7Days">Last 7 Days</option>
+                  <option value="30days" data-i18n="periodLast30Days">Last 30 Days</option>
+                  <option value="year" data-i18n="periodPast12Months">Past 12 Months</option>
+                  <option value="all" data-i18n="periodAllTime">All-Time Historical Records</option>
+                  <option value="custom" data-i18n="periodCustom">Custom Range</option>
+                </select>
               </div>
 
-              <!-- Two Column Breakdown -->
-              <div class="charts-grid">
-                <!-- Crop Sales Performance -->
-                <div>
-                  <h4 style="margin-bottom: 12px; color: var(--slate-900); font-size: 1rem;">
-                    <i class="fas fa-wheat-awn text-success"></i> Crop Harvest Sales Summary
-                  </h4>
-                  <div class="table-responsive">
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th data-i18n="thCropName">Crop Name</th>
-                          <th data-i18n="reportTotalRevenue">Total Harvest Sold</th>
-                          <th data-i18n="thTotalRevenue">Total Revenue</th>
-                          <th data-i18n="thRate">Avg Rate</th>
-                        </tr>
-                      </thead>
-                      <tbody id="report-crops-tbody">
-                        <!-- Populated dynamically -->
-                      </tbody>
-                    </table>
-                  </div>
+              <!-- Custom Date Pickers (Shown when custom is selected) -->
+              <div id="report-custom-range-inputs" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <label for="report-start-date" style="font-size: 0.82rem; font-weight: 600; color: var(--slate-600);" data-i18n="startDate">Start Date:</label>
+                  <input type="date" id="report-start-date" class="form-control" style="width: 145px; height: 34px; padding: 4px 8px; font-size: 0.82rem;">
                 </div>
-
-                <!-- Expense Category Breakdown -->
-                <div>
-                  <h4 style="margin-bottom: 12px; color: var(--slate-900); font-size: 1rem;">
-                    <i class="fas fa-pie-chart text-danger"></i> Operating Cost Breakdown
-                  </h4>
-                  <div class="table-responsive">
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th data-i18n="thCategory">Category</th>
-                          <th data-i18n="thTotalCost">Cost (INR)</th>
-                          <th>% of Total</th>
-                        </tr>
-                      </thead>
-                      <tbody id="report-expense-tbody">
-                        <!-- Populated dynamically -->
-                      </tbody>
-                    </table>
-                  </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <label for="report-end-date" style="font-size: 0.82rem; font-weight: 600; color: var(--slate-600);" data-i18n="endDate">End Date:</label>
+                  <input type="date" id="report-end-date" class="form-control" style="width: 145px; height: 34px; padding: 4px 8px; font-size: 0.82rem;">
                 </div>
+                <button type="button" id="btn-apply-custom-report" class="btn btn-primary btn-sm" style="height: 34px;">
+                  <i class="fas fa-filter"></i> <span data-i18n="btnApplyRange">Apply Range</span>
+                </button>
               </div>
+            </div>
 
-              <div style="margin-top: 24px; padding: 16px; background: var(--slate-50); border-radius: var(--radius-md); font-size: 0.85rem; color: var(--slate-600);">
-                <strong data-i18n="reportTotalExpenses">Total Operating Cost:</strong> <span id="report-total-cost">₹0</span> (Crop Inputs + Labor Wages) • Automatically compiled from MongoDB real-time ledger entries.
+            <!-- Active Report Metadata Status Bar -->
+            <div id="report-meta-strip" style="padding: 10px 24px; background: #ffffff; border-top: 1px solid var(--slate-200); font-size: 0.82rem; color: var(--slate-600); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                <span><i class="fas fa-tractor text-success"></i> <strong data-i18n="reportMetaFarm">Farm:</strong> <span id="report-meta-farm">Green Acres Farm</span></span>
+                <span><i class="fas fa-user-check text-primary"></i> <strong data-i18n="reportMetaFarmer">Farmer:</strong> <span id="report-meta-farmer">Farmer Admin</span></span>
+                <span><i class="fas fa-calendar-range text-warning"></i> <strong data-i18n="reportMetaRange">Active Period:</strong> <span id="report-meta-range" class="badge badge-primary">Current Season</span></span>
+              </div>
+              <div>
+                <i class="fas fa-clock text-muted"></i> <strong data-i18n="reportMetaGenerated">Generated On:</strong> <span id="report-meta-time">--</span>
               </div>
             </div>
           </div>
+
+          <!-- Report Content Container -->
+          <div id="report-metrics-container">
+            
+            <!-- 4 Financial KPI Cards -->
+            <div class="stat-grid" style="margin-bottom: 24px;">
+              
+              <!-- 1. Total Crop Sales -->
+              <div class="stat-card card-revenue" style="border-left: 4px solid var(--primary-600);">
+                <div class="stat-card-header">
+                  <span class="stat-label" data-i18n="reportCropSales">Total Crop Sales</span>
+                  <div class="stat-icon" style="color: var(--primary-600); background: rgba(16, 185, 129, 0.12);"><i class="fas fa-wheat-awn"></i></div>
+                </div>
+                <div id="report-revenue" class="stat-value text-success" style="font-size: 1.85rem; font-weight: 800;">₹0</div>
+                <div class="stat-subtext" id="report-sales-sub">0 Harvest Sales Records</div>
+              </div>
+
+              <!-- 2. Total Farm Expenses -->
+              <div class="stat-card card-expense" style="border-left: 4px solid #ef4444;">
+                <div class="stat-card-header">
+                  <span class="stat-label" data-i18n="reportFarmExpenses">Total Farm Expenses</span>
+                  <div class="stat-icon" style="color: #ef4444; background: rgba(239, 68, 68, 0.12);"><i class="fas fa-receipt"></i></div>
+                </div>
+                <div id="report-expenses" class="stat-value text-danger" style="font-size: 1.85rem; font-weight: 800;">₹0</div>
+                <div class="stat-subtext" id="report-expenses-sub">Seeds, Fertilizers, Fuel, etc.</div>
+              </div>
+
+              <!-- 3. Total Worker Wages -->
+              <div class="stat-card card-wages" style="border-left: 4px solid #f59e0b;">
+                <div class="stat-card-header">
+                  <span class="stat-label" data-i18n="reportWorkerWages">Total Worker Wages</span>
+                  <div class="stat-icon" style="color: #f59e0b; background: rgba(245, 158, 11, 0.12);"><i class="fas fa-hand-holding-dollar"></i></div>
+                </div>
+                <div id="report-wages" class="stat-value text-warning" style="font-size: 1.85rem; font-weight: 800;">₹0</div>
+                <div class="stat-subtext" id="report-wages-sub">
+                  <span data-i18n="wagesPaidLabel">Paid:</span> <strong id="report-wages-paid">₹0</strong> • 
+                  <span data-i18n="wagesPendingLabel">Pending:</span> <strong id="report-wages-pending">₹0</strong>
+                </div>
+              </div>
+
+              <!-- 4. Net Operating Profit / Loss -->
+              <div class="stat-card card-profit" id="report-card-profit" style="border-left: 4px solid var(--primary-600); position: relative;">
+                <div class="stat-card-header">
+                  <span class="stat-label" data-i18n="reportNetProfitLoss">Net Profit / Loss</span>
+                  <span id="report-profit-badge" class="badge badge-success" style="font-size: 0.72rem; padding: 2px 8px; text-transform: uppercase;">PROFIT</span>
+                </div>
+                <div id="report-net-profit" class="stat-value" style="font-size: 1.85rem; font-weight: 800; color: var(--primary-600);">₹0</div>
+                <div class="stat-subtext">
+                  <span data-i18n="reportProfitMargin">Net Margin:</span> <strong id="report-margin">0%</strong>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Visual Charts Dashboard Grid -->
+            <div class="charts-grid" style="margin-bottom: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
+              
+              <!-- Chart 1: Financial Health Bar & Line Chart -->
+              <div class="data-card" style="margin-bottom: 0;">
+                <div class="data-card-header" style="padding-bottom: 12px;">
+                  <div class="data-card-title">
+                    <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--slate-900);">
+                      <i class="fas fa-chart-column text-success" style="margin-right: 6px;"></i>
+                      <span data-i18n="reportFinancialChartTitle">Financial Health Comparison (Sales vs Costs vs Profit)</span>
+                    </h4>
+                  </div>
+                </div>
+                <div style="padding: 16px; height: 280px; position: relative;">
+                  <canvas id="chart-report-financial"></canvas>
+                </div>
+              </div>
+
+              <!-- Chart 2: Crop-Wise Performance Breakdown -->
+              <div class="data-card" style="margin-bottom: 0;">
+                <div class="data-card-header" style="padding-bottom: 12px;">
+                  <div class="data-card-title">
+                    <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--slate-900);">
+                      <i class="fas fa-wheat-awn text-warning" style="margin-right: 6px;"></i>
+                      <span data-i18n="reportCropChartTitle">Crop-Wise Revenue & Cost Analysis</span>
+                    </h4>
+                  </div>
+                </div>
+                <div style="padding: 16px; height: 280px; position: relative;">
+                  <canvas id="chart-report-crops"></canvas>
+                </div>
+              </div>
+
+              <!-- Chart 3: Operating Expense Distribution Donut -->
+              <div class="data-card" style="margin-bottom: 0;">
+                <div class="data-card-header" style="padding-bottom: 12px;">
+                  <div class="data-card-title">
+                    <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--slate-900);">
+                      <i class="fas fa-chart-pie text-danger" style="margin-right: 6px;"></i>
+                      <span data-i18n="reportExpenseChartTitle">Expense Distribution by Category</span>
+                    </h4>
+                  </div>
+                </div>
+                <div style="padding: 16px; height: 280px; position: relative;">
+                  <canvas id="chart-report-expenses"></canvas>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Detailed Tables Breakdown -->
+            <div class="charts-grid" style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: start;">
+              
+              <!-- Crop-Wise Performance Table -->
+              <div class="data-card" style="margin-bottom: 0;">
+                <div class="data-card-header">
+                  <div class="data-card-title">
+                    <h4 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--slate-900);">
+                      <i class="fas fa-seedling text-success" style="margin-right: 6px;"></i>
+                      <span data-i18n="reportCropPerformance">Crop-Wise Performance Breakdown</span>
+                    </h4>
+                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--slate-500);" data-i18n="reportCropPerformanceSub">Revenue, cultivation costs, and net operating profit by harvest produce</p>
+                  </div>
+                </div>
+                <div class="table-responsive">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="thCropName">Crop Name</th>
+                        <th data-i18n="thHarvestSold">Harvest Sold</th>
+                        <th data-i18n="thSalesRevenue">Sales Revenue</th>
+                        <th data-i18n="thAllocatedExpenses">Allocated Costs</th>
+                        <th data-i18n="thNetProfitLoss">Net Profit / Loss</th>
+                        <th data-i18n="thMargin">Margin (%)</th>
+                        <th data-i18n="thPerformanceStatus">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="report-crops-tbody">
+                      <!-- Populated dynamically -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Expense Category Breakdown Table -->
+              <div class="data-card" style="margin-bottom: 0;">
+                <div class="data-card-header">
+                  <div class="data-card-title">
+                    <h4 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--slate-900);">
+                      <i class="fas fa-layer-group text-primary" style="margin-right: 6px;"></i>
+                      <span data-i18n="reportExpenseBreakdown">Operating Cost Category Breakdown</span>
+                    </h4>
+                    <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--slate-500);" data-i18n="reportExpenseBreakdownSub">Proportional expenditure across inputs, machinery, fuel, and labor</p>
+                  </div>
+                </div>
+                <div class="table-responsive">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="thCategory">Category</th>
+                        <th data-i18n="thCostInr">Cost (INR)</th>
+                        <th data-i18n="thPercentage">% of Total</th>
+                      </tr>
+                    </thead>
+                    <tbody id="report-expense-tbody">
+                      <!-- Populated dynamically -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Bottom Summary Footer Note -->
+            <div style="margin-top: 20px; padding: 16px 20px; background: var(--slate-50); border: 1px solid var(--slate-200); border-radius: var(--radius-md); font-size: 0.84rem; color: var(--slate-600); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+              <div>
+                <strong data-i18n="reportTotalExpenses">Total Operating Cost:</strong> <strong id="report-total-cost" style="color: var(--slate-900);">₹0</strong> (Crop Inputs + Labor Wages) • Automatically compiled from actual MongoDB records with zero dummy data.
+              </div>
+              <div style="font-size: 0.8rem; color: var(--slate-500);">
+                <i class="fas fa-shield-alt text-success"></i> Strict Farmer Data Isolation Verified
+              </div>
+            </div>
+
+          </div>
+        </div>
         </div>
 
         <!-- TAB: CORRECTION REQUESTS -->
@@ -2964,6 +3152,100 @@
   </div>
 
   <!-- ========================================================================= -->
+  <!-- OFFLINE FARMER MODE & SYNC CENTER MODALS                                  -->
+  <!-- ========================================================================= -->
+
+  <!-- Offline Sync Center Modal -->
+  <div id="modal-offline-sync-center" class="modal-backdrop" style="display: none;">
+    <div class="modal-card modal-card-lg" style="max-width: 850px; width: 95%;">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <div class="modal-header-icon" style="background: rgba(16, 185, 129, 0.15); color: #10b981; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+            <i class="fas fa-arrows-rotate"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" data-i18n="offlineSyncCenter">Offline Mode & Sync Center</h3>
+            <p class="modal-subtitle" data-i18n="offlineSyncCenterSub">Manage offline stored entries and MongoDB cloud synchronization</p>
+          </div>
+        </div>
+        <button class="modal-close-btn btn-modal-cancel"><i class="fas fa-times"></i></button>
+      </div>
+
+      <div class="modal-body" style="padding: 20px;">
+        <!-- Top Status Bar & KPIs -->
+        <div class="sync-kpi-grid">
+          <div class="sync-kpi-card kpi-pending">
+            <div class="sync-kpi-val" id="sync-kpi-pending">0</div>
+            <div class="sync-kpi-lbl" data-i18n="statusPending">Pending Sync</div>
+          </div>
+          <div class="sync-kpi-card kpi-conflict">
+            <div class="sync-kpi-val" id="sync-kpi-conflict">0</div>
+            <div class="sync-kpi-lbl" data-i18n="statusConflict">Conflicts</div>
+          </div>
+          <div class="sync-kpi-card kpi-synced">
+            <div class="sync-kpi-val" id="sync-kpi-synced">0</div>
+            <div class="sync-kpi-lbl" data-i18n="statusSynced">Synced to Cloud</div>
+          </div>
+          <div class="sync-kpi-card kpi-failed">
+            <div class="sync-kpi-val" id="sync-kpi-failed">0</div>
+            <div class="sync-kpi-lbl" data-i18n="statusFailed">Failed</div>
+          </div>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div class="sync-controls-bar">
+          <div class="d-flex gap-2 flex-wrap">
+            <button type="button" id="btn-sync-all-now" class="btn btn-primary btn-sm" onclick="OfflineSync.syncPendingEntries();">
+              <i class="fas fa-cloud-arrow-up"></i> <span data-i18n="syncAllNow">Sync All Pending</span>
+            </button>
+            <button type="button" id="btn-toggle-offline-mode" class="btn btn-outline-secondary btn-sm" onclick="OfflineSync.toggleSimulatedOffline();">
+              <i class="fas fa-toggle-off text-muted"></i> <span data-i18n="simulateOffline">Simulate Offline Mode</span>
+            </button>
+          </div>
+          <div>
+            <button type="button" class="btn btn-outline-danger btn-sm" onclick="OfflineSync.clearSyncedEntries();" title="Remove already-synced history from IndexedDB">
+              <i class="fas fa-broom"></i> <span data-i18n="clearSynced">Clear Synced Logs</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Stored Records List -->
+        <div id="offline-sync-entries-list" class="offline-entries-wrapper">
+          <!-- Populated dynamically by OfflineSync.renderSyncCenterModal() -->
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Conflict Review Modal -->
+  <div id="modal-sync-conflict-review" class="modal-backdrop" style="display: none;">
+    <div class="modal-card modal-card-lg" style="max-width: 800px; width: 95%;">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <div class="modal-header-icon" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+            <i class="fas fa-triangle-exclamation"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" data-i18n="conflictReviewTitle">Sync Conflict Review</h3>
+            <p class="modal-subtitle" data-i18n="conflictReviewSub">A conflict occurred between offline data and existing MongoDB record</p>
+          </div>
+        </div>
+        <button class="modal-close-btn btn-modal-cancel"><i class="fas fa-times"></i></button>
+      </div>
+
+      <div class="modal-body" style="padding: 20px;">
+        <div id="conflict-comparison-content">
+          <!-- Populated dynamically by OfflineSync.openConflictModal() -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
   <!-- MARATHI AI FARMER ASSISTANT (मराठी शेतकरी मदतनीस)                          -->
   <!-- ========================================================================= -->
 
@@ -3064,6 +3346,7 @@
   <!-- Scripts -->
   <script src="js/i18n.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/offlineSync.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/farmer.js"></script>
   <script src="js/worker.js"></script>

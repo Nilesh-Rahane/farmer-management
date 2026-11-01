@@ -6,6 +6,10 @@ const FarmerDashboard = (() => {
   let workersList = [];
   let monthlyChartInstance = null;
   let categoryChartInstance = null;
+  let reportFinancialChartInstance = null;
+  let reportCropChartInstance = null;
+  let reportExpenseChartInstance = null;
+  let currentReportData = null;
 
   const init = async () => {
     bindEvents();
@@ -265,16 +269,58 @@ const FarmerDashboard = (() => {
     if (typeFilterTx) typeFilterTx.addEventListener('change', loadTransactionsTable);
     if (searchFilterTx) searchFilterTx.addEventListener('input', debounce(loadTransactionsTable, 300));
 
-    // Report Period Selector
+    // Report Period Selector & One-Click Report Controls
     const reportPeriodSelect = document.getElementById('report-period-select');
-    if (reportPeriodSelect) reportPeriodSelect.addEventListener('change', loadReports);
+    if (reportPeriodSelect) reportPeriodSelect.addEventListener('change', () => loadReports());
 
-    // Export CSV & Print
+    // One-Click Report Button
+    const btnOneClick = document.getElementById('btn-one-click-report');
+    if (btnOneClick) btnOneClick.addEventListener('click', () => loadReports());
+
+    // Period Quick Filter Pills
+    document.querySelectorAll('.btn-period-pill').forEach((pill) => {
+      pill.addEventListener('click', (e) => {
+        document.querySelectorAll('.btn-period-pill').forEach((p) => p.classList.remove('active'));
+        const targetPill = e.currentTarget;
+        targetPill.classList.add('active');
+        const period = targetPill.dataset.period;
+        const customInputs = document.getElementById('report-custom-range-inputs');
+        if (period === 'custom') {
+          if (customInputs) customInputs.style.display = 'flex';
+        } else {
+          if (customInputs) customInputs.style.display = 'none';
+          loadReports(period);
+        }
+      });
+    });
+
+    // Custom Date Range Apply Button
+    const btnApplyCustom = document.getElementById('btn-apply-custom-report');
+    if (btnApplyCustom) {
+      btnApplyCustom.addEventListener('click', () => {
+        const s = document.getElementById('report-start-date')?.value;
+        const e = document.getElementById('report-end-date')?.value;
+        if (!s && !e) {
+          App.showToast('Please select at least a start or end date', 'warning');
+          return;
+        }
+        loadReports('custom', s, e);
+      });
+    }
+
+    // Export PDF & Excel
+    const btnExportPdf = document.getElementById('btn-export-pdf');
+    if (btnExportPdf) btnExportPdf.addEventListener('click', exportFarmReportPDF);
+
+    const btnExportExcel = document.getElementById('btn-export-excel');
+    if (btnExportExcel) btnExportExcel.addEventListener('click', exportFarmReportExcel);
+
+    // Fallback / Backward compatibility
     const btnExportCSV = document.getElementById('btn-export-csv');
-    if (btnExportCSV) btnExportCSV.addEventListener('click', exportLedgerCSV);
+    if (btnExportCSV) btnExportCSV.addEventListener('click', exportFarmReportExcel);
 
     const btnPrintReport = document.getElementById('btn-print-report');
-    if (btnPrintReport) btnPrintReport.addEventListener('click', () => window.print());
+    if (btnPrintReport) btnPrintReport.addEventListener('click', exportFarmReportPDF);
 
     // Worker Correction Requests Filters & Review Actions
     const corrStatusFilter = document.getElementById('filter-farmer-corr-status');
@@ -732,11 +778,29 @@ const FarmerDashboard = (() => {
   // ==========================================
   const refreshWorkersCache = async () => {
     try {
+      if (window.OfflineSync && !OfflineSync.isOnline()) {
+        const cached = await OfflineSync.getCachedMetadata('workers');
+        if (cached && Array.isArray(cached) && cached.length) {
+          workersList = cached;
+          populateWorkerDropdowns();
+          return;
+        }
+      }
       const res = await API.farmer.getWorkers();
       workersList = res.workers || [];
+      if (window.OfflineSync) {
+        OfflineSync.cacheMetadata('workers', workersList);
+      }
       populateWorkerDropdowns();
     } catch (err) {
       console.error('Error fetching workers list:', err);
+      if (window.OfflineSync) {
+        const cached = await OfflineSync.getCachedMetadata('workers');
+        if (cached && Array.isArray(cached) && cached.length) {
+          workersList = cached;
+          populateWorkerDropdowns();
+        }
+      }
     }
   };
 
@@ -2082,76 +2146,405 @@ const FarmerDashboard = (() => {
   };
 
   // ==========================================
-  // 8. REPORTS & ANALYTICS
+  // 8. ONE-CLICK FARM REPORT & ANALYTICS
   // ==========================================
-  const loadReports = async () => {
+  const renderReportCharts = (reportData) => {
+    if (typeof Chart === 'undefined') return;
+
+    const m = reportData.metrics || {};
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
+    // 1. Financial Health Comparison (Sales vs Costs vs Profit)
+    const finCanvas = document.getElementById('chart-report-financial');
+    if (finCanvas) {
+      if (reportFinancialChartInstance) reportFinancialChartInstance.destroy();
+
+      reportFinancialChartInstance = new Chart(finCanvas, {
+        type: 'bar',
+        data: {
+          labels: [
+            t('reportCropSales', 'Crop Sales'),
+            t('reportFarmExpenses', 'Farm Expenses'),
+            t('reportWorkerWages', 'Worker Wages'),
+            t('reportTotalExpenses', 'Total Cost'),
+            t('reportNetProfitLoss', 'Net Profit/Loss'),
+          ],
+          datasets: [
+            {
+              label: t('thCostInr', 'Amount (INR)'),
+              data: [
+                m.totalSalesRevenue || 0,
+                m.totalCropExpenses || 0,
+                m.totalWagesIncurred || 0,
+                m.totalCost || 0,
+                m.netProfit || 0,
+              ],
+              backgroundColor: [
+                'rgba(16, 185, 129, 0.85)',
+                'rgba(239, 68, 68, 0.8)',
+                'rgba(245, 158, 11, 0.8)',
+                'rgba(100, 116, 139, 0.75)',
+                (m.netProfit || 0) >= 0 ? 'rgba(5, 150, 105, 0.9)' : 'rgba(220, 38, 38, 0.9)',
+              ],
+              borderColor: [
+                '#10b981',
+                '#ef4444',
+                '#f59e0b',
+                '#64748b',
+                (m.netProfit || 0) >= 0 ? '#059669' : '#dc2626',
+              ],
+              borderWidth: 1.5,
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `Amount: ₹${ctx.parsed.y.toLocaleString('en-IN')}`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: (val) => `₹${val.toLocaleString('en-IN')}`,
+              },
+              grid: { color: 'rgba(226, 232, 240, 0.6)' },
+            },
+            x: { grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    // 2. Crop-Wise Performance Breakdown (Revenue vs Costs)
+    const cropCanvas = document.getElementById('chart-report-crops');
+    if (cropCanvas) {
+      if (reportCropChartInstance) reportCropChartInstance.destroy();
+
+      const crops = (reportData.cropPerformance || []).slice(0, 6);
+      const cropLabels = crops.length > 0 ? crops.map((c) => c.cropName) : ['General Farm'];
+      const revData = crops.length > 0 ? crops.map((c) => c.salesRevenue) : [m.totalSalesRevenue || 0];
+      const expData = crops.length > 0 ? crops.map((c) => c.cropExpenses) : [m.totalCropExpenses || 0];
+
+      reportCropChartInstance = new Chart(cropCanvas, {
+        type: 'bar',
+        data: {
+          labels: cropLabels,
+          datasets: [
+            {
+              label: t('thSalesRevenue', 'Sales Revenue (₹)'),
+              data: revData,
+              backgroundColor: 'rgba(16, 185, 129, 0.85)',
+              borderColor: '#10b981',
+              borderRadius: 5,
+            },
+            {
+              label: t('thAllocatedExpenses', 'Allocated Costs (₹)'),
+              data: expData,
+              backgroundColor: 'rgba(239, 68, 68, 0.75)',
+              borderColor: '#ef4444',
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top' },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y.toLocaleString('en-IN')}`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: (val) => `₹${val.toLocaleString('en-IN')}`,
+              },
+              grid: { color: 'rgba(226, 232, 240, 0.6)' },
+            },
+            x: { grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    // 3. Operating Expense Distribution Donut Chart
+    const expCanvas = document.getElementById('chart-report-expenses');
+    if (expCanvas) {
+      if (reportExpenseChartInstance) reportExpenseChartInstance.destroy();
+
+      const expEntries = Object.entries(reportData.expenseSummary || {});
+      if ((m.totalWagesIncurred || 0) > 0) {
+        expEntries.push(['worker_wages', m.totalWagesIncurred]);
+      }
+
+      const labels = expEntries.map(([cat]) =>
+        cat === 'worker_wages'
+          ? t('chartWorkerWagesLabel', 'Worker Wages')
+          : (window.I18n ? I18n.formatCategory(cat) : cat.toUpperCase())
+      );
+      const dataValues = expEntries.map(([, amt]) => amt);
+
+      const bgColors = [
+        '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#ec4899',
+        '#14b8a6', '#f97316', '#64748b', '#06b6d4', '#e11d48'
+      ];
+
+      reportExpenseChartInstance = new Chart(expCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: labels.length > 0 ? labels : ['No Expense Records'],
+          datasets: [
+            {
+              data: dataValues.length > 0 ? dataValues : [1],
+              backgroundColor: labels.length > 0 ? bgColors.slice(0, labels.length) : ['#e2e8f0'],
+              borderWidth: 2,
+              borderColor: '#ffffff',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8 } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')}`,
+              },
+            },
+          },
+        },
+      });
+    }
+  };
+
+  const loadReports = async (overridePeriod = null, customStart = null, customEnd = null) => {
     const reportContainer = document.getElementById('report-metrics-container');
     if (!reportContainer) return;
 
-    const period = document.getElementById('report-period-select')?.value || 'season';
+    let period = overridePeriod;
+    if (!period) {
+      const activePill = document.querySelector('.btn-period-pill.active');
+      period = activePill ? activePill.dataset.period : (document.getElementById('report-period-select')?.value || 'season');
+    }
+
+    let url = `/api/farmer/reports?period=${encodeURIComponent(period)}`;
+    if (period === 'custom') {
+      const start = customStart || document.getElementById('report-start-date')?.value;
+      const end = customEnd || document.getElementById('report-end-date')?.value;
+      if (start) url += `&startDate=${encodeURIComponent(start)}`;
+      if (end) url += `&endDate=${encodeURIComponent(end)}`;
+    }
 
     try {
-      const res = await API.farmer.getReports(`?period=${period}`);
+      const res = await API.farmer.getReports(url.replace('/api/farmer/reports', ''));
+      currentReportData = res;
       const m = res.metrics;
 
       // Populate Report Metric Cards
-      document.getElementById('report-revenue').textContent = `₹${m.totalSalesRevenue.toLocaleString('en-IN')}`;
-      document.getElementById('report-expenses').textContent = `₹${m.totalCropExpenses.toLocaleString('en-IN')}`;
-      document.getElementById('report-wages').textContent = `₹${m.totalWagesIncurred.toLocaleString('en-IN')}`;
-      document.getElementById('report-total-cost').textContent = `₹${m.totalCost.toLocaleString('en-IN')}`;
+      const revEl = document.getElementById('report-revenue');
+      if (revEl) revEl.textContent = `₹${(m.totalSalesRevenue || 0).toLocaleString('en-IN')}`;
+
+      const expEl = document.getElementById('report-expenses');
+      if (expEl) expEl.textContent = `₹${(m.totalCropExpenses || 0).toLocaleString('en-IN')}`;
+
+      const wageEl = document.getElementById('report-wages');
+      if (wageEl) wageEl.textContent = `₹${(m.totalWagesIncurred || 0).toLocaleString('en-IN')}`;
+
+      const costEl = document.getElementById('report-total-cost');
+      if (costEl) costEl.textContent = `₹${(m.totalCost || 0).toLocaleString('en-IN')}`;
+
+      const wagesPaidEl = document.getElementById('report-wages-paid');
+      if (wagesPaidEl) wagesPaidEl.textContent = `₹${(m.totalWagesPaid || 0).toLocaleString('en-IN')}`;
+
+      const wagesPendingEl = document.getElementById('report-wages-pending');
+      if (wagesPendingEl) wagesPendingEl.textContent = `₹${(m.totalWagesPending || 0).toLocaleString('en-IN')}`;
+
+      const salesSubEl = document.getElementById('report-sales-sub');
+      if (salesSubEl) {
+        const qtySold = (res.cropPerformance || []).reduce((acc, c) => acc + (c.quantitySold || 0), 0);
+        salesSubEl.textContent = `${m.salesCount || 0} ${window.I18n ? I18n.t('thTransactions', 'Sales Records') : 'Sales Records'}${qtySold > 0 ? ` • ${qtySold} quintals` : ''}`;
+      }
+
+      const expSubEl = document.getElementById('report-expenses-sub');
+      if (expSubEl) {
+        expSubEl.textContent = `${m.expenseCount || 0} ${window.I18n ? I18n.t('thRecords', 'Input Records') : 'Input Records'} • ${window.I18n ? I18n.t('kpiCropExpensesSub', 'Seeds, fertilizers, fuel, etc.') : 'Seeds, fertilizers, fuel, etc.'}`;
+      }
 
       const netEl = document.getElementById('report-net-profit');
-      if (netEl) {
-        netEl.textContent = `${m.netProfit >= 0 ? '+' : '-'}₹${Math.abs(m.netProfit).toLocaleString('en-IN')}`;
-        netEl.style.color = m.netProfit >= 0 ? 'var(--primary-600)' : 'var(--danger)';
-      }
-      document.getElementById('report-margin').textContent = `${m.profitMargin}%`;
+      const cardProfit = document.getElementById('report-card-profit');
+      const badgeEl = document.getElementById('report-profit-badge');
 
-      // Crop production summary table
+      if (netEl) {
+        const isNetProfitable = m.netProfit >= 0;
+        netEl.textContent = `${isNetProfitable ? '+' : '-'}₹${Math.abs(m.netProfit || 0).toLocaleString('en-IN')}`;
+        netEl.className = `stat-value ${isNetProfitable ? 'profit-positive' : 'profit-negative'}`;
+
+        if (cardProfit) {
+          cardProfit.style.borderLeftColor = isNetProfitable ? 'var(--primary-600)' : '#ef4444';
+        }
+        if (badgeEl) {
+          badgeEl.className = `badge ${isNetProfitable ? 'badge-success' : 'badge-danger'}`;
+          badgeEl.textContent = isNetProfitable
+            ? (window.I18n ? I18n.t('reportNetProfit', 'PROFIT') : 'PROFIT')
+            : (window.I18n ? I18n.t('reportNetLoss', 'LOSS') : 'LOSS');
+        }
+      }
+
+      const marginEl = document.getElementById('report-margin');
+      if (marginEl) marginEl.textContent = `${m.profitMargin || 0}%`;
+
+      // Update Report Metadata Strip
+      const farmMeta = document.getElementById('report-meta-farm');
+      if (farmMeta) farmMeta.textContent = res.farmer?.farmName || (dashboardData?.farm?.farmName || 'My Farm');
+
+      const farmerMeta = document.getElementById('report-meta-farmer');
+      if (farmerMeta) farmerMeta.textContent = res.farmer?.name || (dashboardData?.farmer?.name || 'Farmer Admin');
+
+      const rangeMeta = document.getElementById('report-meta-range');
+      if (rangeMeta) {
+        const s = new Date(res.dateRange?.start).toLocaleDateString('en-IN');
+        const e = new Date(res.dateRange?.end).toLocaleDateString('en-IN');
+        rangeMeta.textContent = `${res.periodLabel || period} (${s} to ${e})`;
+      }
+
+      const timeMeta = document.getElementById('report-meta-time');
+      if (timeMeta) timeMeta.textContent = new Date().toLocaleString('en-IN');
+
+      // Crop-wise Performance Table
       const cropTbody = document.getElementById('report-crops-tbody');
       if (cropTbody) {
-        if (!res.cropSummary || res.cropSummary.length === 0) {
-          cropTbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px;">No harvest sales in selected period.</td></tr>';
+        const cropsList = res.cropPerformance || [];
+        if (cropsList.length === 0) {
+          cropTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--slate-500);">${window.I18n ? I18n.t('noRecords', 'No crop records or harvest sales in selected period.') : 'No crop records or harvest sales in selected period.'}</td></tr>`;
         } else {
-          cropTbody.innerHTML = res.cropSummary
-            .map(
-              (c) => `
+          cropTbody.innerHTML = cropsList
+            .map((c) => {
+              const isProfit = c.netProfit >= 0;
+              const statusClass = c.status === 'profitable' ? 'badge-success' : (c.status === 'loss' ? 'badge-danger' : 'badge-secondary');
+              const statusLabel = window.I18n
+                ? (c.status === 'profitable' ? I18n.t('statusProfitable', 'Profitable') : (c.status === 'loss' ? I18n.t('statusLoss', 'Loss') : I18n.t('statusBreakEven', 'Break Even')))
+                : c.status.toUpperCase();
+
+              return `
               <tr>
-                <td><strong>${c.cropName}</strong></td>
-                <td>${c.quantity} ${c.unit}</td>
-                <td>₹${c.revenue.toLocaleString('en-IN')}</td>
-                <td><strong style="color:var(--success);">₹${Math.round(c.revenue / c.quantity).toLocaleString('en-IN')} / ${c.unit}</strong></td>
+                <td>
+                  <strong style="display:flex; align-items:center; gap:6px;">
+                    <i class="fas fa-seedling text-success" style="font-size:0.8rem;"></i>
+                    ${c.cropName}
+                  </strong>
+                </td>
+                <td>${c.quantitySold > 0 ? `${c.quantitySold.toLocaleString('en-IN')} ${c.unit}` : '<span class="text-muted">-</span>'}</td>
+                <td><strong style="color:var(--primary-700);">₹${(c.salesRevenue || 0).toLocaleString('en-IN')}</strong></td>
+                <td>₹${(c.cropExpenses || 0).toLocaleString('en-IN')}</td>
+                <td>
+                  <strong style="color:${isProfit ? 'var(--primary-600)' : 'var(--danger)'};">
+                    ${isProfit ? '+' : '-'}₹${Math.abs(c.netProfit || 0).toLocaleString('en-IN')}
+                  </strong>
+                </td>
+                <td><strong>${c.profitMargin}%</strong></td>
+                <td><span class="badge ${statusClass}">${statusLabel}</span></td>
               </tr>
-            `
-            )
+            `;
+            })
             .join('');
         }
       }
 
-      // Expense category summary table
+      // Expense Category Summary Table
       const expTbody = document.getElementById('report-expense-tbody');
       if (expTbody) {
         const expEntries = Object.entries(res.expenseSummary || {});
+        if (m.totalWagesIncurred > 0) {
+          expEntries.push(['worker_wages', m.totalWagesIncurred]);
+        }
+
         if (expEntries.length === 0) {
-          expTbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px;">No expenses recorded in period.</td></tr>';
+          expTbody.innerHTML = `<tr><td colspan="3" style="text-align:center; padding:24px; color:var(--slate-500);">${window.I18n ? I18n.t('noRecords', 'No expenses recorded in period.') : 'No expenses recorded in period.'}</td></tr>`;
         } else {
           expTbody.innerHTML = expEntries
-            .map(
-              ([cat, amt]) => `
+            .map(([cat, amt]) => {
+              const formattedCat = cat === 'worker_wages'
+                ? (window.I18n ? I18n.t('chartWorkerWagesLabel', 'Worker Wages') : 'Worker Wages')
+                : (window.I18n ? I18n.formatCategory(cat) : cat.toUpperCase());
+              const pct = m.totalCost > 0 ? ((amt / m.totalCost) * 100).toFixed(1) : 0;
+              return `
               <tr>
-                <td><strong>${cat.toUpperCase()}</strong></td>
+                <td><strong>${formattedCat}</strong></td>
                 <td>₹${amt.toLocaleString('en-IN')}</td>
-                <td>${m.totalCost > 0 ? ((amt / m.totalCost) * 100).toFixed(1) : 0}%</td>
+                <td><strong style="color:var(--slate-700);">${pct}%</strong></td>
               </tr>
-            `
-            )
+            `;
+            })
             .join('');
         }
       }
+
+      // Render Charts
+      renderReportCharts(res);
+
     } catch (err) {
       console.error('Error loading reports:', err);
-      App.showToast('Failed to compile reports', 'error');
+      App.showToast('Failed to compile farm reports', 'error');
     }
+  };
+
+  const exportFarmReportExcel = async () => {
+    try {
+      const activePill = document.querySelector('.btn-period-pill.active');
+      const period = activePill ? activePill.dataset.period : (document.getElementById('report-period-select')?.value || 'season');
+
+      let url = `/api/farmer/reports?format=excel&period=${encodeURIComponent(period)}`;
+      if (period === 'custom') {
+        const s = document.getElementById('report-start-date')?.value;
+        const e = document.getElementById('report-end-date')?.value;
+        if (s) url += `&startDate=${encodeURIComponent(s)}`;
+        if (e) url += `&endDate=${encodeURIComponent(e)}`;
+      }
+
+      const token = localStorage.getItem('farm_ledger_token');
+      const response = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) throw new Error('Failed to download report');
+
+      const blob = await response.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `Farm_Report_${period}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
+
+      App.showToast('Farm Report Excel exported successfully', 'success');
+    } catch (err) {
+      console.error('Export Excel error:', err);
+      App.showToast('Failed to export Farm Report Excel', 'error');
+    }
+  };
+
+  const exportFarmReportPDF = () => {
+    App.showToast('Opening print dialog. Select "Save as PDF" to save report', 'info');
+    setTimeout(() => {
+      window.print();
+    }, 250);
   };
 
   const exportLedgerCSV = async () => {
@@ -2306,23 +2699,50 @@ const FarmerDashboard = (() => {
     const activity = document.getElementById('modal-att-activity').value;
     const notes = document.getElementById('modal-att-notes').value;
 
+    const workerSelect = document.getElementById('modal-att-worker');
+    const workerName = workerSelect && workerSelect.options[workerSelect.selectedIndex] ? workerSelect.options[workerSelect.selectedIndex].text.split('(')[0].trim() : 'Worker';
+
+    const attendancePayload = {
+      workerId,
+      date,
+      status,
+      hoursWorked,
+      customWageRate,
+      cropField,
+      activity,
+      notes,
+    };
+
+    // If offline, store directly in IndexedDB
+    if (window.OfflineSync && !OfflineSync.isOnline()) {
+      try {
+        await OfflineSync.recordOfflineAttendance(attendancePayload, workerName);
+        App.closeModal('modal-attendance');
+        return;
+      } catch (offlineErr) {
+        App.showToast(offlineErr.message || 'Error recording offline attendance', 'error');
+        return;
+      }
+    }
+
     try {
-      const res = await API.farmer.markAttendance({
-        workerId,
-        date,
-        status,
-        hoursWorked,
-        customWageRate,
-        cropField,
-        activity,
-        notes,
-      });
+      const res = await API.farmer.markAttendance(attendancePayload);
 
       App.showToast(res.message || 'Attendance logged successfully', 'success');
       App.closeModal('modal-attendance');
       await loadAttendanceTable();
       await loadSummary();
     } catch (err) {
+      if (err.isNetworkError && window.OfflineSync) {
+        try {
+          await OfflineSync.recordOfflineAttendance(attendancePayload, workerName);
+          App.showToast('Network disconnected. Attendance saved safely offline!', 'warning');
+          App.closeModal('modal-attendance');
+          return;
+        } catch (offlineErr) {
+          console.error('Fallback offline storage error:', offlineErr);
+        }
+      }
       App.showToast(err.message || 'Error marking attendance', 'error');
     }
   };
@@ -2415,22 +2835,46 @@ const FarmerDashboard = (() => {
     const description = document.getElementById('modal-exp-desc').value;
     const paymentMode = document.getElementById('modal-exp-mode').value;
 
+    const expensePayload = {
+      cropName,
+      category,
+      amount,
+      date,
+      vendor,
+      description,
+      paymentMode,
+    };
+
+    // If offline, store directly in IndexedDB
+    if (window.OfflineSync && !OfflineSync.isOnline()) {
+      try {
+        await OfflineSync.recordOfflineExpense(expensePayload);
+        App.closeModal('modal-expense');
+        return;
+      } catch (offlineErr) {
+        App.showToast(offlineErr.message || 'Error recording offline expense', 'error');
+        return;
+      }
+    }
+
     try {
-      const res = await API.farmer.createExpense({
-        cropName,
-        category,
-        amount,
-        date,
-        vendor,
-        description,
-        paymentMode,
-      });
+      const res = await API.farmer.createExpense(expensePayload);
 
       App.showToast(res.message || 'Crop expense logged', 'success');
       App.closeModal('modal-expense');
       await loadExpensesTable();
       await loadSummary();
     } catch (err) {
+      if (err.isNetworkError && window.OfflineSync) {
+        try {
+          await OfflineSync.recordOfflineExpense(expensePayload);
+          App.showToast('Network disconnected. Expense saved safely offline!', 'warning');
+          App.closeModal('modal-expense');
+          return;
+        } catch (offlineErr) {
+          console.error('Fallback offline storage error:', offlineErr);
+        }
+      }
       App.showToast(err.message || 'Error recording expense', 'error');
     }
   };
@@ -2477,6 +2921,35 @@ const FarmerDashboard = (() => {
     let receiptMimeType = '';
     let receiptSize = 0;
 
+    const salePayload = {
+      cropName,
+      variety,
+      saleDate,
+      quantity,
+      unit,
+      unitPrice,
+      buyerName,
+      buyerContact,
+      paymentStatus,
+      amountReceived,
+      notes,
+    };
+
+    // If offline, save draft crop sale safely to IndexedDB
+    if (window.OfflineSync && !OfflineSync.isOnline()) {
+      if (receiptFileInput && receiptFileInput.files && receiptFileInput.files[0]) {
+        App.showToast('Receipt upload requires internet. Sale will be saved as an offline draft.', 'info');
+      }
+      try {
+        await OfflineSync.recordOfflineSale(salePayload);
+        App.closeModal('modal-sale');
+        return;
+      } catch (offlineErr) {
+        App.showToast(offlineErr.message || 'Error recording offline crop sale', 'error');
+        return;
+      }
+    }
+
     const submitBtn = e.target.querySelector('button[type="submit"]');
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -2501,17 +2974,7 @@ const FarmerDashboard = (() => {
       }
 
       const res = await API.farmer.createSale({
-        cropName,
-        variety,
-        saleDate,
-        quantity,
-        unit,
-        unitPrice,
-        buyerName,
-        buyerContact,
-        paymentStatus,
-        amountReceived,
-        notes,
+        ...salePayload,
         receiptUrl,
         receiptFileId,
         receiptOriginalName,
@@ -2525,6 +2988,16 @@ const FarmerDashboard = (() => {
       await loadSalesTable();
       await loadSummary();
     } catch (err) {
+      if (err.isNetworkError && window.OfflineSync) {
+        try {
+          await OfflineSync.recordOfflineSale(salePayload);
+          App.showToast('Network disconnected. Draft crop sale saved safely offline!', 'warning');
+          App.closeModal('modal-sale');
+          return;
+        } catch (offlineErr) {
+          console.error('Fallback offline storage error:', offlineErr);
+        }
+      }
       App.showToast(err.message || 'Error recording crop sale', 'error');
     } finally {
       if (submitBtn) {
@@ -3536,5 +4009,18 @@ const FarmerDashboard = (() => {
     rejectConnection,
     revokeWorkerAccess,
     reconnectWorkerAccess,
+    loadReports,
+    exportFarmReportExcel,
+    exportFarmReportPDF,
+    refreshCurrentView: async () => {
+      try {
+        await loadSummary();
+        await loadAttendanceTable();
+        await loadExpensesTable();
+        await loadSalesTable();
+      } catch (e) {
+        console.error('Refresh view error:', e);
+      }
+    },
   };
 })();

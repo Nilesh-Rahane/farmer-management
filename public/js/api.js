@@ -75,6 +75,9 @@ const API = (() => {
 
       return data;
     } catch (err) {
+      if (!err.status) {
+        err.isNetworkError = true;
+      }
       console.error(`API Error [${endpoint}]:`, err);
       throw err;
     }
@@ -252,6 +255,17 @@ const API = (() => {
           body: JSON.stringify({ query }),
         }),
       getAssistantContext: () => request('/api/farmer/assistant/context'),
+      // Offline Sync endpoints
+      syncOfflineBatch: (entries) =>
+        request('/api/farmer/sync/offline-batch', {
+          method: 'POST',
+          body: JSON.stringify({ entries }),
+        }),
+      resolveConflict: (data) =>
+        request('/api/farmer/sync/resolve-conflict', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
     },
 
     // Worker-specific endpoints

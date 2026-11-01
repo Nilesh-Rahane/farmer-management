@@ -56,6 +56,12 @@ const cropExpenseSchema = new mongoose.Schema(
       enum: ['cash', 'upi', 'bank_transfer', 'credit', 'cheque'],
       default: 'cash',
     },
+    clientTxId: {
+      type: String,
+      trim: true,
+      sparse: true,
+      index: true,
+    },
   },
   {
     timestamps: true,

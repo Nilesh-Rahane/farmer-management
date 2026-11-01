@@ -56,6 +56,12 @@ const attendanceSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    clientTxId: {
+      type: String,
+      trim: true,
+      sparse: true,
+      index: true,
+    },
   },
   {
     timestamps: true,
