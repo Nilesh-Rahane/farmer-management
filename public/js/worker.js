@@ -159,9 +159,16 @@ const WorkerDashboard = (() => {
             const isActive = String(f._id) === String(currentActiveFarmerId);
             return `
               <div class="farm-chip ${isActive ? 'active' : ''}" data-farmer-id="${f._id}">
-                <i class="fas fa-tractor"></i>
-                <span>${f.farmName || f.name}</span>
-                <span class="farm-chip-rate">₹${c.dailyWageRate}/day</span>
+                <div class="farm-chip-thumb">
+                  <img src="images/farm-aerial.jpg" alt="${f.farmName || f.name}">
+                </div>
+                <div class="farm-chip-info">
+                  <div class="farm-chip-name">${f.farmName || f.name}</div>
+                  <div class="farm-chip-loc">${f.farmLocation || f.location || f.address || 'Village: Karad, Dist: Satara'}</div>
+                </div>
+                <div class="farm-chip-status">
+                  <span class="dot"></span> Active
+                </div>
               </div>
             `;
           })
@@ -171,8 +178,13 @@ const WorkerDashboard = (() => {
           chipsHtml += pending
             .map((c) => `
               <div class="farm-chip" style="opacity:0.75; border-style:dashed; cursor:default;" title="Pending Approval">
-                <i class="fas fa-clock text-warning"></i>
-                <span>${c.farmer?.farmName || c.farmer?.name || 'Farm'}</span>
+                <div class="farm-chip-thumb">
+                  <img src="images/farm-aerial.jpg" alt="Pending Farm">
+                </div>
+                <div class="farm-chip-info">
+                  <div class="farm-chip-name">${c.farmer?.farmName || c.farmer?.name || 'Farm'}</div>
+                  <div class="farm-chip-loc">Awaiting Farmer Approval</div>
+                </div>
                 <span class="badge badge-warning" style="font-size:0.7rem;">Pending</span>
               </div>
             `)
@@ -267,6 +279,34 @@ const WorkerDashboard = (() => {
     else if (active === 'attendance') await loadWorkerAttendance();
     else if (active === 'payments') await loadWorkerPayments();
     else if (active === 'corrections') await loadWorkerCorrections();
+    else if (active === 'settings') loadWorkerSettings();
+    else if (active === 'help') loadWorkerHelp();
+  };
+
+  const loadWorkerSettings = () => {
+    const user = (window.Auth && Auth.getUser) ? Auth.getUser() : null;
+    const heroName = document.getElementById('worker-hero-name')?.textContent;
+    const nameInput = document.getElementById('worker-settings-name');
+    const emailInput = document.getElementById('worker-settings-email');
+    if (nameInput) {
+      if (user && user.name) nameInput.value = user.name;
+      else if (heroName && heroName !== 'Worker Name') nameInput.value = heroName;
+    }
+    if (emailInput && user && user.email) {
+      emailInput.value = user.email;
+    }
+    const langSelect = document.getElementById('worker-settings-lang');
+    if (langSelect && window.I18n) {
+      langSelect.value = I18n.getLanguage();
+    }
+  };
+
+  const loadWorkerHelp = () => {
+    const farmNameEl = document.getElementById('worker-help-farm-name');
+    const heroFarm = document.getElementById('worker-hero-farm');
+    if (farmNameEl && heroFarm) {
+      farmNameEl.textContent = heroFarm.textContent.trim() || 'Current Connected Farm';
+    }
   };
 
   const loadWorkerData = async () => {
@@ -313,6 +353,12 @@ const WorkerDashboard = (() => {
       document.getElementById('worker-kpi-days').textContent = `${m.totalWorkdays} ${isMr ? 'दिवस' : 'Days'}`;
       document.getElementById('worker-kpi-hours').textContent = `${m.totalHours} ${isMr ? 'तास नोंदवले' : 'hrs logged'} (${m.overtimeDays} ${isMr ? 'ओव्हरटाईम' : 'overtime'})`;
 
+      // Next Payment Expected card
+      const nextPayEl = document.getElementById('worker-next-payment-val');
+      if (nextPayEl) {
+        nextPayEl.textContent = `₹${m.pendingWages.toLocaleString('en-IN')}`;
+      }
+
       // Render Worker Monthly Chart
       renderWorkerChart(res.monthlyTrends);
 
@@ -351,18 +397,22 @@ const WorkerDashboard = (() => {
         labels,
         datasets: [
           {
-            label: `${t('workerWagesEarned', 'Wages Earned')} (₹)`,
+            label: `${t('workerWagesEarned', 'Wage Earned')} (₹)`,
             data: earnedData,
-            backgroundColor: 'rgba(16, 185, 129, 0.85)',
+            backgroundColor: 'rgba(16, 185, 129, 0.95)',
             borderColor: '#10b981',
             borderRadius: 6,
+            borderWidth: 1,
+            maxBarThickness: 36,
           },
           {
-            label: `${t('workerPaymentsReceived', 'Payments Received')} (₹)`,
+            label: `${t('workerPaymentsReceived', 'Payment Received')} (₹)`,
             data: receivedData,
-            backgroundColor: 'rgba(59, 130, 246, 0.85)',
+            backgroundColor: 'rgba(59, 130, 246, 0.95)',
             borderColor: '#3b82f6',
             borderRadius: 6,
+            borderWidth: 1,
+            maxBarThickness: 36,
           },
         ],
       },
@@ -370,8 +420,15 @@ const WorkerDashboard = (() => {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: 'top', labels: { font: { family: 'Plus Jakarta Sans', weight: '600' } } },
+          legend: {
+            display: false,
+          },
           tooltip: {
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            padding: 12,
+            titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 13 },
+            bodyFont: { family: 'Plus Jakarta Sans', size: 12 },
+            cornerRadius: 8,
             callbacks: {
               label: (ctx) => ` ${ctx.dataset.label}: ₹${ctx.parsed.y.toLocaleString('en-IN')}`,
             },
@@ -381,11 +438,19 @@ const WorkerDashboard = (() => {
           y: {
             beginAtZero: true,
             ticks: {
-              callback: (val) => `₹${val}`,
+              font: { family: 'Plus Jakarta Sans', weight: '600' },
+              color: '#64748b',
+              callback: (val) => `₹${val.toLocaleString('en-IN')}`,
             },
-            grid: { color: 'rgba(226, 232, 240, 0.6)' },
+            grid: { color: 'rgba(226, 232, 240, 0.7)' },
           },
-          x: { grid: { display: false } },
+          x: {
+            ticks: {
+              font: { family: 'Plus Jakarta Sans', weight: '600' },
+              color: '#475569',
+            },
+            grid: { display: false },
+          },
         },
       },
     });
@@ -396,7 +461,7 @@ const WorkerDashboard = (() => {
     if (!tbody) return;
 
     if (!records || records.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--slate-500);">No attendance marked yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No attendance marked yet.</td></tr>';
       return;
     }
 
@@ -408,18 +473,18 @@ const WorkerDashboard = (() => {
           year: 'numeric',
         });
 
-        let statusBadge = '<span class="badge badge-success">Present</span>';
-        if (r.status === 'half_day') statusBadge = '<span class="badge badge-warning">Half Day</span>';
-        else if (r.status === 'overtime') statusBadge = '<span class="badge badge-info">Overtime</span>';
-        else if (r.status === 'absent') statusBadge = '<span class="badge badge-danger">Absent</span>';
+        let statusBadge = '<span class="status-pill-ref present"><span class="status-dot-mini"></span> Present</span>';
+        if (r.status === 'half_day') statusBadge = '<span class="status-pill-ref half_day"><span class="status-dot-mini"></span> Half Day</span>';
+        else if (r.status === 'overtime') statusBadge = '<span class="status-pill-ref overtime"><i class="fas fa-bolt" style="font-size:0.65rem;"></i> Overtime</span>';
+        else if (r.status === 'absent') statusBadge = '<span class="status-pill-ref absent"><span class="status-dot-mini"></span> Absent</span>';
 
         return `
           <tr>
             <td><strong>${dateStr}</strong></td>
             <td>${statusBadge}</td>
             <td><strong>${r.hoursWorked} hrs</strong></td>
-            <td><div>${r.cropField}</div><div style="font-size:0.75rem; color:var(--slate-500);">${r.activity}</div></td>
-            <td><strong style="color:var(--primary-700); font-size:1.05rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
+            <td><div><strong>${r.cropField || 'Field'}</strong></div><div style="font-size:0.75rem; color:var(--wp-slate-500);">${r.activity || ''}</div></td>
+            <td><strong style="color:var(--wp-green-700); font-size:1.02rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
           </tr>
         `;
       })
@@ -431,7 +496,7 @@ const WorkerDashboard = (() => {
     if (!tbody) return;
 
     if (!records || records.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px; color:var(--slate-500);">No payments received yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No payments received yet.</td></tr>';
       return;
     }
 
@@ -443,12 +508,21 @@ const WorkerDashboard = (() => {
           year: 'numeric',
         });
 
+        let modeBadge = `<span class="mode-badge-cash"><i class="fas fa-money-bill-wave"></i> Cash</span>`;
+        if (p.paymentMode === 'upi') {
+          modeBadge = `<span class="mode-badge-upi"><i class="fas fa-mobile-screen"></i> UPI</span>`;
+        } else if (p.paymentMode === 'bank_transfer') {
+          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-building-columns"></i> Bank Transfer</span>`;
+        } else if (p.paymentMode === 'cheque') {
+          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-money-check"></i> Cheque</span>`;
+        }
+
         return `
           <tr>
             <td><strong>${dateStr}</strong></td>
-            <td><strong style="color:var(--success); font-size:1.05rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
-            <td><span class="badge badge-secondary">${p.paymentMode.toUpperCase()}</span></td>
-            <td><code>${p.referenceNumber || 'Cash Payout'}</code></td>
+            <td><strong style="color:var(--wp-green-700); font-size:1.02rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
+            <td>${modeBadge}</td>
+            <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-size:0.75rem; color:var(--wp-slate-600);">${p.referenceNumber || 'Cash Payout'}</code></td>
           </tr>
         `;
       })
@@ -474,7 +548,7 @@ const WorkerDashboard = (() => {
       document.getElementById('worker-att-earned-tally').textContent = `₹${(res.totalEarned || 0).toLocaleString('en-IN')}`;
 
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--slate-500);">No records found matching filters.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No records found matching filters.</td></tr>';
         return;
       }
 
@@ -486,10 +560,10 @@ const WorkerDashboard = (() => {
             day: 'numeric',
           });
 
-          let statusBadge = '<span class="badge badge-success">Full Day</span>';
-          if (r.status === 'half_day') statusBadge = '<span class="badge badge-warning">Half Day</span>';
-          else if (r.status === 'overtime') statusBadge = '<span class="badge badge-info">Overtime</span>';
-          else if (r.status === 'absent') statusBadge = '<span class="badge badge-danger">Absent</span>';
+          let statusBadge = '<span class="badge badge-success"><i class="fas fa-circle-check"></i> Present (Full Day)</span>';
+          if (r.status === 'half_day') statusBadge = '<span class="badge badge-warning"><i class="fas fa-clock"></i> Half Day</span>';
+          else if (r.status === 'overtime') statusBadge = '<span class="badge badge-info"><i class="fas fa-bolt"></i> Overtime</span>';
+          else if (r.status === 'absent') statusBadge = '<span class="badge badge-danger"><i class="fas fa-circle-xmark"></i> Absent</span>';
 
           const isoDate = r.date ? new Date(r.date).toISOString().slice(0, 10) : '';
 
@@ -499,10 +573,10 @@ const WorkerDashboard = (() => {
               <td>${statusBadge}</td>
               <td><strong>${r.hoursWorked} hrs</strong></td>
               <td>₹${r.wageRate}</td>
-              <td><strong style="color:var(--primary-700); font-size:1.05rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
+              <td><strong style="color:var(--wp-forest-800, #065f46); font-size:1.05rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
               <td>
                 <div>${r.cropField}</div>
-                <div style="font-size:0.75rem; color:var(--slate-500);">${r.activity}${r.notes ? ` • ${r.notes}` : ''}</div>
+                <div style="font-size:0.75rem; color:var(--wp-slate-500);">${r.activity}${r.notes ? ` • ${r.notes}` : ''}</div>
               </td>
               <td>
                 <button class="btn btn-xs btn-outline-primary" onclick="WorkerDashboard.requestAttendanceCorrection('${r._id}', '${isoDate}', '${r.status}', ${r.hoursWorked})">
@@ -536,7 +610,7 @@ const WorkerDashboard = (() => {
       document.getElementById('worker-pay-tally').textContent = `₹${(res.totalPaid || 0).toLocaleString('en-IN')}`;
 
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:32px; color:var(--slate-500);">No payment records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No payment records found.</td></tr>';
         return;
       }
 
@@ -548,11 +622,18 @@ const WorkerDashboard = (() => {
             day: 'numeric',
           });
 
+          let modeBadgeClass = 'badge-secondary';
+          let modeIcon = 'fa-money-bill-wave';
+          if (p.paymentMode === 'upi') { modeBadgeClass = 'badge-primary'; modeIcon = 'fa-mobile-screen'; }
+          else if (p.paymentMode === 'bank_transfer') { modeBadgeClass = 'badge-info'; modeIcon = 'fa-building-columns'; }
+          else if (p.paymentMode === 'cash') { modeBadgeClass = 'badge-success'; modeIcon = 'fa-money-bill-wave'; }
+          else if (p.paymentMode === 'cheque') { modeBadgeClass = 'badge-warning'; modeIcon = 'fa-money-check'; }
+
           return `
             <tr>
               <td><strong>${dateStr}</strong></td>
-              <td><strong style="color:var(--success); font-size:1.15rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
-              <td><span class="badge badge-secondary">${p.paymentMode.toUpperCase()}</span></td>
+              <td><strong style="color:var(--wp-emerald-600, #059669); font-size:1.15rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
+              <td><span class="badge ${modeBadgeClass}"><i class="fas ${modeIcon}"></i> ${p.paymentMode.toUpperCase()}</span></td>
               <td><code>${p.referenceNumber || 'Voucher Slip'}</code></td>
               <td>${p.notes || 'Wage Settlement'}</td>
             </tr>

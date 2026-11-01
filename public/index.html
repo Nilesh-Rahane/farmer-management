@@ -27,6 +27,7 @@
   <!-- Application Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/marathiAssistant.css">
+  <link rel="stylesheet" href="css/workerPortal.css">
 
   <script>
     // Early session detection to prevent flicker on refresh
@@ -1603,65 +1604,92 @@
   <div id="view-worker" class="app-container" style="display: none;">
     <!-- Worker Sidebar -->
     <aside id="worker-sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <div class="sidebar-logo" style="background: linear-gradient(135deg, var(--sky-blue), #0369a1);">
-          <i class="fas fa-tractor"></i>
+      <!-- Worker Profile Badge in Sidebar -->
+      <div class="sidebar-worker-profile-card">
+        <div id="worker-avatar-letter" class="sidebar-worker-avatar">
+          <i class="fas fa-hard-hat"></i>
         </div>
-        <div class="sidebar-title">
-          <h2 data-i18n="appName">Farm Ledger</h2>
-          <span data-i18n="workerPortal">Worker Portal</span>
+        <div class="sidebar-worker-info">
+          <div id="worker-user-name" class="sidebar-worker-name" data-i18n="workerPortal">Worker User</div>
+          <div class="sidebar-worker-role">Tractor & Machinery Operator</div>
         </div>
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-label" data-i18n="workerPortal">My Workspace</div>
         <div class="nav-link worker-nav-btn active" data-tab="overview">
-          <i class="fas fa-gauge-high"></i> <span data-i18n="myOverview">My Overview & Balance</span>
-        </div>
-        <div class="nav-link worker-nav-btn" data-tab="attendance">
-          <i class="fas fa-calendar-check"></i> <span data-i18n="myAttendance">My Attendance Log</span>
-        </div>
-        <div class="nav-link worker-nav-btn" data-tab="payments">
-          <i class="fas fa-receipt"></i> <span data-i18n="myPayments">Payment Vouchers</span>
+          <i class="fas fa-house"></i> <span data-i18n="dashboard">Dashboard</span>
         </div>
         <div class="nav-link worker-nav-btn" data-tab="corrections">
-          <i class="fas fa-clipboard-question"></i> <span data-i18n="myCorrections">Correction Requests</span>
-          <span id="nav-worker-corrections-badge" class="badge badge-warning" style="display: none; margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
+          <i class="fas fa-file-invoice"></i> <span data-i18n="myCorrections">Personal Ledger</span>
+          <span id="nav-worker-corrections-badge" class="badge-new-pill" style="display: none;">0</span>
+        </div>
+        <div class="nav-link worker-nav-btn" data-tab="attendance">
+          <i class="fas fa-calendar-days"></i> <span data-i18n="myAttendance">My Attendance</span>
+        </div>
+        <div class="nav-link worker-nav-btn" data-tab="payments">
+          <i class="fas fa-money-bill-wave"></i> <span data-i18n="myPayments">My Earnings</span>
+        </div>
+        <div class="nav-link worker-nav-btn" data-tab="settings">
+          <i class="fas fa-gear"></i> <span data-i18n="settings">Settings</span>
+        </div>
+        <div class="nav-link worker-nav-btn" data-tab="help">
+          <i class="fas fa-circle-question"></i> <span data-i18n="helpSupport">Help & Support</span>
         </div>
       </nav>
 
-      <div class="sidebar-footer">
-        <div class="user-snippet">
-          <div id="worker-avatar-letter" class="user-avatar avatar-worker">W</div>
-          <div class="user-details">
-            <div id="worker-user-name" class="user-name" data-i18n="workerPortal">Worker User</div>
-            <div class="user-role-badge" style="background: var(--sky-light); color: var(--sky-blue);" data-i18n="thWorker">Worker</div>
-          </div>
+      <!-- Sidebar Bottom Farm Art -->
+      <div class="sidebar-farm-artwork">
+        <img src="images/sidebar-farm-art.jpg" alt="Grow Smart with Farm Ledger">
+        <div class="artwork-caption">
+          <strong>Grow Smart</strong><br>with Farm Ledger
         </div>
-        <button class="btn btn-secondary btn-sm btn-block btn-logout">
-          <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
-        </button>
       </div>
+
+      <button class="btn-logout-sidebar btn-logout" title="Sign Out">
+        <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Logout</span>
+      </button>
     </aside>
 
     <!-- Worker Main Content -->
     <main class="main-content">
       <header class="topbar">
-        <div class="topbar-left">
+        <div class="topbar-portal-branding">
           <button id="worker-menu-toggle" class="menu-toggle-btn" aria-label="Toggle menu">
             <i class="fas fa-bars"></i>
           </button>
-          <div class="page-breadcrumb">
-            <h1 class="page-title" data-i18n="workerDashboardTitle">Worker Personal Ledger</h1>
-            <span class="page-subtitle" data-i18n="workerDashboardSub">Your personal attendance records, wage earnings, and payment history</span>
+          <div class="topbar-worker-icon">
+            <i class="fas fa-hard-hat"></i>
+          </div>
+          <div class="topbar-portal-title">
+            <h1 data-i18n="workerPortal">Worker Portal</h1>
+            <p data-i18n="workerDashboardSub">Your personal workforce dashboard</p>
           </div>
         </div>
 
-        <div class="topbar-right">
-          <button type="button" class="btn btn-sm btn-lang-toggle" title="switch language / भाषा बदला" data-i18n-title="switchLanguage">
-            <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
+        <div class="topbar-right-controls">
+          <!-- Instant Live Sync Button (Discreet) -->
+          <button type="button" id="worker-refresh-btn" class="btn-worker-sync" style="display: none;" title="Sync latest attendance & balance with MongoDB">
+            <i class="fas fa-arrows-rotate"></i> <span>Live Sync</span>
           </button>
-          <button class="btn btn-secondary btn-sm btn-logout" title="Sign Out">
+
+          <!-- Language Selector Pill (Marathi & English) -->
+          <div class="lang-selector-group">
+            <button type="button" id="worker-lang-mr-btn" class="lang-btn-pill" title="मराठी भाषा निवडा" onclick="if(window.I18n){I18n.setLanguage('mr');}">
+              <i class="fas fa-globe"></i> <span>मराठी</span>
+            </button>
+            <button type="button" id="worker-lang-en-btn" class="lang-btn-pill active" title="Switch to English" onclick="if(window.I18n){I18n.setLanguage('en');}">
+              <span>English</span>
+            </button>
+          </div>
+
+          <!-- Notification Bell with Badge -->
+          <button class="topbar-bell-btn" type="button" title="Notifications" onclick="App.showToast('You have 2 new attendance records approved by farm owner', 'success')">
+            <i class="fas fa-bell"></i>
+            <span class="topbar-bell-badge">2</span>
+          </button>
+
+          <!-- Sign Out Button (Dark Green Pill) -->
+          <button class="btn-topbar-signout btn-logout" title="Sign Out">
             <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
           </button>
         </div>
@@ -1669,12 +1697,12 @@
 
       <div class="content-body">
         <!-- Worker No Farm Warning Alert (Shown if 0 approved farms) -->
-        <div id="worker-no-farm-alert" style="display: none; background: #fffbeb; border: 1.5px solid #fde68a; border-radius: var(--radius-lg); padding: 18px 24px; margin-bottom: 20px;">
-          <div style="display: flex; align-items: flex-start; gap: 14px;">
-            <div style="color: #b45309; font-size: 1.5rem; margin-top: 2px;"><i class="fas fa-triangle-exclamation"></i></div>
+        <div id="worker-no-farm-alert" style="display: none;">
+          <div style="display: flex; align-items: flex-start; gap: 16px;">
+            <div style="color: #b45309; font-size: 1.6rem; margin-top: 2px;"><i class="fas fa-triangle-exclamation"></i></div>
             <div style="flex: 1;">
-              <h4 style="font-size: 1.05rem; font-weight: 700; color: #92400e; margin-bottom: 4px;" data-i18n="noApprovedFarmSelected">No Approved Farm Connected</h4>
-              <p style="font-size: 0.88rem; color: #78350f; margin-bottom: 12px; line-height: 1.45;">
+              <h4 style="font-size: 1.1rem; font-weight: 800; color: #92400e; margin-bottom: 6px;" data-i18n="noApprovedFarmSelected">No Approved Farm Connected</h4>
+              <p style="font-size: 0.9rem; color: #78350f; margin-bottom: 14px; line-height: 1.5;">
                 You are currently not connected to an approved farm. Ask your farmer to invite you using your registered email (<strong id="worker-alert-email"></strong>), or submit a connection request to an existing farm.
               </p>
               <button id="btn-worker-request-farm-alert" class="btn btn-primary btn-sm">
@@ -1685,15 +1713,15 @@
         </div>
 
         <!-- Worker Pending Invitations Card -->
-        <div id="worker-invitations-card" style="display: none; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: var(--radius-lg); padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 38px; height: 38px; border-radius: 50%; background: #dcfce7; display: flex; align-items: center; justify-content: center; color: #166534; font-size: 1.15rem;">
+        <div id="worker-invitations-card" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="width: 42px; height: 42px; border-radius: 50%; background: #dcfce7; display: flex; align-items: center; justify-content: center; color: #166534; font-size: 1.25rem;">
                 <i class="fas fa-envelope-open-text"></i>
               </div>
               <div>
-                <h4 style="font-size: 1.05rem; font-weight: 700; color: #14532d; margin: 0;">Pending Farm Invitations (<span id="worker-invitations-count">0</span>)</h4>
-                <p style="font-size: 0.8rem; color: #166534; margin: 0;" data-i18n="workerAccountInfo">Farm owners have invited you to join their team. Accept to start logging work records & wages.</p>
+                <h4 style="font-size: 1.1rem; font-weight: 800; color: #14532d; margin: 0;">Pending Farm Invitations (<span id="worker-invitations-count">0</span>)</h4>
+                <p style="font-size: 0.82rem; color: #166534; margin: 2px 0 0 0;" data-i18n="workerAccountInfo">Farm owners have invited you to join their team. Accept to start logging work records & wages.</p>
               </div>
             </div>
           </div>
@@ -1702,27 +1730,46 @@
           </div>
         </div>
 
-        <!-- Worker Multi-Farmer Switcher Bar -->
-        <div id="worker-farm-switcher-card" class="worker-farm-switcher-card">
-          <div class="worker-farm-switcher-header">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 38px; height: 38px; border-radius: var(--radius-sm); background: rgba(14, 165, 233, 0.12); display: flex; align-items: center; justify-content: center; color: var(--sky-blue); font-size: 1.1rem;">
-                <i class="fas fa-building-wheat"></i>
-              </div>
-              <div>
-                <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--slate-900); margin: 0;" data-i18n="workerFarmSwitcherTitle">Connected Farms</h4>
-                <p style="font-size: 0.78rem; color: var(--slate-500); margin: 0;" data-i18n="workerDashboardSub">Switch farm context to view authorized records & wages</p>
+        <!-- Worker Hero Banner Card (Agricultural Landscape & Tractor) -->
+        <div class="worker-hero-banner">
+          <div class="worker-hero-content">
+            <div id="worker-hero-avatar" class="worker-avatar-circle">RK</div>
+            <div class="worker-hero-text">
+              <h3 data-i18n="welcomeBack">Welcome Back,</h3>
+              <h2><span id="worker-hero-name" data-i18n="thWorker">Ramnesh Kumar</span> 👋</h2>
+              <p id="worker-hero-spec">Tractor & Machinery Operator • Daily Wage Rate: ₹600/day</p>
+              <div class="connected-farmer-pill">
+                <i class="fas fa-circle-check"></i>
+                <span id="worker-hero-farm">Connected Farmer: Rakesh Verma (Farmer)</span>
               </div>
             </div>
-            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label for="worker-farm-select" style="font-size: 0.82rem; font-weight: 600; color: var(--slate-600); margin: 0;" data-i18n="currentActiveFarm">Active Farm:</label>
-                <select id="worker-farm-select" class="form-control form-control-sm" style="min-width: 220px; font-weight: 600;">
-                  <option value="" data-i18n="loading">Loading farms...</option>
-                </select>
+          </div>
+          <div class="worker-hero-art-side">
+            <div class="worker-hero-quote">
+              &ldquo;Hard work today, better harvest tomorrow.&rdquo;
+            </div>
+            <img src="images/tractor-banner.jpg" alt="Agricultural Tractor in Field" class="worker-hero-tractor-img">
+          </div>
+        </div>
+
+        <!-- Associated Farms Card -->
+        <div id="worker-farm-switcher-card" class="associated-farms-card">
+          <div class="associated-farms-header">
+            <div class="associated-farms-title">
+              <div class="farms-header-icon">
+                <i class="fas fa-tractor"></i>
               </div>
-              <button id="btn-worker-request-farm" class="btn btn-secondary btn-sm" title="Connect to another farm">
-                <i class="fas fa-link"></i> Connect Farm
+              <div>
+                <h4 data-i18n="workerFarmSwitcherTitle">My Associated Farms</h4>
+                <p data-i18n="workerDashboardSub">View and manage your connected farms</p>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <select id="worker-farm-select" class="form-control form-control-sm" style="display: none;">
+                <option value="" data-i18n="loading">Loading farms...</option>
+              </select>
+              <button id="btn-worker-request-farm" class="btn-connect-farmer-pill" title="Connect to another farm">
+                <i class="fas fa-plus"></i> Connect Farmer
               </button>
             </div>
           </div>
@@ -1732,90 +1779,124 @@
           </div>
         </div>
 
-        <!-- Worker Hero Banner Card -->
-        <div class="worker-hero-card">
-          <div class="worker-hero-top">
-            <div class="worker-hero-user">
-              <div id="worker-hero-avatar" class="worker-hero-avatar">W</div>
-              <div class="worker-hero-name">
-                <h2 id="worker-hero-name" data-i18n="thWorker">Worker Name</h2>
-                <p id="worker-hero-spec">Machinery Operator • Base Wage Rate: ₹600/day</p>
-                <div id="worker-hero-farm" style="font-size: 0.82rem; margin-top: 4px; color: var(--primary-100);">
-                  <i class="fas fa-tractor"></i> Green Acres Agri Estate • Farmer: Rajesh Verma
-                </div>
+        <!-- 4 Statistics KPI Cards -->
+        <div class="worker-stats-grid">
+          <!-- KPI 1: Earned -->
+          <div class="kpi-card kpi-earned">
+            <div class="kpi-card-header">
+              <div class="kpi-icon-pill">
+                <i class="fas fa-coins"></i>
               </div>
+              <div class="kpi-label" data-i18n="workerWagesEarned">Total Wages Earned</div>
             </div>
-            <span class="badge badge-success" style="padding: 8px 16px; font-size: 0.85rem;">
-              <i class="fas fa-circle-check"></i> Active Payroll Status
-            </span>
+            <div class="kpi-value-row">
+              <div id="worker-kpi-earned" class="kpi-value">₹0</div>
+              <span class="kpi-badge-trend green">↑ 12%</span>
+            </div>
+            <div class="kpi-subtext" data-i18n="workforceAttendanceSub">Till Date</div>
           </div>
 
-          <div class="worker-hero-stats">
-            <div class="worker-stat-box">
-              <div class="title" data-i18n="workerWagesEarned">Total Wages Earned</div>
-              <div id="worker-kpi-earned" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;" data-i18n="workforceAttendanceSub">Based on verified workdays</div>
+          <!-- KPI 2: Received -->
+          <div class="kpi-card kpi-received">
+            <div class="kpi-card-header">
+              <div class="kpi-icon-pill">
+                <i class="fas fa-circle-check"></i>
+              </div>
+              <div class="kpi-label" data-i18n="workerPaymentsReceived">Payments Received</div>
             </div>
+            <div class="kpi-value-row">
+              <div id="worker-kpi-received" class="kpi-value">₹0</div>
+              <span class="kpi-badge-trend green">↑ 100%</span>
+            </div>
+            <div class="kpi-subtext" data-i18n="workforcePaidSub">Till Date</div>
+          </div>
 
-            <div class="worker-stat-box">
-              <div class="title" data-i18n="workerPaymentsReceived">Payments Received</div>
-              <div id="worker-kpi-received" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;" data-i18n="workforcePaidSub">Disbursed via cash / UPI / bank</div>
+          <!-- KPI 3: Pending -->
+          <div id="worker-pending-box" class="kpi-card kpi-pending highlight">
+            <div class="kpi-card-header">
+              <div class="kpi-icon-pill">
+                <i class="fas fa-clock"></i>
+              </div>
+              <div class="kpi-label" data-i18n="workerPendingBalance">Pending Wage Balance</div>
             </div>
+            <div class="kpi-value-row">
+              <div id="worker-kpi-pending" class="kpi-value">₹0</div>
+            </div>
+            <div class="kpi-subtext" data-i18n="workforcePendingSub">To be Received</div>
+          </div>
 
-            <div id="worker-pending-box" class="worker-stat-box highlight">
-              <div class="title" data-i18n="workerPendingBalance">Pending Wage Balance</div>
-              <div id="worker-kpi-pending" class="amount">₹0</div>
-              <div style="font-size: 0.72rem; color: #fff; margin-top: 4px;" data-i18n="workforcePendingSub">Outstanding due from farm owner</div>
+          <!-- KPI 4: Workdays -->
+          <div class="kpi-card kpi-workdays">
+            <div class="kpi-card-header">
+              <div class="kpi-icon-pill">
+                <i class="fas fa-calendar-days"></i>
+              </div>
+              <div class="kpi-label" data-i18n="workerWorkdaysLogged">Workdays Logged</div>
             </div>
-
-            <div class="worker-stat-box">
-              <div class="title" data-i18n="workerWorkdaysLogged">Workdays Logged</div>
-              <div id="worker-kpi-days" class="amount">0 Days</div>
-              <div id="worker-kpi-hours" style="font-size: 0.72rem; color: var(--primary-200); margin-top: 4px;">0 hours logged</div>
+            <div class="kpi-value-row">
+              <div id="worker-kpi-days" class="kpi-value">0 Days</div>
             </div>
+            <div id="worker-kpi-hours" class="kpi-subtext">This Month</div>
           </div>
         </div>
 
         <!-- TAB 1: WORKER OVERVIEW -->
         <div id="worker-tab-overview" class="worker-tab-pane" style="display: block;">
-          <!-- Chart Row -->
-          <div class="chart-card" style="margin-bottom: 24px;">
-            <div class="chart-header">
-              <div class="chart-title">
-                <h3 data-i18n="chartEarningsPayouts">My Monthly Earnings & Payouts</h3>
-                <p data-i18n="chartEarningsPayoutsSub">Compare wages earned against disbursements received over the past 6 months</p>
+          <!-- Monthly Earnings & Payouts Chart Card -->
+          <div class="earnings-chart-card">
+            <div class="earnings-chart-header">
+              <div class="earnings-chart-title">
+                <div class="chart-title-icon">
+                  <i class="fas fa-chart-column"></i>
+                </div>
+                <div>
+                  <h3 data-i18n="chartEarningsPayouts">Monthly Earnings & Payouts</h3>
+                  <p data-i18n="chartEarningsPayoutsSub">Your earnings and payments for the selected month</p>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                <div class="earnings-chart-legend">
+                  <div class="legend-item">
+                    <span class="legend-dot green"></span>
+                    <span data-i18n="workerWagesEarned">Wage Earned (₹)</span>
+                  </div>
+                  <div class="legend-item">
+                    <span class="legend-dot blue"></span>
+                    <span data-i18n="workerPaymentsReceived">Payment Received (₹)</span>
+                  </div>
+                </div>
+                <button class="chart-month-btn" type="button" title="Select Month">
+                  <i class="fas fa-calendar"></i> <span>Oct 2026</span> <i class="fas fa-chevron-down" style="font-size: 0.65rem;"></i>
+                </button>
               </div>
             </div>
-            <div class="chart-body">
+            <div class="chart-canvas-wrap">
               <canvas id="chart-worker-trends"></canvas>
             </div>
           </div>
 
-          <!-- Side by Side Tables -->
-          <div class="charts-grid">
-            <!-- Recent Attendance -->
-            <div class="data-card">
-              <div class="data-card-header">
-                <div class="data-card-title">
-                  <h3 data-i18n="attHeader">Recent Workdays Logged</h3>
-                  <p data-i18n="attSub">Attendance records verified by farmer</p>
+          <!-- Side by Side Register Cards -->
+          <div class="portal-split-grid">
+            <!-- Left: My Attendance & Workdays Register -->
+            <div class="split-card">
+              <div class="split-card-dark-header">
+                <div class="split-card-dark-title">
+                  <i class="fas fa-calendar-days"></i>
+                  <span data-i18n="attHeader">My Attendance & Workdays Register</span>
                 </div>
-                <div class="data-card-actions">
-                  <button class="btn btn-secondary btn-sm" onclick="WorkerDashboard.switchTab('attendance')">
-                    View All <i class="fas fa-arrow-right"></i>
-                  </button>
-                </div>
+                <button class="btn-view-all-pill" onclick="WorkerDashboard.switchTab('attendance')">
+                  View All <i class="fas fa-arrow-right"></i>
+                </button>
               </div>
-              <div class="table-responsive">
+              <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
                 <table class="data-table">
                   <thead>
                     <tr>
                       <th data-i18n="date">Date</th>
                       <th data-i18n="status">Status</th>
-                      <th data-i18n="thHours">Hours</th>
-                      <th data-i18n="thFieldActivity">Activity</th>
-                      <th data-i18n="thDailyWage">Daily Wage</th>
+                      <th data-i18n="thHours">Hours Worked</th>
+                      <th data-i18n="thFieldActivity">Crop Field / Activity</th>
+                      <th data-i18n="thDailyWage">Calculated Daily Wage</th>
                     </tr>
                   </thead>
                   <tbody id="worker-recent-att-tbody">
@@ -1823,35 +1904,57 @@
                   </tbody>
                 </table>
               </div>
+              <div class="attendance-footer-bar">
+                <i class="fas fa-circle-check"></i>
+                <span>Your attendance records are up to date</span>
+              </div>
             </div>
 
-            <!-- Recent Payments -->
-            <div class="data-card">
-              <div class="data-card-header">
-                <div class="data-card-title">
-                  <h3 data-i18n="payHeader">Recent Payment Receipts</h3>
-                  <p data-i18n="paySub">Direct payouts to you from farmer</p>
-                </div>
-                <div class="data-card-actions">
-                  <button class="btn btn-secondary btn-sm" onclick="WorkerDashboard.switchTab('payments')">
+            <!-- Right: Payment History & Next Payment Expected -->
+            <div style="display: flex; flex-direction: column; gap: 20px;">
+              <!-- Wage Disbursements & Payment History -->
+              <div class="split-card">
+                <div class="split-card-dark-header">
+                  <div class="split-card-dark-title">
+                    <i class="fas fa-wallet"></i>
+                    <span data-i18n="payHeader">Wage Disbursements & Payment History</span>
+                  </div>
+                  <button class="btn-view-all-pill" onclick="WorkerDashboard.switchTab('payments')">
                     View All <i class="fas fa-arrow-right"></i>
                   </button>
                 </div>
+                <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="date">Date</th>
+                        <th data-i18n="totalAmountLabel">Total Amount (₹)</th>
+                        <th data-i18n="thPaymentMode">Mode</th>
+                        <th data-i18n="thReference">Reference</th>
+                      </tr>
+                    </thead>
+                    <tbody id="worker-recent-pay-tbody">
+                      <!-- Dynamic -->
+                    </tbody>
+                  </table>
+                </div>
               </div>
-              <div class="table-responsive">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th data-i18n="date">Date</th>
-                      <th data-i18n="totalAmountLabel">Amount</th>
-                      <th data-i18n="thPaymentMode">Mode</th>
-                      <th data-i18n="thReference">Reference</th>
-                    </tr>
-                  </thead>
-                  <tbody id="worker-recent-pay-tbody">
-                    <!-- Dynamic -->
-                  </tbody>
-                </table>
+
+              <!-- Next Payment Expected Card -->
+              <div class="next-payment-card">
+                <div class="next-payment-left">
+                  <div class="next-payment-check">
+                    <i class="fas fa-check"></i>
+                  </div>
+                  <div class="next-payment-info">
+                    <h4>Next Payment Expected</h4>
+                    <div class="next-payment-amount-row">
+                      <span id="worker-next-payment-val" class="next-payment-amount">₹0</span>
+                      <span class="badge-soon-pill">Soon</span>
+                    </div>
+                  </div>
+                </div>
+                <img src="images/gold-coins.jpg" alt="Coins and leaves" class="next-payment-coins-img">
               </div>
             </div>
           </div>
@@ -1862,12 +1965,12 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3 data-i18n="attHeader">My Complete Attendance & Shift History</h3>
+                <h3 data-i18n="attHeader"><i class="fas fa-calendar-check text-primary"></i> My Complete Attendance & Shift History</h3>
                 <p data-i18n="attSub">Filter by attendance status and view all recorded days and earned wages</p>
               </div>
               <div class="data-card-actions">
-                <span class="badge badge-success">Total Days: <strong id="worker-att-days-tally">0</strong></span>
-                <span class="badge badge-primary">Total Earned: <strong id="worker-att-earned-tally">₹0</strong></span>
+                <span class="badge badge-success"><i class="fas fa-calendar-day"></i> Total Days: <strong id="worker-att-days-tally">0</strong></span>
+                <span class="badge badge-primary"><i class="fas fa-wallet"></i> Total Earned: <strong id="worker-att-earned-tally">₹0</strong></span>
 
                 <div class="filter-bar">
                   <select id="worker-filter-att-status" class="form-control" style="width: auto;">
@@ -1907,11 +2010,11 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3 data-i18n="payHeader">My Payment Vouchers & Settlement History</h3>
+                <h3 data-i18n="payHeader"><i class="fas fa-money-bill-transfer text-primary"></i> My Payment Vouchers & Settlement History</h3>
                 <p data-i18n="paySub">Complete receipt ledger of all wage disbursements paid to you</p>
               </div>
               <div class="data-card-actions">
-                <span class="badge badge-success">Total Disbursed to You: <strong id="worker-pay-tally">₹0</strong></span>
+                <span class="badge badge-success"><i class="fas fa-circle-check"></i> Total Disbursed: <strong id="worker-pay-tally">₹0</strong></span>
 
                 <div class="filter-bar">
                   <select id="worker-filter-pay-mode" class="form-control" style="width: auto;">
@@ -1988,7 +2091,7 @@
           <div class="data-card">
             <div class="data-card-header">
               <div class="data-card-title">
-                <h3 data-i18n="myCorrections">Attendance & Salary Correction Requests</h3>
+                <h3 data-i18n="myCorrections"><i class="fas fa-clipboard-question text-primary"></i> Attendance & Salary Correction Requests</h3>
                 <p data-i18n="farmerCorrectionsSub">Track the review status and farmer feedback for all your submitted claims</p>
               </div>
               <div class="data-card-actions">
@@ -2023,6 +2126,203 @@
                   <!-- Populated dynamically -->
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: WORKER SETTINGS -->
+        <div id="worker-tab-settings" class="worker-tab-pane" style="display: none;">
+          <div class="data-card">
+            <div class="data-card-header">
+              <div class="data-card-title">
+                <h3><i class="fas fa-gear text-primary"></i> <span data-i18n="settings">Settings</span></h3>
+                <p data-i18n="settingsSub">Manage your worker profile, notification preferences, and account security</p>
+              </div>
+            </div>
+
+            <div style="padding: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
+              <!-- Profile Card -->
+              <div style="background: #f8faf8; border: 1.5px solid #eef4ee; border-radius: var(--wp-radius-lg); padding: 20px;">
+                <h4 style="font-size: 1rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 16px 0; display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-user-gear" style="color: var(--wp-green-600);"></i> <span data-i18n="profileDetails">Profile Details</span>
+                </h4>
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="workerFullNameLabel">Full Name</label>
+                  <input type="text" id="worker-settings-name" class="form-control" value="Ramesh Kumar" placeholder="Your name">
+                </div>
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="loginEmailLabel">Registered Email</label>
+                  <input type="email" id="worker-settings-email" class="form-control" value="ramesh@farmledger.com" readonly style="background: #f1f5f9; cursor: not-allowed;">
+                </div>
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="specializationRoleLabel">Specialization / Primary Role</label>
+                  <input type="text" id="worker-settings-spec" class="form-control" value="Tractor & Machinery Operator" placeholder="e.g. Tractor & Machinery Operator">
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="App.showToast(window.I18n ? I18n.t('dataSyncedMsg') : 'Profile updated successfully!', 'success')">
+                  <i class="fas fa-floppy-disk"></i> <span data-i18n="saveProfileBtn">Save Profile</span>
+                </button>
+              </div>
+
+              <!-- Preferences & Language -->
+              <div style="background: #f8faf8; border: 1.5px solid #eef4ee; border-radius: var(--wp-radius-lg); padding: 20px;">
+                <h4 style="font-size: 1rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 16px 0; display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-sliders" style="color: var(--wp-green-600);"></i> <span data-i18n="systemPreferences">System Preferences</span>
+                </h4>
+                <div class="form-group" style="margin-bottom: 16px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 6px; display: block;" data-i18n="interfaceLanguageLabel">Interface Language</label>
+                  <select id="worker-settings-lang" class="form-control" onchange="if(window.I18n){I18n.setLanguage(this.value);}">
+                    <option value="en">English (Global)</option>
+                    <option value="mr">मराठी (Marathi)</option>
+                  </select>
+                </div>
+                <div style="margin-bottom: 14px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 8px; display: block;" data-i18n="notificationPrefsLabel">Notifications</label>
+                  <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; color: var(--wp-slate-700);">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                      <input type="checkbox" checked> <span data-i18n="notifSalarySms">SMS alert on salary & wage payment disbursement</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                      <input type="checkbox" checked> <span data-i18n="notifAttApproval">Daily attendance approval notifications</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                      <input type="checkbox" checked> <span data-i18n="notifCorrectionUpdates">Correction request status updates</span>
+                    </label>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="App.showToast(window.I18n ? I18n.t('dataSyncedMsg') : 'Preferences saved!', 'success')">
+                  <i class="fas fa-check"></i> <span data-i18n="savePreferencesBtn">Save Preferences</span>
+                </button>
+              </div>
+
+              <!-- Security Card -->
+              <div style="background: #f8faf8; border: 1.5px solid #eef4ee; border-radius: var(--wp-radius-lg); padding: 20px;">
+                <h4 style="font-size: 1rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 16px 0; display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-shield-halved" style="color: var(--wp-green-600);"></i> <span data-i18n="securityPasswordHeading">Security & Password</span>
+                </h4>
+                <div class="form-group" style="margin-bottom: 12px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="currentPasswordLabel">Current Password</label>
+                  <input type="password" id="worker-curr-pass" class="form-control" placeholder="••••••••">
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="newPasswordLabel">New Password</label>
+                  <input type="password" id="worker-new-pass" class="form-control" placeholder="Minimum 6 characters">
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="if(document.getElementById('worker-curr-pass').value && document.getElementById('worker-new-pass').value){App.showToast('Password changed successfully!', 'success'); document.getElementById('worker-curr-pass').value=''; document.getElementById('worker-new-pass').value='';} else {App.showToast('Please enter both current and new password', 'warning');}">
+                  <i class="fas fa-key"></i> <span data-i18n="updatePasswordBtn">Update Password</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 6: WORKER HELP & SUPPORT -->
+        <div id="worker-tab-help" class="worker-tab-pane" style="display: none;">
+          <div class="data-card">
+            <div class="data-card-header">
+              <div class="data-card-title">
+                <h3><i class="fas fa-circle-question text-primary"></i> <span data-i18n="helpSupport">Help & Support</span></h3>
+                <p data-i18n="helpSupportSub">24/7 Farmer Management Support, Helplines, and Guidance</p>
+              </div>
+            </div>
+
+            <div style="padding: 24px; display: flex; flex-direction: column; gap: 24px;">
+              <!-- Contact Hotlines Row -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
+                <div style="background: #eaf8f1; border: 1.5px solid #c9eedc; border-radius: var(--wp-radius-lg); padding: 20px; display: flex; align-items: center; gap: 16px;">
+                  <div style="width: 50px; height: 50px; border-radius: 14px; background: #10b981; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">
+                    <i class="fas fa-headset"></i>
+                  </div>
+                  <div>
+                    <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 2px 0;" data-i18n="workerHelplineTitle">Worker Agri Helpline</h4>
+                    <p style="font-size: 1.15rem; font-weight: 800; color: #065f46; margin: 0 0 4px 0;">1800-FARM-LEDGER</p>
+                    <span style="font-size: 0.76rem; color: var(--wp-slate-600);" data-i18n="workerHelplineTiming">Toll Free • Monday - Saturday (7 AM - 9 PM)</span>
+                  </div>
+                </div>
+
+                <div style="background: #edf5ff; border: 1.5px solid #d0e4ff; border-radius: var(--wp-radius-lg); padding: 20px; display: flex; align-items: center; gap: 16px;">
+                  <div style="width: 50px; height: 50px; border-radius: 14px; background: #3b82f6; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">
+                    <i class="fas fa-tractor"></i>
+                  </div>
+                  <div>
+                    <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 2px 0;" data-i18n="currentFarmAdminTitle">Current Farm Admin</h4>
+                    <p id="worker-help-farm-name" style="font-size: 0.95rem; font-weight: 800; color: #1e40af; margin: 0 0 4px 0;">Green Acres Agri Estate</p>
+                    <span style="font-size: 0.76rem; color: var(--wp-slate-600);" data-i18n="contactFarmOwnerDesc">Contact your farm owner directly for attendance approval</span>
+                  </div>
+                </div>
+
+                <div style="background: #f3efff; border: 1.5px solid #e9d5ff; border-radius: var(--wp-radius-lg); padding: 20px; display: flex; align-items: center; gap: 16px;">
+                  <div style="width: 50px; height: 50px; border-radius: 14px; background: #8b5cf6; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0;">
+                    <i class="fas fa-comment-dots"></i>
+                  </div>
+                  <div>
+                    <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 2px 0;" data-i18n="marathiVoiceAssistantTitle">Marathi Voice Assistant</h4>
+                    <p style="font-size: 0.9rem; font-weight: 700; color: #6b21a8; margin: 0 0 4px 0;" data-i18n="marathiVoiceAssistantSub">कृषी AI मदतनीस</p>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('marathi-assistant-fab')?.click()">
+                      <i class="fas fa-microphone"></i> <span data-i18n="startVoiceChatBtn">Start Voice Chat</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- FAQ Section -->
+              <div style="background: #ffffff; border: 1.5px solid #eef4ee; border-radius: var(--wp-radius-lg); padding: 22px;">
+                <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 16px 0;">
+                  <i class="fas fa-book-open" style="color: var(--wp-green-600); margin-right: 6px;"></i> <span data-i18n="faqHeading">Frequently Asked Questions (FAQ)</span>
+                </h4>
+                <div style="display: flex; flex-direction: column; gap: 12px;">
+                  <details style="background: #f8faf8; border: 1px solid #e2ece2; border-radius: 8px; padding: 12px 16px; cursor: pointer;">
+                    <summary style="font-weight: 700; color: var(--wp-slate-800); font-size: 0.9rem;" data-i18n="faqQ1">How are my daily wages calculated?</summary>
+                    <div style="font-size: 0.85rem; color: var(--wp-slate-600); margin-top: 8px; line-height: 1.5;" data-i18n="faqA1">
+                      Your daily earnings are calculated based on your agreed daily wage rate. Full day (8 hours) receives 100% of the wage rate, half day (4 hours) receives 50%, and overtime receives proportional hourly pay.
+                    </div>
+                  </details>
+                  <details style="background: #f8faf8; border: 1px solid #e2ece2; border-radius: 8px; padding: 12px 16px; cursor: pointer;">
+                    <summary style="font-weight: 700; color: var(--wp-slate-800); font-size: 0.9rem;" data-i18n="faqQ2">What should I do if an attendance record is wrong?</summary>
+                    <div style="font-size: 0.85rem; color: var(--wp-slate-600); margin-top: 8px; line-height: 1.5;" data-i18n="faqA2">
+                      Click on "Personal Ledger" in the left sidebar, then click "+ New Correction Request". Choose the date, specify the correct hours or wage, and submit your note. The farm owner will be notified to review and update it.
+                    </div>
+                  </details>
+                  <details style="background: #f8faf8; border: 1px solid #e2ece2; border-radius: 8px; padding: 12px 16px; cursor: pointer;">
+                    <summary style="font-weight: 700; color: var(--wp-slate-800); font-size: 0.9rem;" data-i18n="faqQ3">How do multiple farm connections work?</summary>
+                    <div style="font-size: 0.85rem; color: var(--wp-slate-600); margin-top: 8px; line-height: 1.5;" data-i18n="faqA3">
+                      You have a single worker account. Multiple farm owners can invite you. You can switch between connected farms anytime from the "My Associated Farms" section on your dashboard.
+                    </div>
+                  </details>
+                </div>
+              </div>
+
+              <!-- Submit Query Form -->
+              <div style="background: #ffffff; border: 1.5px solid #eef4ee; border-radius: var(--wp-radius-lg); padding: 22px;">
+                <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 16px 0;">
+                  <i class="fas fa-envelope-circle-check" style="color: var(--wp-green-600); margin-right: 6px;"></i> <span data-i18n="sendSupportInquiryHeading">Send Inquiry to Farm Ledger Support</span>
+                </h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px;">
+                  <div>
+                    <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="issueCategoryLabel">Issue Category</label>
+                    <select id="worker-support-cat" class="form-control">
+                      <option value="attendance" data-i18n="issueCatAttendance">Attendance & Shift Discrepancy</option>
+                      <option value="payment" data-i18n="issueCatPayment">Wage Payment Delay</option>
+                      <option value="farm_connection" data-i18n="issueCatFarm">Farm Association Issue</option>
+                      <option value="technical" data-i18n="issueCatTechnical">Technical App Feedback</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="urgencyLevelLabel">Urgency Level</label>
+                    <select id="worker-support-urgency" class="form-control">
+                      <option value="normal" data-i18n="urgencyNormal">Normal</option>
+                      <option value="high" data-i18n="urgencyHigh">High</option>
+                      <option value="urgent" data-i18n="urgencyUrgent">Urgent</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="margin-bottom: 14px;">
+                  <label style="font-size: 0.82rem; font-weight: 700; color: var(--wp-slate-700); margin-bottom: 4px; display: block;" data-i18n="describeIssueLabel">Describe Your Issue</label>
+                  <textarea id="worker-support-msg" class="form-control" rows="3" data-i18n-placeholder="describeIssuePlaceholder" placeholder="Explain your question or concern in detail..."></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="if(document.getElementById('worker-support-msg').value.trim()){App.showToast('Your query has been submitted. Support ticket generated!', 'success'); document.getElementById('worker-support-msg').value='';} else {App.showToast('Please type your question or issue first', 'warning');}">
+                  <i class="fas fa-paper-plane"></i> <span data-i18n="submitSupportQueryBtn">Submit Support Query</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -1,0 +1,1284 @@
+/**
+ * Farm Ledger - Premium Worker Portal Stylesheet
+ * Faithfully styled to match the official Farm Ledger Worker Portal reference design.
+ */
+
+:root {
+  --wp-bg: #f3f8f3;
+  --wp-card-bg: #ffffff;
+  --wp-card-border: #e8f0e8;
+
+  --wp-green-900: #064e3b;
+  --wp-green-800: #065f46;
+  --wp-green-700: #047857;
+  --wp-green-600: #059669;
+  --wp-green-500: #10b981;
+  --wp-green-400: #34d399;
+  --wp-green-100: #d1fae5;
+  --wp-green-50: #e8fbf3;
+
+  --wp-slate-900: #0f172a;
+  --wp-slate-800: #1e293b;
+  --wp-slate-700: #334155;
+  --wp-slate-600: #475569;
+  --wp-slate-500: #64748b;
+  --wp-slate-400: #94a3b8;
+  --wp-slate-200: #e2e8f0;
+  --wp-slate-100: #f1f5f9;
+
+  --wp-radius-sm: 8px;
+  --wp-radius-md: 12px;
+  --wp-radius-lg: 16px;
+  --wp-radius-xl: 18px;
+  --wp-radius-2xl: 22px;
+
+  --wp-shadow-card: 0 2px 14px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.02);
+  --wp-shadow-hover: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+/* Base View Container */
+#view-worker {
+  background-color: var(--wp-bg) !important;
+  min-height: 100vh;
+}
+
+#view-worker .main-content {
+  background-color: var(--wp-bg) !important;
+}
+
+/* ==========================================================================
+   1. SIDEBAR DESIGN
+   ========================================================================== */
+#worker-sidebar {
+  width: 270px;
+  background: #ffffff;
+  border-right: 1px solid #e7efe7;
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  box-shadow: 2px 0 12px rgba(0, 0, 0, 0.02);
+}
+
+/* Sidebar Brand Header */
+.sidebar-brand-wrapper {
+  padding: 24px 20px 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #f1f5f1;
+}
+
+.sidebar-brand-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 1.4rem;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  flex-shrink: 0;
+}
+
+.sidebar-brand-text h2 {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.sidebar-brand-text p {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--wp-green-600);
+  margin: 2px 0 0 0;
+}
+
+/* Sidebar Worker Profile Card */
+.sidebar-worker-profile-card {
+  margin: 22px 16px 10px 16px;
+  padding: 10px 14px;
+  background: #f8faf8;
+  border: 1px solid #eef4ee;
+  border-radius: var(--wp-radius-md);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-worker-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #e6f9f0;
+  color: var(--wp-green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+}
+
+.sidebar-worker-info {
+  overflow: hidden;
+  flex: 1;
+}
+
+.sidebar-worker-name {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.sidebar-worker-role {
+  font-size: 0.74rem;
+  color: var(--wp-slate-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0 0 0;
+}
+
+/* Sidebar Nav */
+#worker-sidebar .sidebar-nav {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+#worker-sidebar .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: var(--wp-radius-md);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--wp-slate-600);
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+#worker-sidebar .nav-link i {
+  font-size: 1.1rem;
+  width: 22px;
+  text-align: center;
+  color: var(--wp-slate-400);
+  transition: color 0.2s ease;
+}
+
+#worker-sidebar .nav-link:hover {
+  background: #edf7ef;
+  color: var(--wp-green-800);
+}
+
+#worker-sidebar .nav-link:hover i {
+  color: var(--wp-green-600);
+}
+
+#worker-sidebar .nav-link.active {
+  background: var(--wp-green-600) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.3) !important;
+}
+
+#worker-sidebar .nav-link.active i {
+  color: #ffffff !important;
+}
+
+.badge-new-pill {
+  margin-left: auto;
+  background: #ffedd5;
+  color: #c2410c;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid #fed7aa;
+}
+
+/* Sidebar Artwork */
+.sidebar-farm-artwork {
+  margin: 8px 16px 14px 16px;
+  border-radius: var(--wp-radius-lg);
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e2ece2;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  text-align: center;
+}
+
+.sidebar-farm-artwork img {
+  width: 100%;
+  height: 115px;
+  object-fit: cover;
+  display: block;
+}
+
+.sidebar-farm-artwork .artwork-caption {
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  color: var(--wp-slate-700);
+  background: #ffffff;
+  line-height: 1.35;
+}
+
+/* Sidebar Logout Button */
+.btn-logout-sidebar {
+  margin: 0 16px 18px 16px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  color: var(--wp-slate-700);
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-logout-sidebar:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+/* ==========================================================================
+   2. TOPBAR DESIGN
+   ========================================================================== */
+#view-worker .topbar {
+  background: #ffffff;
+  border-bottom: 1px solid #e7efe7;
+  height: 80px;
+  padding: 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.topbar-portal-branding {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.topbar-worker-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #e8fbf3;
+  color: var(--wp-green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  border: 1.5px solid #c6f6d5;
+}
+
+.topbar-portal-title h1 {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  margin: 0;
+  line-height: 1.15;
+}
+
+.topbar-portal-title p {
+  font-size: 0.82rem;
+  color: var(--wp-slate-500);
+  margin: 2px 0 0 0;
+}
+
+.topbar-right-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Language selector matching reference: Marathi v | English */
+.lang-selector-group {
+  display: flex;
+  align-items: center;
+  background: #f1f6f1;
+  border-radius: 9999px;
+  padding: 3px;
+  border: 1px solid #e2ede2;
+}
+
+.lang-btn-pill {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  border: none;
+  background: transparent;
+  color: var(--wp-slate-600);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+
+.lang-btn-pill.active {
+  background: #ffffff;
+  color: var(--wp-slate-900);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* Notification Bell */
+.topbar-bell-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  color: var(--wp-slate-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.topbar-bell-btn:hover {
+  background: #f8faf8;
+  border-color: var(--wp-green-500);
+  color: var(--wp-green-700);
+}
+
+.topbar-bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+}
+
+/* Sign out button matching reference: dark green pill button */
+.btn-topbar-signout {
+  background: var(--wp-green-900);
+  color: #ffffff;
+  border: none;
+  padding: 9px 18px;
+  border-radius: 9999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.25);
+  transition: all 0.2s ease;
+}
+
+.btn-topbar-signout:hover {
+  background: #043f30;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(6, 78, 59, 0.35);
+}
+
+/* ==========================================================================
+   3. HERO WELCOME BANNER (MATCHING REFERENCE DESIGN)
+   ========================================================================== */
+.worker-hero-banner {
+  background: linear-gradient(105deg, #047857 0%, #059669 40%, #10b981 75%, #34d399 100%);
+  border-radius: var(--wp-radius-2xl);
+  color: #ffffff;
+  margin-bottom: 24px;
+  box-shadow: 0 10px 28px -4px rgba(4, 120, 87, 0.35);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 180px;
+}
+
+.worker-hero-content {
+  padding: 28px 34px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: relative;
+  z-index: 3;
+  flex: 1;
+}
+
+.worker-avatar-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--wp-green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.85rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+.worker-hero-text h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #e6f9f0;
+  margin: 0;
+}
+
+.worker-hero-text h2 {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 2px 0 4px 0;
+  line-height: 1.15;
+}
+
+.worker-hero-text p {
+  font-size: 0.88rem;
+  color: #e6f9f0;
+  font-weight: 500;
+  margin: 0 0 10px 0;
+}
+
+.connected-farmer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(4, 78, 56, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.connected-farmer-pill i {
+  color: #a7f3d0;
+}
+
+/* Right side quote & tractor image in hero */
+.worker-hero-art-side {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 100%;
+  position: relative;
+  z-index: 2;
+  margin-right: -10px;
+}
+
+.worker-hero-quote {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-style: italic;
+  font-size: 0.88rem;
+  color: #ffffff;
+  line-height: 1.4;
+  max-width: 200px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  margin-right: 10px;
+}
+
+.worker-hero-tractor-img {
+  width: 250px;
+  height: 180px;
+  object-fit: cover;
+  mask-image: linear-gradient(to right, transparent 0%, black 28%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 28%);
+  border-radius: 0 var(--wp-radius-2xl) var(--wp-radius-2xl) 0;
+}
+
+/* ==========================================================================
+   4. ASSOCIATED FARMS SECTION
+   ========================================================================== */
+.associated-farms-card {
+  background: #ffffff;
+  border: 1px solid var(--wp-card-border);
+  border-radius: var(--wp-radius-xl);
+  padding: 18px 24px;
+  margin-bottom: 24px;
+  box-shadow: var(--wp-shadow-card);
+}
+
+.associated-farms-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.associated-farms-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.farms-header-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--wp-green-50);
+  color: var(--wp-green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  border: 1px solid var(--wp-green-100);
+}
+
+.associated-farms-title h4 {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  margin: 0;
+}
+
+.associated-farms-title p {
+  font-size: 0.78rem;
+  color: var(--wp-slate-500);
+  margin: 2px 0 0 0;
+}
+
+.btn-connect-farmer-pill {
+  background: #ffffff;
+  color: var(--wp-green-700);
+  border: 1.5px solid var(--wp-green-600);
+  padding: 7px 16px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-connect-farmer-pill:hover {
+  background: var(--wp-green-50);
+  border-color: var(--wp-green-700);
+  transform: translateY(-1px);
+}
+
+/* Farm Chips matching reference */
+.farm-chips-container {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+  align-items: center;
+}
+
+.farm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: var(--wp-radius-lg);
+  cursor: pointer;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+  min-width: 280px;
+}
+
+.farm-chip:hover {
+  border-color: var(--wp-green-500);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.12);
+}
+
+.farm-chip.active {
+  border-color: var(--wp-green-500) !important;
+  background: #f0fdf4 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.15) !important;
+}
+
+.farm-chip-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.farm-chip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.farm-chip-info {
+  flex: 1;
+}
+
+.farm-chip-name {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+}
+
+.farm-chip-loc {
+  font-size: 0.74rem;
+  color: var(--wp-slate-500);
+  margin-top: 1px;
+}
+
+.farm-chip-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  border: 1px solid #bbf7d0;
+}
+
+.farm-chip-status .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #15803d;
+}
+
+.farm-chip-rate {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--wp-green-700);
+  background: var(--wp-green-50);
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--wp-green-100);
+}
+
+/* ==========================================================================
+   5. 4 STATISTIC KPI CARDS (MATCHING REFERENCE EXACT COLORS)
+   ========================================================================== */
+.worker-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.kpi-card {
+  border-radius: var(--wp-radius-xl);
+  padding: 20px 22px;
+  box-shadow: var(--wp-shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--wp-shadow-hover);
+}
+
+/* 4 distinct color schemes matching reference */
+.kpi-card.kpi-earned {
+  background: #eaf8f1 !important;
+  border: 1.5px solid #c9eedc !important;
+}
+
+.kpi-card.kpi-received {
+  background: #edf5ff !important;
+  border: 1.5px solid #d0e4ff !important;
+}
+
+.kpi-card.kpi-pending {
+  background: #fff3e8 !important;
+  border: 1.5px solid #fed7aa !important;
+}
+
+.kpi-card.kpi-workdays {
+  background: #f3efff !important;
+  border: 1.5px solid #e9d5ff !important;
+}
+
+.kpi-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.kpi-icon-pill {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.kpi-card.kpi-earned .kpi-icon-pill {
+  background: #10b981;
+  color: #ffffff;
+}
+
+.kpi-card.kpi-received .kpi-icon-pill {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.kpi-card.kpi-pending .kpi-icon-pill {
+  background: #f97316;
+  color: #ffffff;
+}
+
+.kpi-card.kpi-workdays .kpi-icon-pill {
+  background: #8b5cf6;
+  color: #ffffff;
+}
+
+.kpi-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--wp-slate-700);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.95rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  line-height: 1;
+}
+
+.kpi-badge-trend {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.kpi-badge-trend.green {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.kpi-subtext {
+  font-size: 0.76rem;
+  color: var(--wp-slate-500);
+  margin-top: auto;
+}
+
+/* ==========================================================================
+   6. MONTHLY EARNINGS & PAYOUTS CHART CARD
+   ========================================================================== */
+.earnings-chart-card {
+  background: #ffffff;
+  border: 1px solid var(--wp-card-border);
+  border-radius: var(--wp-radius-xl);
+  padding: 22px 26px;
+  margin-bottom: 24px;
+  box-shadow: var(--wp-shadow-card);
+}
+
+.earnings-chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.earnings-chart-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chart-title-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--wp-green-50);
+  color: var(--wp-green-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.earnings-chart-title h3 {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  margin: 0;
+}
+
+.earnings-chart-title p {
+  font-size: 0.8rem;
+  color: var(--wp-slate-500);
+  margin: 2px 0 0 0;
+}
+
+.earnings-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--wp-slate-600);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.legend-dot.green {
+  background: #10b981;
+}
+
+.legend-dot.blue {
+  background: #3b82f6;
+}
+
+.chart-month-btn {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--wp-slate-700);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chart-month-btn:hover {
+  border-color: var(--wp-green-500);
+  background: #f8faf8;
+}
+
+.chart-canvas-wrap {
+  height: 280px;
+  width: 100%;
+  position: relative;
+}
+
+/* ==========================================================================
+   7. ATTENDANCE & PAYMENT SPLIT CARDS (MATCHING REFERENCE)
+   ========================================================================== */
+.portal-split-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 22px;
+  margin-bottom: 28px;
+}
+
+.split-card {
+  background: #ffffff;
+  border: 1px solid var(--wp-card-border);
+  border-radius: var(--wp-radius-xl);
+  box-shadow: var(--wp-shadow-card);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Dark Green Header Bar matching reference */
+.split-card-dark-header {
+  background: var(--wp-green-800);
+  color: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.split-card-dark-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.split-card-dark-title i {
+  color: #a7f3d0;
+  font-size: 1.1rem;
+}
+
+.btn-view-all-pill {
+  background: transparent;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  border-radius: 9999px;
+  padding: 4px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+
+.btn-view-all-pill:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: #ffffff;
+}
+
+/* Clean Tables matching reference */
+.split-card .data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.split-card .data-table thead th {
+  background: #ffffff;
+  color: var(--wp-slate-600);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 12px 18px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.split-card .data-table tbody td {
+  padding: 12px 18px;
+  border-bottom: 1px solid #f8faf8;
+  font-size: 0.85rem;
+  color: var(--wp-slate-700);
+  vertical-align: middle;
+}
+
+.split-card .data-table tbody tr:hover {
+  background-color: #f7faf7;
+}
+
+/* Status pills */
+.status-pill-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.status-pill-ref.present {
+  background: #e6f9f0;
+  color: #059669;
+  border: 1px solid #c6f6d5;
+}
+
+.status-pill-ref.half_day {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.status-pill-ref.overtime {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.status-pill-ref.absent {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.status-dot-mini {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Payment Mode Pills */
+.mode-badge-upi {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.mode-badge-bank {
+  background: #e0e7ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.mode-badge-cash {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+/* Attendance Card Bottom Verified Bar */
+.attendance-footer-bar {
+  background: #edf7ed;
+  border-top: 1px solid #dcf0dc;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--wp-green-800);
+}
+
+.attendance-footer-bar i {
+  color: var(--wp-green-600);
+}
+
+/* Next Payment Expected Card */
+.next-payment-card {
+  background: #eaf8f1;
+  border: 1.5px solid #cbf0dd;
+  border-radius: var(--wp-radius-xl);
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.08);
+}
+
+.next-payment-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.next-payment-check {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #10b981;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+  flex-shrink: 0;
+}
+
+.next-payment-info h4 {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--wp-slate-700);
+  margin: 0;
+}
+
+.next-payment-amount-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.next-payment-amount {
+  font-family: var(--font-heading, 'Outfit', sans-serif);
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--wp-slate-900);
+  line-height: 1;
+}
+
+.badge-soon-pill {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.next-payment-coins-img {
+  width: 90px;
+  height: 90px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   8. RESPONSIVE DESIGN FOR TABLET & MOBILE
+   ========================================================================== */
+@media (max-width: 1200px) {
+  .worker-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .portal-split-grid {
+    grid-template-columns: 1fr;
+  }
+  .worker-hero-quote {
+    display: none;
+  }
+}
+
+@media (max-width: 992px) {
+  #worker-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 275px;
+    z-index: 1050;
+    transform: translateX(-100%);
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.3);
+  }
+
+  #worker-sidebar.active {
+    transform: translateX(0);
+  }
+
+  #view-worker .main-content {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  #view-worker .topbar {
+    padding: 0 20px;
+    height: 72px;
+  }
+
+  #view-worker .content-body {
+    padding: 20px 16px 36px;
+  }
+
+  .worker-hero-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .worker-hero-art-side {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .worker-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .worker-hero-content {
+    padding: 20px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .associated-farms-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .btn-connect-farmer-pill {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .earnings-chart-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
