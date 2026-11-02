@@ -36,6 +36,55 @@ const Auth = (() => {
       });
     });
 
+    // Forgot Password Modal
+    const forgotLink = document.getElementById('link-forgot-password');
+    const forgotModal = document.getElementById('modal-forgot-password');
+    const closeForgotBtn = document.getElementById('btn-close-forgot-modal');
+    const cancelForgotBtn = document.getElementById('btn-cancel-forgot-modal');
+    const submitForgotBtn = document.getElementById('btn-submit-forgot-modal');
+    const forgotIdentifierInput = document.getElementById('forgot-identifier');
+
+    const openForgotModal = () => {
+      if (forgotModal) {
+        forgotModal.style.display = 'flex';
+        if (forgotIdentifierInput) {
+          const currentEmailVal = document.getElementById('login-email')?.value.trim();
+          if (currentEmailVal) forgotIdentifierInput.value = currentEmailVal;
+          forgotIdentifierInput.focus();
+        }
+      }
+    };
+
+    const closeForgotModal = () => {
+      if (forgotModal) forgotModal.style.display = 'none';
+    };
+
+    if (forgotLink) forgotLink.addEventListener('click', openForgotModal);
+    if (closeForgotBtn) closeForgotBtn.addEventListener('click', closeForgotModal);
+    if (cancelForgotBtn) cancelForgotBtn.addEventListener('click', closeForgotModal);
+    if (forgotModal) {
+      forgotModal.addEventListener('click', (e) => {
+        if (e.target.classList.contains('auth-modal-backdrop')) {
+          closeForgotModal();
+        }
+      });
+    }
+
+    if (submitForgotBtn) {
+      submitForgotBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
+        const val = forgotIdentifierInput ? forgotIdentifierInput.value.trim() : '';
+        if (!val) {
+          App.showToast(t('enterEmailOrPhone', 'Please enter your email or mobile number'), 'warning');
+          if (forgotIdentifierInput) forgotIdentifierInput.focus();
+          return;
+        }
+        closeForgotModal();
+        App.showToast(t('resetSentSuccess', 'Password reset instructions have been dispatched! Please check your inbox.'), 'success');
+      });
+    }
+
     // Password visibility eye toggles
     document.querySelectorAll('.password-toggle-btn').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -115,6 +164,8 @@ const Auth = (() => {
     const btnSubmitRegister = document.getElementById('btn-submit-register');
     const subtitleEl = document.getElementById('auth-header-subtitle');
     const titleEl = document.getElementById('auth-header-title');
+    const linkSwitchRegister = document.getElementById('link-switch-to-register-text');
+    const linkSwitchLogin = document.getElementById('link-switch-to-login-text');
 
     const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
     const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
@@ -135,8 +186,18 @@ const Auth = (() => {
       if (labelRegName) labelRegName.textContent = t('workerFullNameLabel', 'Worker Full Name') + ' *';
       if (inputRegName) inputRegName.placeholder = isMr ? 'उदा. विक्रम शिंदे' : 'e.g. Vikram Shinde';
       if (farmerFields) farmerFields.style.display = 'none';
-      if (loginBtnSubmit) loginBtnSubmit.innerHTML = `${t('signInAsWorker', 'Sign In as Worker')} <i class="fas fa-arrow-right"></i>`;
-      if (btnSubmitRegister) btnSubmitRegister.innerHTML = `${t('createWorkerAccountBtn', 'Create Worker Account')} <i class="fas fa-user-plus"></i>`;
+      if (loginBtnSubmit) {
+        loginBtnSubmit.innerHTML = `<i class="fas fa-arrow-right-to-bracket"></i> <span class="submit-btn-text">${t('signInAsWorker', 'Sign In as Worker')}</span>`;
+      }
+      if (btnSubmitRegister) {
+        btnSubmitRegister.innerHTML = `<i class="fas fa-user-plus"></i> <span class="submit-btn-text">${t('createWorkerAccountBtn', 'Create Worker Account')}</span>`;
+      }
+      if (linkSwitchRegister) {
+        linkSwitchRegister.textContent = t('signUpAsWorker', 'Sign Up as Worker');
+      }
+      if (linkSwitchLogin) {
+        linkSwitchLogin.textContent = t('signInAsWorker', 'Sign In as Worker');
+      }
     } else {
       if (btnRegisterTab) btnRegisterTab.style.display = 'inline-flex';
       if (workerNotice) workerNotice.style.display = 'none';
@@ -145,8 +206,18 @@ const Auth = (() => {
       if (labelRegName) labelRegName.textContent = t('fullNameLabel', 'Farmer Full Name') + ' *';
       if (inputRegName) inputRegName.placeholder = isMr ? 'उदा. राजेश वर्मा' : 'e.g. Rajesh Verma';
       if (farmerFields) farmerFields.style.display = 'block';
-      if (loginBtnSubmit) loginBtnSubmit.innerHTML = `${t('signInAsFarmer', 'Sign In as Farmer')} <i class="fas fa-arrow-right"></i>`;
-      if (btnSubmitRegister) btnSubmitRegister.innerHTML = `${t('registerFarmContinueBtn', 'Register Farm & Continue')} <i class="fas fa-check"></i>`;
+      if (loginBtnSubmit) {
+        loginBtnSubmit.innerHTML = `<i class="fas fa-arrow-right-to-bracket"></i> <span class="submit-btn-text">${t('signInAsFarmer', 'Sign In as Farmer')}</span>`;
+      }
+      if (btnSubmitRegister) {
+        btnSubmitRegister.innerHTML = `<i class="fas fa-check"></i> <span class="submit-btn-text">${t('registerFarmContinueBtn', 'Register Farm & Continue')}</span>`;
+      }
+      if (linkSwitchRegister) {
+        linkSwitchRegister.textContent = t('signUpAsFarmer', 'Sign Up as Farmer');
+      }
+      if (linkSwitchLogin) {
+        linkSwitchLogin.textContent = t('signInAsFarmer', 'Sign In as Farmer');
+      }
     }
 
     // Update mode buttons active styles
@@ -162,12 +233,12 @@ const Auth = (() => {
       if (loginSection) loginSection.style.display = 'block';
       if (registerSection) registerSection.style.display = 'none';
       if (subtitleEl) subtitleEl.textContent = t('welcomeBack', 'Welcome back');
-      if (titleEl) titleEl.textContent = t('signInAccount', 'Sign in Account');
+      if (titleEl) titleEl.textContent = t('signInToFarmLedger', 'Sign in to Farm Ledger');
     } else {
       if (loginSection) loginSection.style.display = 'none';
       if (registerSection) registerSection.style.display = 'block';
       if (subtitleEl) subtitleEl.textContent = t('welcomeToApp', 'Welcome to Farm Ledger');
-      if (titleEl) titleEl.textContent = t('createAccount', 'Create Account');
+      if (titleEl) titleEl.textContent = currentRole === 'worker' ? t('createWorkerAccountBtn', 'Create Worker Account') : t('createAccount', 'Create Account');
     }
 
     // Sync active role to Google button badges

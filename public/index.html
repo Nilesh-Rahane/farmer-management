@@ -75,252 +75,364 @@
   <!-- 1. AUTHENTICATION VIEW (Farmer & Worker Login / Register)                 -->
   <!-- ========================================================================= -->
   <div id="view-auth" class="auth-wrapper" style="display: flex;">
-    
-    <!-- LEFT PANE: Large Agriculture Hero Image with Dark Green Overlay & Branding -->
-    <div class="auth-left-pane">
-      <div class="auth-left-overlay"></div>
-      
-      <!-- Top-Left Branding (Existing Application Identity) -->
-      <div class="auth-left-branding">
-        <div class="auth-brand-badge">
-          <i class="fas fa-seedling"></i>
-        </div>
-        <div class="auth-brand-info">
-          <h1 class="auth-brand-title" data-i18n="appName">Farm Ledger</h1>
-          <span class="auth-brand-tag" data-i18n="appSubtitle">Agricultural ERP & Wage System</span>
-        </div>
-      </div>
 
-      <!-- Bottom Caption / Feature Highlight on Left Pane -->
-      <div class="auth-left-footer">
-        <div class="auth-left-badge">
-          <i class="fas fa-leaf"></i> <span data-i18n="smartAgriPlatform">Smart Agriculture Platform</span>
-        </div>
-        <p class="auth-left-desc" data-i18n="smartAgriPlatformDesc">Empowering farmers and agricultural workers with unified crop records, attendance, and instant wage ledgers.</p>
-      </div>
+    <!-- Floating Top-Right Language Switcher -->
+    <div class="auth-floating-topbar">
+      <button type="button" class="btn btn-sm btn-lang-toggle auth-lang-btn" title="switch language / भाषा बदला" data-i18n-title="switchLanguage">
+        <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
+      </button>
     </div>
 
-    <!-- RIGHT PANE: Bright Green Background with Large White Auth Card -->
-    <div class="auth-right-pane">
+    <!-- MAIN TWO-PANEL UNIFIED CARD CONTAINER -->
+    <div class="auth-main-card">
       
-      <!-- Top Language Switcher -->
-      <div class="auth-right-topbar">
-        <button type="button" class="btn btn-sm btn-lang-toggle auth-lang-btn" title="switch language / भाषा बदला" data-i18n-title="switchLanguage">
-          <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
-        </button>
-      </div>
-
-      <!-- WHITE AUTH CARD (Rounded corners, modern elevation) -->
-      <div class="auth-card">
-        
-        <!-- Header Text -->
-        <div class="auth-card-header">
-          <p class="auth-card-welcome" id="auth-header-subtitle" data-i18n="welcomeBack">Welcome back</p>
-          <h2 class="auth-card-heading" id="auth-header-title" data-i18n="signInAccount">Sign in Account</h2>
-        </div>
-
-        <!-- Role Selector Tabs (Farmer Portal vs Worker Portal) -->
-        <div class="auth-role-tabs">
-          <button type="button" id="tab-role-farmer" class="role-tab-btn active">
-            <i class="fas fa-hat-cowboy"></i> <span data-i18n="farmerPortal">Farmer Portal</span>
-          </button>
-          <button type="button" id="tab-role-worker" class="role-tab-btn">
-            <i class="fas fa-user-gear"></i> <span data-i18n="workerPortal">Worker Portal</span>
-          </button>
-        </div>
-
-        <!-- Mode Selector Tabs (Preserved in DOM for seamless JS state) -->
-        <div class="auth-mode-tabs" id="auth-mode-tabs" style="display: none;">
-          <button type="button" id="btn-mode-login" class="mode-tab-btn active">
-            <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login" data-i18n="signIn">Sign In</span>
-          </button>
-          <button type="button" id="btn-mode-register" class="mode-tab-btn">
-            <i class="fas fa-user-plus"></i> <span id="label-mode-register" data-i18n="createAccount">Create Account</span>
-          </button>
-        </div>
-
-        <!-- SIGN IN FORM SECTION -->
-        <div id="section-login">
-          <form id="form-login">
-            <div class="form-group auth-field-group">
-              <label class="form-label auth-label" for="login-email" data-i18n="usernameOrEmail">
-                Username Or Email <span class="required-star">*</span>
-              </label>
-              <div class="input-icon-wrap">
-                <input type="email" id="login-email" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="loginEmailLabel" required autocomplete="username">
+      <!-- LEFT PANEL: Farm Ledger Branding & Agricultural Theme -->
+      <div class="auth-left-panel">
+        <div class="auth-left-content">
+          <!-- Top Branding Header -->
+          <div class="auth-left-header">
+            <div class="auth-left-brand">
+              <div class="auth-brand-badge">
+                <i class="fas fa-seedling"></i>
+              </div>
+              <div class="auth-brand-info">
+                <h1 class="auth-brand-title" data-i18n="appName">Farm Ledger</h1>
+                <span class="auth-brand-tagline" data-i18n="taglineBranding">Digitizing Agriculture, Empowering Farmers</span>
               </div>
             </div>
 
-            <div class="form-group auth-field-group">
-              <label class="form-label auth-label" for="login-password" data-i18n="loginPasswordLabel">
-                Password <span class="required-star">*</span>
-              </label>
-              <div class="password-input-wrap">
-                <input type="password" id="login-password" class="form-control auth-input" placeholder="••••••••" required autocomplete="current-password">
-                <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
-                  <i class="fas fa-eye-slash"></i>
-                </button>
-              </div>
-            </div>
-
-            <div class="auth-options-row">
-              <label class="auth-checkbox-label" for="login-remember">
-                <input type="checkbox" id="login-remember">
-                <span data-i18n="rememberMe">Remember Me</span>
-              </label>
-            </div>
-
-            <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block" data-i18n="login">
-              Login
-            </button>
-
-            <!-- Social Auth Divider -->
-            <div class="auth-divider">
-              <span class="auth-divider-line"></span>
-              <span class="auth-divider-text" data-i18n="orDivider">OR</span>
-              <span class="auth-divider-line"></span>
-            </div>
-
-            <!-- Professional Continue with Google Button -->
-            <div class="google-auth-wrapper">
-              <div id="g-btn-login" class="g-btn-slot"></div>
-              <button type="button" id="btn-custom-google-login" class="btn-google-continue">
-                <svg class="google-icon" viewBox="0 0 24 24" width="20" height="20">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span class="google-btn-text" data-i18n="continueWithGoogle">Continue with Google</span>
-              </button>
-              <div class="google-role-badge">
-                <i class="fas fa-shield-halved"></i> <span>Google Account</span> • <span data-i18n="activePortal">Active Portal:</span> <strong class="google-active-role-label">Farmer</strong>
-              </div>
-            </div>
-
-            <div id="worker-login-notice" style="display: none;" class="auth-notice-box worker-notice">
-              <i class="fas fa-user-shield"></i> <strong data-i18n="signInAsWorker">Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong data-i18n="signUp">Sign Up</strong> link below to register.
-            </div>
-
-            <div class="auth-card-footer">
-              <p class="auth-switch-text">
-                <span data-i18n="dontHaveAccount">Don't have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-register" data-i18n="signUp">Sign Up</a>
+            <div class="auth-welcome-hero">
+              <h2 class="auth-hero-welcome" data-i18n="welcomeBack">Welcome Back!</h2>
+              <h3 class="auth-hero-headline" data-i18n="growSmarterHeadline">Grow Smarter. Farm Better.</h3>
+              <p class="auth-hero-desc" data-i18n="trustedPlatformDesc">
+                Your trusted platform for smart farming, better management and higher productivity.
               </p>
             </div>
-          </form>
+          </div>
+
+          <!-- Feature Highlights (Glassmorphism Pill Cards) -->
+          <div class="auth-left-features">
+            <div class="auth-feature-pill">
+              <div class="feature-icon-badge icon-chart">
+                <i class="fas fa-chart-line"></i>
+              </div>
+              <span class="feature-text" data-i18n="featureTrackEarnings">Track Your Farm and Earnings</span>
+            </div>
+            <div class="auth-feature-pill">
+              <div class="feature-icon-badge icon-seedling">
+                <i class="fas fa-seedling"></i>
+              </div>
+              <span class="feature-text" data-i18n="featureAiAdvice">Get AI-Powered Crop Advice</span>
+            </div>
+            <div class="auth-feature-pill">
+              <div class="feature-icon-badge icon-users">
+                <i class="fas fa-users"></i>
+              </div>
+              <span class="feature-text" data-i18n="featureConnectWorkers">Connect with Farmers and Workers</span>
+            </div>
+          </div>
+
+          <!-- Bottom Agricultural Cursive Signature Message -->
+          <div class="auth-left-footer">
+            <p class="auth-cursive-quote" data-i18n="togetherGreener">Together for a Greener Tomorrow</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: Authentication Form -->
+      <div class="auth-right-panel">
+        <!-- Scenic Farm Landscape Header with Tractor -->
+        <div class="auth-scenic-header-wrap">
+          <img src="images/auth-scenic-top.png" alt="Farm Landscape" class="auth-scenic-img">
+          <div class="auth-header-cutout">
+            <div class="auth-sprout-badge">
+              <i class="fas fa-seedling"></i>
+            </div>
+            <p class="auth-card-welcome" id="auth-header-subtitle" data-i18n="welcomeBack">Welcome back</p>
+            <h2 class="auth-card-heading" id="auth-header-title" data-i18n="signInToFarmLedger">Sign in to Farm Ledger</h2>
+          </div>
         </div>
 
-        <!-- REGISTER FORM SECTION (Worker & Farmer - Matching Design) -->
-        <div id="section-register" style="display: none;">
-          <form id="form-register">
-            <div class="form-group auth-field-group">
-              <label class="form-label auth-label" id="label-reg-name" for="reg-name">
-                Full Name <span class="required-star">*</span>
-              </label>
-              <input type="text" id="reg-name" class="form-control auth-input" placeholder="e.g. Rajesh Verma" required>
-            </div>
+        <div class="auth-form-scroll-wrap">
+          <!-- Role Selector Tabs (Farmer Portal vs Worker Portal) -->
+          <div class="auth-role-tabs">
+            <button type="button" id="tab-role-farmer" class="role-tab-btn active">
+              <i class="fas fa-tractor"></i> <span data-i18n="farmerPortal">Farmer Portal</span>
+            </button>
+            <button type="button" id="tab-role-worker" class="role-tab-btn">
+              <i class="fas fa-hard-hat"></i> <span data-i18n="workerPortal">Worker Portal</span>
+            </button>
+          </div>
 
-            <div class="form-group auth-field-group">
-              <label class="form-label auth-label" for="reg-email">
-                Account Email Address <span class="required-star">*</span>
-              </label>
-              <input type="email" id="reg-email" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="loginEmailLabel" required autocomplete="email">
-            </div>
+          <!-- Hidden Mode Selector Tabs for internal state continuity -->
+          <div class="auth-mode-tabs" id="auth-mode-tabs" style="display: none;">
+            <button type="button" id="btn-mode-login" class="mode-tab-btn active">
+              <i class="fas fa-sign-in-alt"></i> <span id="label-mode-login" data-i18n="signIn">Sign In</span>
+            </button>
+            <button type="button" id="btn-mode-register" class="mode-tab-btn">
+              <i class="fas fa-user-plus"></i> <span id="label-mode-register" data-i18n="createAccount">Create Account</span>
+            </button>
+          </div>
 
-            <div class="form-row auth-form-row">
+          <!-- SIGN IN FORM SECTION -->
+          <div id="section-login">
+            <form id="form-login">
               <div class="form-group auth-field-group">
-                <label class="form-label auth-label" for="reg-password">
-                  Password <span class="required-star">*</span>
+                <label class="form-label auth-label" for="login-email">
+                  <span data-i18n="emailOrPhoneLabel">Email Address / मोबाईल नंबर</span> <span class="required-star">*</span>
                 </label>
-                <div class="password-input-wrap">
-                  <input type="password" id="reg-password" class="form-control auth-input" placeholder="Min 6 characters" minlength="6" required autocomplete="new-password">
+                <div class="auth-input-group">
+                  <input type="text" id="login-email" class="form-control auth-input" placeholder="Enter your email or mobile number" data-i18n-placeholder="enterEmailOrPhone" required autocomplete="username">
+                </div>
+              </div>
+
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" for="login-password">
+                  <span data-i18n="loginPasswordLabel">Password</span> <span class="required-star">*</span>
+                </label>
+                <div class="auth-input-group password-input-wrap">
+                  <input type="password" id="login-password" class="form-control auth-input" placeholder="Enter your password" data-i18n-placeholder="enterPassword" required autocomplete="current-password">
                   <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
-                    <i class="fas fa-eye-slash"></i>
+                    <i class="far fa-eye-slash"></i>
                   </button>
                 </div>
               </div>
-              <div class="form-group auth-field-group">
-                <label class="form-label auth-label" for="reg-confirm-password">
-                  Confirm Password <span class="required-star">*</span>
+
+              <div class="auth-options-row">
+                <label class="auth-checkbox-label" for="login-remember">
+                  <input type="checkbox" id="login-remember">
+                  <span data-i18n="rememberMe">Remember me</span>
                 </label>
-                <div class="password-input-wrap">
-                  <input type="password" id="reg-confirm-password" class="form-control auth-input" placeholder="Confirm password" minlength="6" required autocomplete="new-password">
-                  <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
-                    <i class="fas fa-eye-slash"></i>
-                  </button>
+                <a href="javascript:void(0)" id="link-forgot-password" class="auth-forgot-link" data-i18n="forgotPassword">Forgot Password?</a>
+              </div>
+
+              <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block">
+                <i class="fas fa-arrow-right-to-bracket"></i> <span class="submit-btn-text" data-i18n="signInAsFarmer">Sign In as Farmer</span>
+              </button>
+
+              <!-- Social Auth Divider -->
+              <div class="auth-divider">
+                <span class="auth-divider-line"></span>
+                <span class="auth-divider-text" data-i18n="orDivider">OR</span>
+                <span class="auth-divider-line"></span>
+              </div>
+
+              <!-- Professional Continue with Google Button -->
+              <div class="google-auth-wrapper">
+                <div id="g-btn-login" class="g-btn-slot"></div>
+                <button type="button" id="btn-custom-google-login" class="btn-google-continue">
+                  <svg class="google-icon" viewBox="0 0 24 24" width="20" height="20">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                  <span class="google-btn-text" data-i18n="continueWithGoogle">Continue with Google</span>
+                </button>
+                <div class="google-role-badge">
+                  <i class="fas fa-shield-halved"></i> <span>Google Account</span> • <span data-i18n="activePortal">Active Portal:</span> <strong class="google-active-role-label">Farmer</strong>
                 </div>
               </div>
-            </div>
 
-            <div class="form-group auth-field-group" id="group-reg-phone">
-              <label class="form-label auth-label" for="reg-phone" data-i18n="phoneOptional">Phone Number (Optional)</label>
-              <input type="tel" id="reg-phone" class="form-control auth-input" placeholder="+91 98765 43210">
-            </div>
+              <div id="worker-login-notice" style="display: none;" class="auth-notice-box worker-notice">
+                <i class="fas fa-user-shield"></i> <strong data-i18n="signInAsWorker">Worker Sign In:</strong> Sign in with your registered account email and password. If you don't have an account yet, click the <strong data-i18n="signUp">Sign Up</strong> link below to register.
+              </div>
 
-            <!-- Worker Registration Info Notice -->
-            <div id="worker-register-info" style="display: none;" class="auth-notice-box worker-info">
-              <i class="fas fa-id-card text-primary"></i> <strong data-i18n="oneWorkerAccount">One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
-            </div>
+              <div class="auth-card-footer">
+                <p class="auth-switch-text">
+                  <span id="auth-switch-prompt" data-i18n="dontHaveAccount">Don't have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-register" id="link-switch-to-register-text" data-i18n="signUpAsFarmer">Sign Up as Farmer</a>
+                </p>
+              </div>
 
-            <!-- Farmer-Specific Registration Fields -->
-            <div id="reg-farmer-fields">
+              <!-- Trust & Security Banner -->
+              <div class="auth-trust-banner">
+                <div class="auth-trust-icon">
+                  <i class="fas fa-shield-halved"></i>
+                </div>
+                <div class="auth-trust-info">
+                  <span class="auth-trust-title" data-i18n="securePlatform">Secure & Trusted Platform</span>
+                  <span class="auth-trust-desc" data-i18n="dataSafe">Your data is safe with us</span>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- REGISTER FORM SECTION (Worker & Farmer - Matching Visual Design) -->
+          <div id="section-register" style="display: none;">
+            <form id="form-register">
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" id="label-reg-name" for="reg-name">
+                  Full Name <span class="required-star">*</span>
+                </label>
+                <div class="auth-input-group">
+                  <i class="far fa-user auth-field-icon"></i>
+                  <input type="text" id="reg-name" class="form-control auth-input" placeholder="e.g. Rajesh Verma" required>
+                </div>
+              </div>
+
+              <div class="form-group auth-field-group">
+                <label class="form-label auth-label" for="reg-email">
+                  Account Email Address <span class="required-star">*</span>
+                </label>
+                <div class="auth-input-group">
+                  <i class="far fa-envelope auth-field-icon"></i>
+                  <input type="email" id="reg-email" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="loginEmailLabel" required autocomplete="email">
+                </div>
+              </div>
+
               <div class="form-row auth-form-row">
                 <div class="form-group auth-field-group">
-                  <label class="form-label auth-label" for="reg-farm-name" data-i18n="farmNameLabel">Farm / Estate Name</label>
-                  <input type="text" id="reg-farm-name" class="form-control auth-input" placeholder="e.g. Green Acres Farm">
+                  <label class="form-label auth-label" for="reg-password">
+                    Password <span class="required-star">*</span>
+                  </label>
+                  <div class="auth-input-group password-input-wrap">
+                    <i class="fas fa-lock auth-field-icon"></i>
+                    <input type="password" id="reg-password" class="form-control auth-input" placeholder="Min 6 characters" minlength="6" required autocomplete="new-password">
+                    <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                      <i class="far fa-eye-slash"></i>
+                    </button>
+                  </div>
                 </div>
                 <div class="form-group auth-field-group">
-                  <label class="form-label auth-label" for="reg-farm-size" data-i18n="farmSizeLabel">Farm Size (Acres)</label>
-                  <input type="number" id="reg-farm-size" class="form-control auth-input" placeholder="e.g. 40" min="0">
+                  <label class="form-label auth-label" for="reg-confirm-password">
+                    Confirm Password <span class="required-star">*</span>
+                  </label>
+                  <div class="auth-input-group password-input-wrap">
+                    <i class="fas fa-lock auth-field-icon"></i>
+                    <input type="password" id="reg-confirm-password" class="form-control auth-input" placeholder="Confirm password" minlength="6" required autocomplete="new-password">
+                    <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                      <i class="far fa-eye-slash"></i>
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div class="form-group auth-field-group">
-                <label class="form-label auth-label" for="reg-farm-location" data-i18n="farmLocationLabel">Farm Location / Region</label>
-                <input type="text" id="reg-farm-location" class="form-control auth-input" placeholder="e.g. Karnal, Haryana">
+
+              <div class="form-group auth-field-group" id="group-reg-phone">
+                <label class="form-label auth-label" for="reg-phone" data-i18n="phoneOptional">Phone Number (Optional)</label>
+                <div class="auth-input-group">
+                  <i class="fas fa-phone auth-field-icon"></i>
+                  <input type="tel" id="reg-phone" class="form-control auth-input" placeholder="+91 98765 43210">
+                </div>
               </div>
-            </div>
 
-            <button type="submit" id="btn-submit-register" class="btn btn-auth-submit btn-block">
-              Register Farm & Continue <i class="fas fa-check"></i>
-            </button>
+              <!-- Worker Registration Info Notice -->
+              <div id="worker-register-info" style="display: none;" class="auth-notice-box worker-info">
+                <i class="fas fa-id-card text-primary"></i> <strong data-i18n="oneWorkerAccount">One Worker Account:</strong> After creating your account, you can log in anytime. Farmers connect with you by searching your email address and sending invitations.
+              </div>
 
-            <!-- Social Auth Divider -->
-            <div class="auth-divider">
-              <span class="auth-divider-line"></span>
-              <span class="auth-divider-text" data-i18n="orDivider">OR</span>
-              <span class="auth-divider-line"></span>
-            </div>
+              <!-- Farmer-Specific Registration Fields -->
+              <div id="reg-farmer-fields">
+                <div class="form-row auth-form-row">
+                  <div class="form-group auth-field-group">
+                    <label class="form-label auth-label" for="reg-farm-name" data-i18n="farmNameLabel">Farm / Estate Name</label>
+                    <div class="auth-input-group">
+                      <i class="fas fa-wheat-awn auth-field-icon"></i>
+                      <input type="text" id="reg-farm-name" class="form-control auth-input" placeholder="e.g. Green Acres Farm">
+                    </div>
+                  </div>
+                  <div class="form-group auth-field-group">
+                    <label class="form-label auth-label" for="reg-farm-size" data-i18n="farmSizeLabel">Farm Size (Acres)</label>
+                    <div class="auth-input-group">
+                      <i class="fas fa-ruler-combined auth-field-icon"></i>
+                      <input type="number" id="reg-farm-size" class="form-control auth-input" placeholder="e.g. 40" min="0">
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group auth-field-group">
+                  <label class="form-label auth-label" for="reg-farm-location" data-i18n="farmLocationLabel">Farm Location / Region</label>
+                  <div class="auth-input-group">
+                    <i class="fas fa-location-dot auth-field-icon"></i>
+                    <input type="text" id="reg-farm-location" class="form-control auth-input" placeholder="e.g. Karnal, Haryana">
+                  </div>
+                </div>
+              </div>
 
-            <!-- Professional Continue with Google Button -->
-            <div class="google-auth-wrapper">
-              <div id="g-btn-register" class="g-btn-slot"></div>
-              <button type="button" id="btn-custom-google-register" class="btn-google-continue">
-                <svg class="google-icon" viewBox="0 0 24 24" width="20" height="20">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span class="google-btn-text" data-i18n="continueWithGoogle">Continue with Google</span>
+              <button type="submit" id="btn-submit-register" class="btn btn-auth-submit btn-block">
+                <i class="fas fa-check"></i> <span class="submit-btn-text" data-i18n="registerFarmContinueBtn">Register Farm & Continue</span>
               </button>
-              <div class="google-role-badge">
-                <i class="fas fa-shield-halved"></i> <span>Google Account</span> • <span data-i18n="creatingAccountAs">Registering as:</span> <strong class="google-active-role-label">Farmer</strong>
-              </div>
-            </div>
 
-            <div class="auth-card-footer">
-              <p class="auth-switch-text">
-                <span data-i18n="alreadyHaveAccount">Already have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-login" data-i18n="signIn">Sign In</a>
-              </p>
-            </div>
-          </form>
+              <!-- Social Auth Divider -->
+              <div class="auth-divider">
+                <span class="auth-divider-line"></span>
+                <span class="auth-divider-text" data-i18n="orDivider">OR</span>
+                <span class="auth-divider-line"></span>
+              </div>
+
+              <!-- Professional Continue with Google Button -->
+              <div class="google-auth-wrapper">
+                <div id="g-btn-register" class="g-btn-slot"></div>
+                <button type="button" id="btn-custom-google-register" class="btn-google-continue">
+                  <svg class="google-icon" viewBox="0 0 24 24" width="20" height="20">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                  </svg>
+                  <span class="google-btn-text" data-i18n="continueWithGoogle">Continue with Google</span>
+                </button>
+                <div class="google-role-badge">
+                  <i class="fas fa-shield-halved"></i> <span>Google Account</span> • <span data-i18n="creatingAccountAs">Registering as:</span> <strong class="google-active-role-label">Farmer</strong>
+                </div>
+              </div>
+
+              <div class="auth-card-footer">
+                <p class="auth-switch-text">
+                  <span id="auth-switch-have-prompt" data-i18n="alreadyHaveAccount">Already have an account?</span> <a href="javascript:void(0)" class="auth-switch-link link-switch-to-login" id="link-switch-to-login-text" data-i18n="signInAsFarmer">Sign In as Farmer</a>
+                </p>
+              </div>
+
+              <!-- Trust & Security Banner -->
+              <div class="auth-trust-banner">
+                <div class="auth-trust-icon">
+                  <i class="fas fa-shield-halved"></i>
+                </div>
+                <div class="auth-trust-info">
+                  <span class="auth-trust-title" data-i18n="securePlatform">Secure & Trusted Platform</span>
+                  <span class="auth-trust-desc" data-i18n="dataSafe">Your data is safe with us</span>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- Legacy Security Badge (Preserved for compatibility) -->
+          <div class="auth-security-badge" style="display: none;">
+            <i class="fas fa-shield-alt"></i> <span data-i18n="protectedJwt">Protected by Secure JWT Authentication</span>
+          </div>
         </div>
 
-        <div class="auth-security-badge">
-          <i class="fas fa-shield-alt"></i> <span data-i18n="protectedJwt">Protected by Secure JWT Authentication</span>
+        <!-- Decorative Natural Leaf Accent inside card bottom-right -->
+        <div class="auth-card-leaf-br" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- FORGOT PASSWORD MODAL DIALOG -->
+    <div id="modal-forgot-password" class="auth-modal" style="display: none;">
+      <div class="auth-modal-backdrop"></div>
+      <div class="auth-modal-dialog">
+        <div class="auth-modal-header">
+          <div class="auth-modal-icon"><i class="fas fa-key"></i></div>
+          <h3 class="auth-modal-title" data-i18n="forgotPasswordModalTitle">Reset Your Password</h3>
+          <button type="button" class="auth-modal-close" id="btn-close-forgot-modal" aria-label="Close">&times;</button>
+        </div>
+        <div class="auth-modal-body">
+          <p class="auth-modal-desc" data-i18n="forgotPasswordModalDesc">
+            Enter your registered email address or mobile number to receive password recovery assistance.
+          </p>
+          <div class="form-group auth-field-group">
+            <label class="form-label auth-label" for="forgot-identifier" data-i18n="emailOrPhoneLabel">Email Address / मोबाईल नंबर</label>
+            <div class="auth-input-group">
+              <i class="far fa-envelope auth-field-icon"></i>
+              <input type="text" id="forgot-identifier" class="form-control auth-input" placeholder="Enter your email or mobile number" data-i18n-placeholder="enterEmailOrPhone" required>
+            </div>
+          </div>
+        </div>
+        <div class="auth-modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-forgot-modal" data-i18n="cancel">Cancel</button>
+          <button type="button" class="btn btn-auth-submit btn-sm" id="btn-submit-forgot-modal" data-i18n="sendResetInstructions">Send Reset Instructions</button>
         </div>
       </div>
     </div>
+
   </div>
 
   <!-- ========================================================================= -->
@@ -380,6 +492,10 @@
         </div>
 
         <div class="nav-section-label" data-i18n="aiFarmerAssistant">AI शेतकरी सहाय्यक</div>
+        <div class="nav-link farmer-nav-btn" data-tab="crop-doctor" title="AI Crop Doctor & Disease Diagnosis">
+          <i class="fas fa-stethoscope text-success"></i> <span data-i18n="navCropDoctor">पीक डॉक्टर (Crop Doctor)</span>
+          <span class="badge badge-success" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">AI</span>
+        </div>
         <div class="nav-link btn-assistant-trigger" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" style="cursor: pointer; background: rgba(16, 185, 129, 0.08); color: var(--primary-700); font-weight: 600; border-radius: var(--radius-sm); border: 1px dashed rgba(16, 185, 129, 0.4);">
           <i class="fas fa-robot text-success"></i> <span data-i18n="marathiAiAssistant">मराठी AI मदतनीस</span>
           <span class="badge badge-success" data-i18n="voiceBadge" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">व्हॉइस</span>
@@ -501,6 +617,9 @@
               </button>
               <button type="button" class="btn btn-action-pill btn-action-worker" onclick="FarmerDashboard.openInviteWorkerModal()">
                 <i class="fas fa-user-plus"></i> Invite Worker
+              </button>
+              <button type="button" class="btn btn-action-pill" style="background: rgba(16, 185, 129, 0.12); color: var(--primary-700); border: 1px solid rgba(16, 185, 129, 0.35);" onclick="FarmerDashboard.switchTab('crop-doctor')">
+                <i class="fas fa-stethoscope"></i> <span data-i18n="navCropDoctor">Crop Doctor AI</span>
               </button>
             </div>
           </div>
@@ -1594,6 +1713,213 @@
           </div>
         </div>
 
+        <!-- TAB: AI CROP DOCTOR & PLANT PATHOLOGY (FARMER ONLY) -->
+        <div id="farmer-tab-crop-doctor" class="farmer-tab-pane" style="display: none;">
+          <!-- Crop Doctor Hero Banner -->
+          <div class="data-card" style="margin-bottom: 24px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(5, 150, 105, 0.04) 100%); border: 1px solid rgba(16, 185, 129, 0.25);">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+              <div style="display: flex; align-items: center; gap: 16px;">
+                <div style="width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);">
+                  <i class="fas fa-stethoscope"></i>
+                </div>
+                <div>
+                  <h3 style="margin: 0; font-size: 1.3rem; font-weight: 800; color: var(--slate-900);" data-i18n="cropDoctorTitle">AI Crop Doctor & Disease Diagnosis</h3>
+                  <p style="margin: 4px 0 0 0; font-size: 0.85rem; color: var(--slate-600);" data-i18n="cropDoctorSub">Upload leaf or plant photos for instant Gemini Vision disease analysis, organic IPM treatments, and preventive care</p>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span class="badge badge-warning" style="padding: 6px 12px; font-size: 0.76rem; border-radius: 20px;">
+                  <i class="fas fa-shield-halved"></i> <span data-i18n="cropDoctorDisclaimerShort">Preliminary AI Advisory • Organic IPM</span>
+                </span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="FarmerDashboard.loadCropDoctorHistory()">
+                  <i class="fas fa-rotate"></i> <span data-i18n="refresh">Refresh</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Two-column diagnosis layout -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; margin-bottom: 28px;">
+            <!-- Column 1: Image Upload & Crop Metadata Form -->
+            <div class="data-card">
+              <div class="data-card-header">
+                <div class="data-card-title">
+                  <h4 style="margin: 0; font-weight: 700; color: var(--slate-900);" data-i18n="cropDoctorUploadHeader">1. Upload Plant Photograph</h4>
+                  <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: var(--slate-500);" data-i18n="cropDoctorUploadSub">Provide a clear, well-lit photo of the affected leaf, stem, or fruit</p>
+                </div>
+              </div>
+              <div style="padding: 20px;">
+                <form id="form-crop-doctor-analysis">
+                  <!-- Dropzone / Image Picker -->
+                  <div id="crop-doctor-dropzone" class="dropzone-area" style="border: 2px dashed rgba(16, 185, 129, 0.4); border-radius: 14px; padding: 24px 16px; text-align: center; background: rgba(16, 185, 129, 0.03); cursor: pointer; transition: all 0.2s ease;">
+                    <input type="file" id="crop-doctor-file-input" accept="image/jpeg,image/png,image/webp,image/jpg" style="display: none;">
+                    
+                    <div id="crop-doctor-upload-prompt">
+                      <div style="width: 50px; height: 50px; border-radius: 50%; background: rgba(16, 185, 129, 0.12); color: var(--primary-600); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin: 0 auto 12px;">
+                        <i class="fas fa-camera"></i>
+                      </div>
+                      <div style="font-weight: 700; font-size: 0.95rem; color: var(--slate-800); margin-bottom: 4px;" data-i18n="cropDoctorClickToUpload">Click or Drag & Drop Leaf Photo</div>
+                      <div style="font-size: 0.78rem; color: var(--slate-500);" data-i18n="cropDoctorSupportedFormats">Supports JPG, PNG, WEBP (Max 5MB)</div>
+                    </div>
+
+                    <!-- Image Preview Container (Hidden initially) -->
+                    <div id="crop-doctor-preview-container" style="display: none; position: relative;">
+                      <img id="crop-doctor-preview-img" src="" alt="Crop Leaf Preview" style="max-height: 240px; max-width: 100%; border-radius: 10px; object-fit: contain; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);">
+                      <div style="margin-top: 10px; display: flex; justify-content: center; gap: 8px;">
+                        <button type="button" id="crop-doctor-btn-change-img" class="btn btn-secondary btn-sm">
+                          <i class="fas fa-image"></i> <span data-i18n="cropDoctorChangePhoto">Change Photo</span>
+                        </button>
+                        <button type="button" id="crop-doctor-btn-clear-img" class="btn btn-danger btn-sm">
+                          <i class="fas fa-trash"></i> <span data-i18n="delete">Remove</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Metadata inputs -->
+                  <div style="margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label for="crop-doctor-crop-name" style="font-size: 0.82rem; font-weight: 600;" data-i18n="cropDoctorCropName">Crop Name</label>
+                      <input type="text" id="crop-doctor-crop-name" class="form-control" list="crop-doctor-crop-datalist" placeholder="e.g. Cotton, Tomato, Wheat" required>
+                      <datalist id="crop-doctor-crop-datalist">
+                        <option value="Cotton (कापूस)"></option>
+                        <option value="Soybean (सोयाबीन)"></option>
+                        <option value="Sugarcane (ऊस)"></option>
+                        <option value="Onion (कांदा)"></option>
+                        <option value="Tomato (टोमॅटो)"></option>
+                        <option value="Wheat (गहू)"></option>
+                        <option value="Maize (मका)"></option>
+                        <option value="Gram / Chana (हरभरा)"></option>
+                        <option value="Pomegranate (डाळिंब)"></option>
+                        <option value="Grapes (द्राक्षे)"></option>
+                        <option value="Banana (केळी)"></option>
+                        <option value="Chilli (मिरची)"></option>
+                      </datalist>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label for="crop-doctor-stage" style="font-size: 0.82rem; font-weight: 600;" data-i18n="cropDoctorGrowthStage">Growth Stage / Age</label>
+                      <select id="crop-doctor-stage" class="form-control">
+                        <option value="Vegetative" data-i18n="cropStageVegetative">Vegetative (वाढीची अवस्था)</option>
+                        <option value="Seedling" data-i18n="cropStageSeedling">Seedling (अंकुरण)</option>
+                        <option value="Flowering" data-i18n="cropStageFlowering">Flowering (फुलोरा)</option>
+                        <option value="Fruiting" data-i18n="cropStageFruiting">Fruiting / Pod Formation (फळधारणा)</option>
+                        <option value="Maturity" data-i18n="cropStageMaturity">Maturity / Harvesting (परिपक्व)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-group" style="margin-top: 14px; margin-bottom: 18px;">
+                    <label for="crop-doctor-symptoms" style="font-size: 0.82rem; font-weight: 600;" data-i18n="cropDoctorSymptoms">Observed Symptoms (Optional)</label>
+                    <textarea id="crop-doctor-symptoms" class="form-control" rows="2" placeholder="e.g. Yellowing leaf edges, brown rust spots on lower leaves, curling..." style="resize: vertical;"></textarea>
+                  </div>
+
+                  <button type="submit" id="crop-doctor-btn-analyze" class="btn btn-primary btn-block" style="padding: 12px; font-weight: 700; font-size: 0.95rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    <i class="fas fa-wand-magic-sparkles"></i>
+                    <span id="crop-doctor-analyze-btn-text" data-i18n="cropDoctorAnalyzeBtn">Analyze with Gemini Vision AI</span>
+                    <span id="crop-doctor-spinner" class="spinner-border spinner-border-sm" style="display: none; width: 1rem; height: 1rem; border-width: 2px;" role="status"></span>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Column 2: Diagnosis Result Output -->
+            <div class="data-card" style="display: flex; flex-direction: column;">
+              <div class="data-card-header">
+                <div class="data-card-title">
+                  <h4 style="margin: 0; font-weight: 700; color: var(--slate-900);" data-i18n="cropDoctorResultsHeader">2. Diagnosis & Treatment Advice</h4>
+                  <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: var(--slate-500);" data-i18n="cropDoctorResultsSub">AI pathology analysis and integrated management</p>
+                </div>
+              </div>
+
+              <!-- Empty State before analysis -->
+              <div id="crop-doctor-empty-result" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; text-align: center;">
+                <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(16, 185, 129, 0.08); color: var(--primary-600); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-bottom: 14px;">
+                  <i class="fas fa-seedling"></i>
+                </div>
+                <h5 style="margin: 0 0 6px 0; font-weight: 700; color: var(--slate-800);" data-i18n="cropDoctorNoDiagnosisYet">No Active Diagnosis</h5>
+                <p style="margin: 0; font-size: 0.84rem; color: var(--slate-500); max-width: 320px;" data-i18n="cropDoctorUploadPromptMsg">Upload a crop photograph on the left and click 'Analyze with Gemini Vision AI' to view observations, detected conditions, and remedies.</p>
+              </div>
+
+              <!-- Active Result Panel (populated after diagnosis) -->
+              <div id="crop-doctor-result-panel" style="display: none; padding: 20px; overflow-y: auto; max-height: 520px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--slate-200);">
+                  <div>
+                    <span id="crop-doctor-badge-status" class="badge badge-success" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 20px;">Healthy</span>
+                    <span id="crop-doctor-confidence-pill" class="badge badge-secondary" style="font-size: 0.76rem; padding: 4px 8px; border-radius: 20px; margin-left: 6px;">Confidence: 85%</span>
+                  </div>
+                  <span id="crop-doctor-result-timestamp" style="font-size: 0.74rem; color: var(--slate-400);">Just now</span>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                  <h5 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorObservations">Visual Observations</h5>
+                  <p id="crop-doctor-text-observations" style="font-size: 0.88rem; color: var(--slate-700); line-height: 1.5; margin: 0; background: var(--slate-50); padding: 10px 14px; border-radius: 8px;"></p>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                  <h5 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorDetectedIssue">Primary Condition / Disease</h5>
+                  <div style="background: rgba(16, 185, 129, 0.06); border-left: 4px solid var(--primary-500); padding: 10px 14px; border-radius: 0 8px 8px 0;">
+                    <div id="crop-doctor-text-primary-en" style="font-weight: 700; color: var(--slate-900); font-size: 0.95rem;"></div>
+                    <div id="crop-doctor-text-primary-mr" style="font-size: 0.86rem; color: var(--primary-700); margin-top: 2px;"></div>
+                  </div>
+                </div>
+
+                <div id="crop-doctor-alt-wrapper" style="margin-bottom: 14px; display: none;">
+                  <h5 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorAlternativeCauses">Alternative Possibilities</h5>
+                  <ul id="crop-doctor-list-alternatives" style="margin: 0; padding-left: 20px; font-size: 0.84rem; color: var(--slate-600); line-height: 1.5;"></ul>
+                </div>
+
+                <div style="margin-bottom: 16px;">
+                  <h5 style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--slate-500); margin-bottom: 6px;" data-i18n="cropDoctorRemedies">Recommended IPM & Organic Remedies</h5>
+                  <ul id="crop-doctor-list-remedies" style="margin: 0; padding-left: 20px; font-size: 0.85rem; color: var(--slate-800); line-height: 1.6;"></ul>
+                </div>
+
+                <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; padding: 10px 12px; font-size: 0.74rem; color: #92400e; line-height: 1.4;">
+                  <i class="fas fa-circle-info"></i> <span id="crop-doctor-text-disclaimer" data-i18n="cropDoctorDisclaimer">This AI diagnosis is preliminary guidance for Integrated Pest Management (IPM). Consult local Krishi Vigyan Kendra (KVK) or agricultural extension specialists before applying chemical treatments.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section: My Diagnosis History -->
+          <div class="data-card">
+            <div class="data-card-header">
+              <div class="data-card-title">
+                <h4 style="margin: 0; font-weight: 700; color: var(--slate-900);" data-i18n="cropDoctorHistoryHeader">My Diagnosis History</h4>
+                <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: var(--slate-500);" data-i18n="cropDoctorHistorySub">Complete archive of past AI crop health scans saved in MongoDB</p>
+              </div>
+              <div class="data-card-actions">
+                <span id="crop-doctor-history-count" class="badge badge-secondary" style="font-size: 0.78rem; padding: 4px 10px;">0 records</span>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="date">Date</th>
+                    <th data-i18n="thPhoto">Photo</th>
+                    <th data-i18n="navCrops">Crop</th>
+                    <th data-i18n="cropDoctorGrowthStage">Stage</th>
+                    <th data-i18n="cropDoctorDetectedIssue">Diagnosis</th>
+                    <th data-i18n="cropDoctorConfidence">Confidence</th>
+                    <th data-i18n="status">Status</th>
+                    <th data-i18n="actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="crop-doctor-history-tbody">
+                  <!-- Populated dynamically by loadCropDoctorHistory() -->
+                  <tr>
+                    <td colspan="8" class="text-center" style="padding: 32px; color: var(--slate-400);" data-i18n="noRecordsFound">
+                      No diagnosis records found yet.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
       </div>
     </main>
   </div>
@@ -1610,9 +1936,12 @@
           <i class="fas fa-hard-hat"></i>
         </div>
         <div class="sidebar-worker-info">
-          <div id="worker-user-name" class="sidebar-worker-name" data-i18n="workerPortal">Worker User</div>
-          <div class="sidebar-worker-role">Tractor & Machinery Operator</div>
+          <div id="worker-user-name" class="sidebar-worker-name">Worker User</div>
+          <div class="sidebar-worker-role" data-i18n="workerRoleDefault">Tractor & Machinery Operator</div>
         </div>
+        <button type="button" id="worker-sidebar-close" class="sidebar-mobile-close-btn" aria-label="Close sidebar">
+          <i class="fas fa-times"></i>
+        </button>
       </div>
 
       <nav class="sidebar-nav">
@@ -1640,7 +1969,7 @@
       <!-- Sidebar Bottom Farm Art -->
       <div class="sidebar-farm-artwork">
         <img src="images/sidebar-farm-art.jpg" alt="Grow Smart with Farm Ledger">
-        <div class="artwork-caption">
+        <div class="artwork-caption" data-i18n-html="sidebarGrowSmart">
           <strong>Grow Smart</strong><br>with Farm Ledger
         </div>
       </div>
@@ -1654,7 +1983,7 @@
     <main class="main-content">
       <header class="topbar">
         <div class="topbar-portal-branding">
-          <button id="worker-menu-toggle" class="menu-toggle-btn" aria-label="Toggle menu">
+          <button id="worker-menu-toggle" class="menu-toggle-btn" aria-label="Toggle navigation menu" aria-expanded="false" role="button">
             <i class="fas fa-bars"></i>
           </button>
           <div class="topbar-worker-icon">
@@ -1668,8 +1997,8 @@
 
         <div class="topbar-right-controls">
           <!-- Instant Live Sync Button (Discreet) -->
-          <button type="button" id="worker-refresh-btn" class="btn-worker-sync" style="display: none;" title="Sync latest attendance & balance with MongoDB">
-            <i class="fas fa-arrows-rotate"></i> <span>Live Sync</span>
+          <button type="button" id="worker-refresh-btn" class="btn-worker-sync" style="display: none;" title="Sync latest attendance & balance with MongoDB" data-i18n-title="liveSyncMongoTitle">
+            <i class="fas fa-arrows-rotate"></i> <span data-i18n="liveSync">Live Sync</span>
           </button>
 
           <!-- Language Selector Pill (Marathi & English) -->
@@ -1683,7 +2012,7 @@
           </div>
 
           <!-- Notification Bell with Badge -->
-          <button class="topbar-bell-btn" type="button" title="Notifications" onclick="App.showToast('You have 2 new attendance records approved by farm owner', 'success')">
+          <button class="topbar-bell-btn" type="button" title="Notifications" data-i18n-title="notifications" onclick="App.showToast(window.I18n ? I18n.t('notificationsApprovedMsg') : 'You have 2 new attendance records approved by farm owner', 'success')">
             <i class="fas fa-bell"></i>
             <span class="topbar-bell-badge">2</span>
           </button>
@@ -1702,11 +2031,11 @@
             <div style="color: #b45309; font-size: 1.6rem; margin-top: 2px;"><i class="fas fa-triangle-exclamation"></i></div>
             <div style="flex: 1;">
               <h4 style="font-size: 1.1rem; font-weight: 800; color: #92400e; margin-bottom: 6px;" data-i18n="noApprovedFarmSelected">No Approved Farm Connected</h4>
-              <p style="font-size: 0.9rem; color: #78350f; margin-bottom: 14px; line-height: 1.5;">
+              <p id="worker-alert-desc" style="font-size: 0.9rem; color: #78350f; margin-bottom: 14px; line-height: 1.5;" data-i18n-html="workerNoFarmDesc">
                 You are currently not connected to an approved farm. Ask your farmer to invite you using your registered email (<strong id="worker-alert-email"></strong>), or submit a connection request to an existing farm.
               </p>
               <button id="btn-worker-request-farm-alert" class="btn btn-primary btn-sm">
-                <i class="fas fa-plus-circle"></i> Connect to a Farm
+                <i class="fas fa-plus-circle"></i> <span data-i18n="connectToFarmBtn">Connect to a Farm</span>
               </button>
             </div>
           </div>
@@ -1720,7 +2049,7 @@
                 <i class="fas fa-envelope-open-text"></i>
               </div>
               <div>
-                <h4 style="font-size: 1.1rem; font-weight: 800; color: #14532d; margin: 0;">Pending Farm Invitations (<span id="worker-invitations-count">0</span>)</h4>
+                <h4 style="font-size: 1.1rem; font-weight: 800; color: #14532d; margin: 0;"><span data-i18n="pendingFarmInvitations">Pending Farm Invitations</span> (<span id="worker-invitations-count">0</span>)</h4>
                 <p style="font-size: 0.82rem; color: #166534; margin: 2px 0 0 0;" data-i18n="workerAccountInfo">Farm owners have invited you to join their team. Accept to start logging work records & wages.</p>
               </div>
             </div>
@@ -1736,7 +2065,7 @@
             <div id="worker-hero-avatar" class="worker-avatar-circle">RK</div>
             <div class="worker-hero-text">
               <h3 data-i18n="welcomeBack">Welcome Back,</h3>
-              <h2><span id="worker-hero-name" data-i18n="thWorker">Ramnesh Kumar</span> 👋</h2>
+              <h2><span id="worker-hero-name">Ramnesh Kumar</span> 👋</h2>
               <p id="worker-hero-spec">Tractor & Machinery Operator • Daily Wage Rate: ₹600/day</p>
               <div class="connected-farmer-pill">
                 <i class="fas fa-circle-check"></i>
@@ -1745,7 +2074,7 @@
             </div>
           </div>
           <div class="worker-hero-art-side">
-            <div class="worker-hero-quote">
+            <div class="worker-hero-quote" data-i18n="workerHeroQuote">
               &ldquo;Hard work today, better harvest tomorrow.&rdquo;
             </div>
             <img src="images/tractor-banner.jpg" alt="Agricultural Tractor in Field" class="worker-hero-tractor-img">
@@ -1768,8 +2097,8 @@
               <select id="worker-farm-select" class="form-control form-control-sm" style="display: none;">
                 <option value="" data-i18n="loading">Loading farms...</option>
               </select>
-              <button id="btn-worker-request-farm" class="btn-connect-farmer-pill" title="Connect to another farm">
-                <i class="fas fa-plus"></i> Connect Farmer
+              <button id="btn-worker-request-farm" class="btn-connect-farmer-pill" title="Connect to another farm" data-i18n-title="btnConnectNewFarm">
+                <i class="fas fa-plus"></i> <span data-i18n="connectFarmerBtn">Connect Farmer</span>
               </button>
             </div>
           </div>
@@ -1865,7 +2194,7 @@
                     <span data-i18n="workerPaymentsReceived">Payment Received (₹)</span>
                   </div>
                 </div>
-                <button class="chart-month-btn" type="button" title="Select Month">
+                <button class="chart-month-btn" type="button" title="Select Month" data-i18n-title="selectMonth">
                   <i class="fas fa-calendar"></i> <span>Oct 2026</span> <i class="fas fa-chevron-down" style="font-size: 0.65rem;"></i>
                 </button>
               </div>
@@ -1885,7 +2214,7 @@
                   <span data-i18n="attHeader">My Attendance & Workdays Register</span>
                 </div>
                 <button class="btn-view-all-pill" onclick="WorkerDashboard.switchTab('attendance')">
-                  View All <i class="fas fa-arrow-right"></i>
+                  <span data-i18n="viewAll">View All</span> <i class="fas fa-arrow-right"></i>
                 </button>
               </div>
               <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
@@ -1906,7 +2235,7 @@
               </div>
               <div class="attendance-footer-bar">
                 <i class="fas fa-circle-check"></i>
-                <span>Your attendance records are up to date</span>
+                <span data-i18n="attendanceRecordsUpToDate">Your attendance records are up to date</span>
               </div>
             </div>
 
@@ -1920,7 +2249,7 @@
                     <span data-i18n="payHeader">Wage Disbursements & Payment History</span>
                   </div>
                   <button class="btn-view-all-pill" onclick="WorkerDashboard.switchTab('payments')">
-                    View All <i class="fas fa-arrow-right"></i>
+                    <span data-i18n="viewAll">View All</span> <i class="fas fa-arrow-right"></i>
                   </button>
                 </div>
                 <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
@@ -1947,10 +2276,10 @@
                     <i class="fas fa-check"></i>
                   </div>
                   <div class="next-payment-info">
-                    <h4>Next Payment Expected</h4>
+                    <h4 data-i18n="nextPaymentExpected">Next Payment Expected</h4>
                     <div class="next-payment-amount-row">
                       <span id="worker-next-payment-val" class="next-payment-amount">₹0</span>
-                      <span class="badge-soon-pill">Soon</span>
+                      <span class="badge-soon-pill" data-i18n="soonBadge">Soon</span>
                     </div>
                   </div>
                 </div>
@@ -1969,8 +2298,8 @@
                 <p data-i18n="attSub">Filter by attendance status and view all recorded days and earned wages</p>
               </div>
               <div class="data-card-actions">
-                <span class="badge badge-success"><i class="fas fa-calendar-day"></i> Total Days: <strong id="worker-att-days-tally">0</strong></span>
-                <span class="badge badge-primary"><i class="fas fa-wallet"></i> Total Earned: <strong id="worker-att-earned-tally">₹0</strong></span>
+                <span class="badge badge-success"><i class="fas fa-calendar-day"></i> <span data-i18n="totalDaysLabel">Total Days:</span> <strong id="worker-att-days-tally">0</strong></span>
+                <span class="badge badge-primary"><i class="fas fa-wallet"></i> <span data-i18n="totalEarnedLabel">Total Earned:</span> <strong id="worker-att-earned-tally">₹0</strong></span>
 
                 <div class="filter-bar">
                   <select id="worker-filter-att-status" class="form-control" style="width: auto;">
@@ -2014,7 +2343,7 @@
                 <p data-i18n="paySub">Complete receipt ledger of all wage disbursements paid to you</p>
               </div>
               <div class="data-card-actions">
-                <span class="badge badge-success"><i class="fas fa-circle-check"></i> Total Disbursed: <strong id="worker-pay-tally">₹0</strong></span>
+                <span class="badge badge-success"><i class="fas fa-circle-check"></i> <span data-i18n="totalDisbursedLabel">Total Disbursed:</span> <strong id="worker-pay-tally">₹0</strong></span>
 
                 <div class="filter-bar">
                   <select id="worker-filter-pay-mode" class="form-control" style="width: auto;">
@@ -3359,7 +3688,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> <span data-i18n="confirm">Submit Request</span></button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> <span data-i18n="submitRequest">Submit Request</span></button>
         </div>
       </form>
     </div>
@@ -3543,7 +3872,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title"><i class="fas fa-link text-primary"></i> Connect to Another Farm</h3>
+          <h3 class="modal-title"><i class="fas fa-link text-primary"></i> <span data-i18n="modalConnectFarmTitle">Connect to Another Farm</span></h3>
           <p class="modal-subtitle" data-i18n="modalConnectFarmSub">Connect with a farm owner using their registered email address</p>
         </div>
         <button class="modal-close-btn btn-modal-cancel"><i class="fas fa-times"></i></button>
@@ -3551,7 +3880,7 @@
       <form id="form-worker-request-farm">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="request-farmer-email">Farmer's Email Address <span class="text-danger">*</span></label>
+            <label class="form-label" for="request-farmer-email"><span data-i18n="farmerEmailLabel">Farmer's Email Address</span> <span class="text-danger">*</span></label>
             <input type="email" id="request-farmer-email" class="form-control" placeholder="farmer@farmledger.com" required>
             <small style="color: var(--slate-500); font-size: 0.78rem; display: block; margin-top: 4px;" data-i18n="modalConnectFarmSub">
               Enter the exact email the farmer uses to sign in to Farm Ledger.
@@ -3564,7 +3893,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> Submit Request</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> <span data-i18n="submitRequest">Submit Request</span></button>
         </div>
       </form>
     </div>
@@ -3660,6 +3989,91 @@
         <div id="conflict-comparison-content">
           <!-- Populated dynamically by OfflineSync.openConflictModal() -->
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Crop Doctor Record Detail Viewer -->
+  <div id="modal-crop-doctor-detail" class="modal-backdrop" style="display: none;">
+    <div class="modal-card modal-card-lg" style="max-width: 760px; width: 95%;">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <div class="modal-header-icon" style="background: rgba(16, 185, 129, 0.15); color: #10b981; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+            <i class="fas fa-stethoscope"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" data-i18n="cropDoctorDetailTitle">Crop Diagnosis Report</h3>
+            <p id="modal-cd-subtitle" class="modal-subtitle" data-i18n="cropDoctorDetailSub">Saved pathology analysis record</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn btn-modal-cancel" onclick="FarmerDashboard.closeCropDoctorDetailModal()"><i class="fas fa-times"></i></button>
+      </div>
+
+      <div class="modal-body" style="padding: 20px; max-height: 75vh; overflow-y: auto;">
+        <div style="display: grid; grid-template-columns: 240px 1fr; gap: 20px; margin-bottom: 20px;" class="crop-detail-grid">
+          <div>
+            <img id="modal-cd-img" src="" alt="Crop Leaf" style="width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; border: 1px solid var(--slate-200); background: #f8fafc;">
+            <div style="margin-top: 10px; text-align: center;">
+              <span id="modal-cd-badge" class="badge badge-success">Healthy</span>
+            </div>
+          </div>
+          <div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+              <div>
+                <span style="font-size: 0.74rem; color: var(--slate-500); text-transform: uppercase;" data-i18n="navCrops">Crop:</span>
+                <div id="modal-cd-crop" style="font-weight: 700; color: var(--slate-900); font-size: 0.95rem;">-</div>
+              </div>
+              <div>
+                <span style="font-size: 0.74rem; color: var(--slate-500); text-transform: uppercase;" data-i18n="cropDoctorGrowthStage">Stage:</span>
+                <div id="modal-cd-stage" style="font-weight: 600; color: var(--slate-800);">-</div>
+              </div>
+              <div>
+                <span style="font-size: 0.74rem; color: var(--slate-500); text-transform: uppercase;" data-i18n="date">Date:</span>
+                <div id="modal-cd-date" style="font-size: 0.85rem; color: var(--slate-700);">-</div>
+              </div>
+              <div>
+                <span style="font-size: 0.74rem; color: var(--slate-500); text-transform: uppercase;" data-i18n="cropDoctorConfidence">Confidence:</span>
+                <div id="modal-cd-confidence" style="font-size: 0.85rem; font-weight: 600; color: var(--primary-700);">-</div>
+              </div>
+            </div>
+
+            <div>
+              <span style="font-size: 0.74rem; color: var(--slate-500); text-transform: uppercase;" data-i18n="cropDoctorSymptoms">Reported Symptoms:</span>
+              <p id="modal-cd-symptoms" style="font-size: 0.85rem; color: var(--slate-700); margin: 2px 0 0 0; background: var(--slate-50); padding: 6px 10px; border-radius: 6px;">None</p>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <h5 style="font-size: 0.82rem; text-transform: uppercase; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorObservations">Observations</h5>
+          <p id="modal-cd-observations" style="font-size: 0.88rem; color: var(--slate-800); line-height: 1.5; background: var(--slate-50); padding: 10px 14px; border-radius: 8px; margin: 0;"></p>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <h5 style="font-size: 0.82rem; text-transform: uppercase; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorDetectedIssue">Diagnosis</h5>
+          <div style="background: rgba(16, 185, 129, 0.08); border-left: 4px solid var(--primary-600); padding: 10px 14px; border-radius: 0 8px 8px 0;">
+            <div id="modal-cd-primary-en" style="font-weight: 700; color: var(--slate-900);"></div>
+            <div id="modal-cd-primary-mr" style="font-size: 0.88rem; color: var(--primary-700); margin-top: 2px;"></div>
+          </div>
+        </div>
+
+        <div id="modal-cd-alt-group" style="margin-bottom: 16px;">
+          <h5 style="font-size: 0.82rem; text-transform: uppercase; color: var(--slate-500); margin-bottom: 4px;" data-i18n="cropDoctorAlternativeCauses">Alternative Causes</h5>
+          <ul id="modal-cd-alternatives" style="margin: 0; padding-left: 20px; font-size: 0.85rem; color: var(--slate-700); line-height: 1.5;"></ul>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <h5 style="font-size: 0.82rem; text-transform: uppercase; color: var(--slate-500); margin-bottom: 6px;" data-i18n="cropDoctorRemedies">Recommended Remedies & Management</h5>
+          <ul id="modal-cd-remedies" style="margin: 0; padding-left: 20px; font-size: 0.86rem; color: var(--slate-800); line-height: 1.6;"></ul>
+        </div>
+
+        <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; padding: 10px 12px; font-size: 0.74rem; color: #92400e; line-height: 1.4;">
+          <i class="fas fa-circle-info"></i> <span data-i18n="cropDoctorDisclaimer">This AI diagnosis is preliminary guidance for Integrated Pest Management (IPM). Consult local Krishi Vigyan Kendra (KVK) or agricultural extension specialists before applying chemical treatments.</span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="FarmerDashboard.closeCropDoctorDetailModal()" data-i18n="close">Close</button>
       </div>
     </div>
   </div>

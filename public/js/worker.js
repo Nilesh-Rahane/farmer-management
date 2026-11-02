@@ -91,8 +91,13 @@ const WorkerDashboard = (() => {
     const formCorrection = document.getElementById('form-modal-worker-correction');
     if (formCorrection) formCorrection.addEventListener('submit', handleCorrectionSubmit);
 
-    window.addEventListener('languageChanged', () => {
-      loadActiveTab();
+    window.addEventListener('languageChanged', async () => {
+      await loadFarmerConnections();
+      await loadWorkerInvitations();
+      await loadActiveTab();
+      if (window.I18n && typeof I18n.applyTranslationsToDOM === 'function') {
+        I18n.applyTranslationsToDOM();
+      }
     });
   };
 
@@ -115,16 +120,18 @@ const WorkerDashboard = (() => {
         emailEl.textContent = App.currentUser.email || '';
       }
 
+      const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+
       if (approved.length === 0) {
         if (alertEl) alertEl.style.display = 'block';
         if (selectEl) {
-          selectEl.innerHTML = '<option value="">No Approved Farms</option>';
+          selectEl.innerHTML = `<option value="">${isMr ? 'कोणतेही मंजूर शेत नाही' : 'No Approved Farms'}</option>`;
           selectEl.disabled = true;
         }
         if (chipsEl) {
           chipsEl.innerHTML = `
             <div style="font-size:0.82rem; color:var(--slate-500); padding: 4px 8px;">
-              ${pending.length > 0 ? `<i class="fas fa-clock text-warning"></i> ${pending.length} pending connection request(s) awaiting farmer approval` : 'No farm connections yet. Click "Connect Farm" to send a request.'}
+              ${pending.length > 0 ? `<i class="fas fa-clock text-warning"></i> ${pending.length} ${isMr ? 'प्रलंबित विनंत्या शेतकरी मंजुरीच्या प्रतीक्षेत' : 'pending connection request(s) awaiting farmer approval'}` : (isMr ? 'अद्याप कोणतेही शेत जोडलेले नाही. विनंती पाठवण्यासाठी "शेत जोडा" वर क्लिक करा.' : 'No farm connections yet. Click "Connect Farm" to send a request.')}
             </div>`;
         }
         return false;
@@ -146,7 +153,7 @@ const WorkerDashboard = (() => {
           .map((c) => {
             const f = c.farmer;
             const isSelected = String(f._id) === String(currentActiveFarmerId) ? 'selected' : '';
-            return `<option value="${f._id}" ${isSelected}>${f.farmName || f.name} (${f.name}) - ₹${c.dailyWageRate}/day</option>`;
+            return `<option value="${f._id}" ${isSelected}>${f.farmName || f.name} (${f.name}) - ₹${c.dailyWageRate}/${isMr ? 'दिवस' : 'day'}</option>`;
           })
           .join('');
       }
@@ -164,10 +171,10 @@ const WorkerDashboard = (() => {
                 </div>
                 <div class="farm-chip-info">
                   <div class="farm-chip-name">${f.farmName || f.name}</div>
-                  <div class="farm-chip-loc">${f.farmLocation || f.location || f.address || 'Village: Karad, Dist: Satara'}</div>
+                  <div class="farm-chip-loc">${f.farmLocation || f.location || f.address || (isMr ? 'गाव: कराड, जि: सातारा' : 'Village: Karad, Dist: Satara')}</div>
                 </div>
                 <div class="farm-chip-status">
-                  <span class="dot"></span> Active
+                  <span class="dot"></span> ${isMr ? 'सक्रिय' : 'Active'}
                 </div>
               </div>
             `;
@@ -177,15 +184,15 @@ const WorkerDashboard = (() => {
         if (pending.length > 0) {
           chipsHtml += pending
             .map((c) => `
-              <div class="farm-chip" style="opacity:0.75; border-style:dashed; cursor:default;" title="Pending Approval">
+              <div class="farm-chip" style="opacity:0.75; border-style:dashed; cursor:default;" title="${isMr ? 'मंजुरी प्रलंबित' : 'Pending Approval'}">
                 <div class="farm-chip-thumb">
                   <img src="images/farm-aerial.jpg" alt="Pending Farm">
                 </div>
                 <div class="farm-chip-info">
-                  <div class="farm-chip-name">${c.farmer?.farmName || c.farmer?.name || 'Farm'}</div>
-                  <div class="farm-chip-loc">Awaiting Farmer Approval</div>
+                  <div class="farm-chip-name">${c.farmer?.farmName || c.farmer?.name || (isMr ? 'शेत' : 'Farm')}</div>
+                  <div class="farm-chip-loc">${isMr ? 'शेतकरी मंजुरीच्या प्रतीक्षेत' : 'Awaiting Farmer Approval'}</div>
                 </div>
-                <span class="badge badge-warning" style="font-size:0.7rem;">Pending</span>
+                <span class="badge badge-warning" style="font-size:0.7rem;">${isMr ? 'प्रलंबित' : 'Pending'}</span>
               </div>
             `)
             .join('');
@@ -264,6 +271,21 @@ const WorkerDashboard = (() => {
     document.querySelectorAll('.worker-tab-pane').forEach((pane) => {
       pane.style.display = pane.id === `worker-tab-${tabId}` ? 'block' : 'none';
     });
+
+    if (window.innerWidth <= 992) {
+      const workerSidebar = document.getElementById('worker-sidebar');
+      const workerMenuBtn = document.getElementById('worker-menu-toggle');
+      const sidebarOverlay = document.getElementById('sidebar-overlay');
+      if (workerSidebar) {
+        workerSidebar.classList.remove('mobile-open', 'active');
+      }
+      if (workerMenuBtn) {
+        workerMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+      if (sidebarOverlay) {
+        sidebarOverlay.classList.remove('active');
+      }
+    }
 
     loadActiveTab();
   };
@@ -367,6 +389,10 @@ const WorkerDashboard = (() => {
 
       // Render Recent Payments
       renderRecentPayments(res.recentPayments);
+
+      if (window.I18n && typeof I18n.applyTranslationsToDOM === 'function') {
+        I18n.applyTranslationsToDOM();
+      }
     } catch (err) {
       console.error('Error loading worker dashboard:', err);
       if (err.message && err.message.includes('No approved farm connection')) {
@@ -460,30 +486,34 @@ const WorkerDashboard = (() => {
     const tbody = document.getElementById('worker-recent-att-tbody');
     if (!tbody) return;
 
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
     if (!records || records.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No attendance marked yet.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>${t('noAttendanceMarked', 'No attendance marked yet.')}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = records
       .map((r) => {
-        const dateStr = new Date(r.date).toLocaleDateString('en-IN', {
+        const dateStr = new Date(r.date).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
           month: 'short',
           day: 'numeric',
           year: 'numeric',
         });
 
-        let statusBadge = '<span class="status-pill-ref present"><span class="status-dot-mini"></span> Present</span>';
-        if (r.status === 'half_day') statusBadge = '<span class="status-pill-ref half_day"><span class="status-dot-mini"></span> Half Day</span>';
-        else if (r.status === 'overtime') statusBadge = '<span class="status-pill-ref overtime"><i class="fas fa-bolt" style="font-size:0.65rem;"></i> Overtime</span>';
-        else if (r.status === 'absent') statusBadge = '<span class="status-pill-ref absent"><span class="status-dot-mini"></span> Absent</span>';
+        const statusLabel = window.I18n ? I18n.formatStatus(r.status) : r.status;
+        let statusBadge = `<span class="status-pill-ref present"><span class="status-dot-mini"></span> ${statusLabel}</span>`;
+        if (r.status === 'half_day') statusBadge = `<span class="status-pill-ref half_day"><span class="status-dot-mini"></span> ${statusLabel}</span>`;
+        else if (r.status === 'overtime') statusBadge = `<span class="status-pill-ref overtime"><i class="fas fa-bolt" style="font-size:0.65rem;"></i> ${statusLabel}</span>`;
+        else if (r.status === 'absent') statusBadge = `<span class="status-pill-ref absent"><span class="status-dot-mini"></span> ${statusLabel}</span>`;
 
         return `
           <tr>
             <td><strong>${dateStr}</strong></td>
             <td>${statusBadge}</td>
-            <td><strong>${r.hoursWorked} hrs</strong></td>
-            <td><div><strong>${r.cropField || 'Field'}</strong></div><div style="font-size:0.75rem; color:var(--wp-slate-500);">${r.activity || ''}</div></td>
+            <td><strong>${r.hoursWorked} ${isMr ? 'तास' : 'hrs'}</strong></td>
+            <td><div><strong>${r.cropField || (isMr ? 'शेत' : 'Field')}</strong></div><div style="font-size:0.75rem; color:var(--wp-slate-500);">${r.activity || ''}</div></td>
             <td><strong style="color:var(--wp-green-700); font-size:1.02rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
           </tr>
         `;
@@ -495,26 +525,30 @@ const WorkerDashboard = (() => {
     const tbody = document.getElementById('worker-recent-pay-tbody');
     if (!tbody) return;
 
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
     if (!records || records.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No payments received yet.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:32px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>${t('noPaymentsReceived', 'No payments received yet.')}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = records
       .map((p) => {
-        const dateStr = new Date(p.date).toLocaleDateString('en-IN', {
+        const dateStr = new Date(p.date).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
           month: 'short',
           day: 'numeric',
           year: 'numeric',
         });
 
-        let modeBadge = `<span class="mode-badge-cash"><i class="fas fa-money-bill-wave"></i> Cash</span>`;
+        const modeLabel = window.I18n ? I18n.formatPaymentMode(p.paymentMode) : p.paymentMode;
+        let modeBadge = `<span class="mode-badge-cash"><i class="fas fa-money-bill-wave"></i> ${modeLabel}</span>`;
         if (p.paymentMode === 'upi') {
-          modeBadge = `<span class="mode-badge-upi"><i class="fas fa-mobile-screen"></i> UPI</span>`;
+          modeBadge = `<span class="mode-badge-upi"><i class="fas fa-mobile-screen"></i> ${modeLabel}</span>`;
         } else if (p.paymentMode === 'bank_transfer') {
-          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-building-columns"></i> Bank Transfer</span>`;
+          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-building-columns"></i> ${modeLabel}</span>`;
         } else if (p.paymentMode === 'cheque') {
-          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-money-check"></i> Cheque</span>`;
+          modeBadge = `<span class="mode-badge-bank"><i class="fas fa-money-check"></i> ${modeLabel}</span>`;
         }
 
         return `
@@ -522,7 +556,7 @@ const WorkerDashboard = (() => {
             <td><strong>${dateStr}</strong></td>
             <td><strong style="color:var(--wp-green-700); font-size:1.02rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
             <td>${modeBadge}</td>
-            <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-size:0.75rem; color:var(--wp-slate-600);">${p.referenceNumber || 'Cash Payout'}</code></td>
+            <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-size:0.75rem; color:var(--wp-slate-600);">${p.referenceNumber || (isMr ? 'रोख पावती' : 'Cash Payout')}</code></td>
           </tr>
         `;
       })
@@ -534,7 +568,10 @@ const WorkerDashboard = (() => {
     const tbody = document.getElementById('worker-full-att-tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Loading attendance logs...</td></tr>';
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> ${t('loadingAttendanceLogs', 'Loading attendance logs...')}</td></tr>`;
 
     try {
       const status = document.getElementById('worker-filter-att-status')?.value || '';
@@ -544,26 +581,27 @@ const WorkerDashboard = (() => {
       const records = res.attendance || [];
 
       // Update Tally badge
-      document.getElementById('worker-att-days-tally').textContent = `${res.daysWorked || 0} Workdays`;
+      document.getElementById('worker-att-days-tally').textContent = `${res.daysWorked || 0} ${isMr ? 'कामाचे दिवस' : 'Workdays'}`;
       document.getElementById('worker-att-earned-tally').textContent = `₹${(res.totalEarned || 0).toLocaleString('en-IN')}`;
 
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No records found matching filters.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-calendar-xmark fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>${t('noRecordsMatchingFilters', 'No records found matching filters.')}</td></tr>`;
         return;
       }
 
       tbody.innerHTML = records
         .map((r) => {
-          const dateStr = new Date(r.date).toLocaleDateString('en-IN', {
+          const dateStr = new Date(r.date).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
           });
 
-          let statusBadge = '<span class="badge badge-success"><i class="fas fa-circle-check"></i> Present (Full Day)</span>';
-          if (r.status === 'half_day') statusBadge = '<span class="badge badge-warning"><i class="fas fa-clock"></i> Half Day</span>';
-          else if (r.status === 'overtime') statusBadge = '<span class="badge badge-info"><i class="fas fa-bolt"></i> Overtime</span>';
-          else if (r.status === 'absent') statusBadge = '<span class="badge badge-danger"><i class="fas fa-circle-xmark"></i> Absent</span>';
+          const statusLabel = window.I18n ? I18n.formatStatus(r.status) : r.status;
+          let statusBadge = `<span class="badge badge-success"><i class="fas fa-circle-check"></i> ${statusLabel}</span>`;
+          if (r.status === 'half_day') statusBadge = `<span class="badge badge-warning"><i class="fas fa-clock"></i> ${statusLabel}</span>`;
+          else if (r.status === 'overtime') statusBadge = `<span class="badge badge-info"><i class="fas fa-bolt"></i> ${statusLabel}</span>`;
+          else if (r.status === 'absent') statusBadge = `<span class="badge badge-danger"><i class="fas fa-circle-xmark"></i> ${statusLabel}</span>`;
 
           const isoDate = r.date ? new Date(r.date).toISOString().slice(0, 10) : '';
 
@@ -571,7 +609,7 @@ const WorkerDashboard = (() => {
             <tr>
               <td><strong>${dateStr}</strong></td>
               <td>${statusBadge}</td>
-              <td><strong>${r.hoursWorked} hrs</strong></td>
+              <td><strong>${r.hoursWorked} ${isMr ? 'तास' : 'hrs'}</strong></td>
               <td>₹${r.wageRate}</td>
               <td><strong style="color:var(--wp-forest-800, #065f46); font-size:1.05rem;">₹${r.dailyWage.toLocaleString('en-IN')}</strong></td>
               <td>
@@ -580,13 +618,17 @@ const WorkerDashboard = (() => {
               </td>
               <td>
                 <button class="btn btn-xs btn-outline-primary" onclick="WorkerDashboard.requestAttendanceCorrection('${r._id}', '${isoDate}', '${r.status}', ${r.hoursWorked})">
-                  <i class="fas fa-edit"></i> Request Correction
+                  <i class="fas fa-edit"></i> <span>${t('requestCorrectionBtn', 'Request Correction')}</span>
                 </button>
               </td>
             </tr>
           `;
         })
         .join('');
+
+      if (window.I18n && typeof I18n.applyTranslationsToDOM === 'function') {
+        I18n.applyTranslationsToDOM();
+      }
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="7" class="text-danger" style="text-align:center; padding:20px;">Error: ${err.message}</td></tr>`;
     }
@@ -597,7 +639,10 @@ const WorkerDashboard = (() => {
     const tbody = document.getElementById('worker-full-pay-tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Loading payment vouchers...</td></tr>';
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> ${t('loadingPaymentVouchers', 'Loading payment vouchers...')}</td></tr>`;
 
     try {
       const mode = document.getElementById('worker-filter-pay-mode')?.value || '';
@@ -610,13 +655,13 @@ const WorkerDashboard = (() => {
       document.getElementById('worker-pay-tally').textContent = `₹${(res.totalPaid || 0).toLocaleString('en-IN')}`;
 
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>No payment records found.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:36px 20px; color:var(--wp-slate-500);"><i class="fas fa-receipt fa-2x" style="margin-bottom:8px; display:block; color:var(--wp-slate-400);"></i>${t('noPaymentsFound', 'No payment records found.')}</td></tr>`;
         return;
       }
 
       tbody.innerHTML = records
         .map((p) => {
-          const dateStr = new Date(p.date).toLocaleDateString('en-IN', {
+          const dateStr = new Date(p.date).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
@@ -629,17 +674,23 @@ const WorkerDashboard = (() => {
           else if (p.paymentMode === 'cash') { modeBadgeClass = 'badge-success'; modeIcon = 'fa-money-bill-wave'; }
           else if (p.paymentMode === 'cheque') { modeBadgeClass = 'badge-warning'; modeIcon = 'fa-money-check'; }
 
+          const modeLabel = window.I18n ? I18n.formatPaymentMode(p.paymentMode) : p.paymentMode.toUpperCase();
+
           return `
             <tr>
               <td><strong>${dateStr}</strong></td>
               <td><strong style="color:var(--wp-emerald-600, #059669); font-size:1.15rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
-              <td><span class="badge ${modeBadgeClass}"><i class="fas ${modeIcon}"></i> ${p.paymentMode.toUpperCase()}</span></td>
-              <td><code>${p.referenceNumber || 'Voucher Slip'}</code></td>
-              <td>${p.notes || 'Wage Settlement'}</td>
+              <td><span class="badge ${modeBadgeClass}"><i class="fas ${modeIcon}"></i> ${modeLabel}</span></td>
+              <td><code>${p.referenceNumber || (isMr ? 'पावती स्लिप' : 'Voucher Slip')}</code></td>
+              <td>${p.notes || (isMr ? 'मजुरी जमा' : 'Wage Settlement')}</td>
             </tr>
           `;
         })
         .join('');
+
+      if (window.I18n && typeof I18n.applyTranslationsToDOM === 'function') {
+        I18n.applyTranslationsToDOM();
+      }
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="5" class="text-danger" style="text-align:center; padding:20px;">Error: ${err.message}</td></tr>`;
     }
@@ -652,7 +703,10 @@ const WorkerDashboard = (() => {
     const tbody = document.getElementById('worker-corrections-tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> Loading correction claims...</td></tr>';
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px;"><i class="fas fa-spinner fa-spin"></i> ${t('loadingCorrectionClaims', 'Loading correction claims...')}</td></tr>`;
 
     try {
       const status = document.getElementById('worker-filter-corr-status')?.value || '';
@@ -687,7 +741,7 @@ const WorkerDashboard = (() => {
           <tr>
             <td colspan="7" style="text-align:center; padding:40px; color:var(--slate-500);">
               <i class="fas fa-clipboard-check fa-2x" style="margin-bottom:8px; display:block; color:var(--slate-400);"></i>
-              No correction requests found. You can submit one using the button above.
+              ${t('noCorrectionsFoundDesc', 'No correction requests found. You can submit one using the button above.')}
             </td>
           </tr>`;
         return;
@@ -695,28 +749,30 @@ const WorkerDashboard = (() => {
 
       tbody.innerHTML = list
         .map((c) => {
-          const dateStr = new Date(c.targetDate).toLocaleDateString('en-IN', {
+          const dateStr = new Date(c.targetDate).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
           });
 
           const typeBadge = c.requestType === 'attendance'
-            ? '<span class="badge badge-primary"><i class="fas fa-calendar-check"></i> Attendance</span>'
-            : '<span class="badge badge-warning"><i class="fas fa-coins"></i> Salary</span>';
+            ? `<span class="badge badge-primary"><i class="fas fa-calendar-check"></i> ${isMr ? 'हजेरी' : 'Attendance'}</span>`
+            : `<span class="badge badge-warning"><i class="fas fa-coins"></i> ${isMr ? 'पगार/मजुरी' : 'Salary'}</span>`;
 
           const statusBadge = c.status === 'approved'
-            ? '<span class="badge badge-success"><i class="fas fa-check-circle"></i> Approved</span>'
+            ? `<span class="badge badge-success"><i class="fas fa-check-circle"></i> ${isMr ? 'मंजूर' : 'Approved'}</span>`
             : c.status === 'rejected'
-            ? '<span class="badge badge-danger"><i class="fas fa-times-circle"></i> Rejected</span>'
-            : '<span class="badge badge-warning"><i class="fas fa-clock"></i> Pending Review</span>';
+            ? `<span class="badge badge-danger"><i class="fas fa-times-circle"></i> ${isMr ? 'नाकारले' : 'Rejected'}</span>`
+            : `<span class="badge badge-warning"><i class="fas fa-clock"></i> ${isMr ? 'प्रलंबित पुनरावलोकन' : 'Pending Review'}</span>`;
 
           let currText = '';
           let reqText = '';
 
           if (c.requestType === 'attendance') {
-            currText = c.currentStatus ? `${c.currentStatus.toUpperCase()} (${c.currentHours || 0} hrs)` : 'Not Recorded';
-            reqText = `<strong>${c.requestedStatus.toUpperCase()}</strong> (${c.requestedHours || 8} hrs)`;
+            const currStatusText = c.currentStatus ? (window.I18n ? I18n.formatStatus(c.currentStatus) : c.currentStatus) : (isMr ? 'नोंद नाही' : 'Not Recorded');
+            const reqStatusText = window.I18n ? I18n.formatStatus(c.requestedStatus) : c.requestedStatus;
+            currText = c.currentStatus ? `${currStatusText} (${c.currentHours || 0} ${isMr ? 'तास' : 'hrs'})` : (isMr ? 'नोंद नाही' : 'Not Recorded');
+            reqText = `<strong>${reqStatusText}</strong> (${c.requestedHours || 8} ${isMr ? 'तास' : 'hrs'})`;
           } else {
             currText = `₹${(c.currentAmount || 0).toLocaleString('en-IN')}`;
             reqText = `<strong style="color:var(--primary-700);">₹${(c.requestedAmount || 0).toLocaleString('en-IN')}</strong>`;
@@ -731,12 +787,16 @@ const WorkerDashboard = (() => {
               <td style="max-width:240px; font-size:0.84rem;">${c.reason}</td>
               <td>${statusBadge}</td>
               <td style="font-size:0.82rem; color:var(--slate-700); max-width:180px;">
-                ${c.farmerRemarks || '<em style="color:var(--slate-400);">Awaiting review</em>'}
+                ${c.farmerRemarks || `<em style="color:var(--slate-400);">${isMr ? 'पुनरावलोकनाची वाट पाहत आहे' : 'Awaiting review'}</em>`}
               </td>
             </tr>
           `;
         })
         .join('');
+
+      if (window.I18n && typeof I18n.applyTranslationsToDOM === 'function') {
+        I18n.applyTranslationsToDOM();
+      }
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="7" class="text-danger" style="text-align:center; padding:20px;">Error: ${err.message}</td></tr>`;
     }
@@ -823,6 +883,9 @@ const WorkerDashboard = (() => {
     const countEl = document.getElementById('worker-invitations-count');
     if (!cardEl || !listEl) return;
 
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+
     try {
       const res = await API.worker.getInvitations();
       const invitations = res.invitations || [];
@@ -843,19 +906,19 @@ const WorkerDashboard = (() => {
               <div class="invitation-info">
                 <h5><i class="fas fa-tractor text-primary"></i> ${inv.farmName} ${inv.farmLocation ? `(${inv.farmLocation})` : ''}</h5>
                 <div class="invitation-meta">
-                  <span><strong>Farmer:</strong> ${inv.farmerName}</span>
-                  <span class="invitation-rate"><i class="fas fa-money-bill-wave"></i> ₹${inv.dailyWageRate}/day</span>
-                  <span><strong>Role:</strong> ${inv.specialization || 'General Labor'}</span>
+                  <span><strong>${isMr ? 'शेतकरी:' : 'Farmer:'}</strong> ${inv.farmerName}</span>
+                  <span class="invitation-rate"><i class="fas fa-money-bill-wave"></i> ₹${inv.dailyWageRate}/${isMr ? 'दिवस' : 'day'}</span>
+                  <span><strong>${isMr ? 'भूमिका:' : 'Role:'}</strong> ${inv.specialization || (isMr ? 'शेतात कामगार' : 'General Labor')}</span>
                   ${inv.farmerPhone ? `<span><i class="fas fa-phone fa-xs"></i> ${inv.farmerPhone}</span>` : ''}
                 </div>
                 ${inv.notes ? `<div style="font-size:0.8rem; color:var(--slate-600); margin-top:6px; font-style:italic;">"${inv.notes}"</div>` : ''}
               </div>
               <div class="invitation-actions">
                 <button type="button" class="btn btn-sm btn-success" onclick="WorkerDashboard.acceptInvitation('${inv.connectionId}', '${inv.farmName}')">
-                  <i class="fas fa-check"></i> Accept Invitation
+                  <i class="fas fa-check"></i> ${isMr ? 'निमंत्रण स्वीकारा' : 'Accept Invitation'}
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-danger" onclick="WorkerDashboard.rejectInvitation('${inv.connectionId}', '${inv.farmName}')">
-                  <i class="fas fa-times"></i> Reject
+                  <i class="fas fa-times"></i> ${isMr ? 'नाकारा' : 'Reject'}
                 </button>
               </div>
             </div>
@@ -870,7 +933,8 @@ const WorkerDashboard = (() => {
   const acceptInvitation = async (connectionId, farmName) => {
     try {
       const res = await API.worker.acceptInvitation(connectionId);
-      App.showToast(res.message || `Invitation accepted! Connected to ${farmName}.`, 'success');
+      const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+      App.showToast(res.message || (isMr ? `निमंत्रण स्वीकारले! ${farmName} शी जोडले गेले.` : `Invitation accepted! Connected to ${farmName}.`), 'success');
       await loadWorkerInvitations();
       await loadFarmerConnections();
       await loadWorkerData();
@@ -880,11 +944,12 @@ const WorkerDashboard = (() => {
   };
 
   const rejectInvitation = async (connectionId, farmName) => {
-    if (!confirm(`Are you sure you want to decline the invitation from "${farmName}"?`)) return;
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : false;
+    if (!confirm(isMr ? `तुम्हाला खात्री आहे का की तुम्ही "${farmName}" कडून आलेले निमंत्रण नाकारू इच्छिता?` : `Are you sure you want to decline the invitation from "${farmName}"?`)) return;
 
     try {
       const res = await API.worker.rejectInvitation(connectionId);
-      App.showToast(res.message || `Invitation from ${farmName} declined.`, 'info');
+      App.showToast(res.message || (isMr ? `${farmName} कडून आलेले निमंत्रण नाकारले.` : `Invitation from ${farmName} declined.`), 'info');
       await loadWorkerInvitations();
     } catch (err) {
       App.showToast(err.message || 'Error rejecting invitation', 'error');

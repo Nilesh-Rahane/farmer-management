@@ -13,6 +13,7 @@ const FarmerDashboard = (() => {
 
   const init = async () => {
     bindEvents();
+    initCropDoctor();
     await loadSummary();
   };
 
@@ -367,7 +368,7 @@ const FarmerDashboard = (() => {
       }, 300));
     }
 
-    window.addEventListener('languageChanged', () => {
+    window.addEventListener('languageChanged', (e) => {
       const activeTab = getActiveTab();
       const titles = window.I18n && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : null;
       if (titles && titles[activeTab]) {
@@ -378,6 +379,12 @@ const FarmerDashboard = (() => {
       }
       populateWorkerDropdowns();
       loadActiveTab();
+
+      // Instantly switch Crop Doctor active report, modal, and history to selected language
+      if (typeof handleCropDoctorLanguageSwitch === 'function') {
+        const newLang = (e && e.detail && e.detail.lang) || (window.I18n ? I18n.getLanguage() : 'en');
+        handleCropDoctorLanguageSwitch(newLang);
+      }
     });
 
     // Worker rate change listener in attendance modal for live calculation
@@ -493,6 +500,7 @@ const FarmerDashboard = (() => {
       transactions: { title: 'Unified Farm Ledger', sub: 'Chronological Audit Timeline of All Inflows and Outflows' },
       reports: { title: 'Analytics & Financial Reports', sub: 'Production Summaries, Crop Margins, Cost Breakdowns & CSV Export' },
       corrections: { title: 'Worker Attendance & Salary Correction Requests', sub: 'Review and approve/reject attendance adjustments and wage discrepancy claims' },
+      'crop-doctor': { title: 'AI Crop Doctor & Disease Diagnosis', sub: 'Instant Plant Disease Detection, Pathology Analysis & Organic IPM Care' },
     };
 
     const currentTitle = tabTitles[tabId] || { title: window.I18n ? I18n.t('appName', 'Farmer Dashboard') : 'Farmer Dashboard', sub: window.I18n ? I18n.t('appSubtitle', 'Farm Ledger Management System') : 'Farm Ledger Management System' };
@@ -523,6 +531,7 @@ const FarmerDashboard = (() => {
     else if (active === 'transactions') await loadTransactionsTable();
     else if (active === 'reports') await loadReports();
     else if (active === 'corrections') await loadCorrectionsTable();
+    else if (active === 'crop-doctor') await loadCropDoctorHistory();
   };
 
   // ==========================================
@@ -4137,6 +4146,679 @@ const FarmerDashboard = (() => {
     }
   };
 
+  // ==========================================
+  // 12. CROP DOCTOR & PLANT PATHOLOGY (AI)
+  // ==========================================
+  let cropDoctorSelectedFile = null;
+
+  const initCropDoctor = () => {
+    const dropzone = document.getElementById('crop-doctor-dropzone');
+    const fileInput = document.getElementById('crop-doctor-file-input');
+    const btnChangeImg = document.getElementById('crop-doctor-btn-change-img');
+    const btnClearImg = document.getElementById('crop-doctor-btn-clear-img');
+    const formAnalysis = document.getElementById('form-crop-doctor-analysis');
+
+    if (dropzone && fileInput) {
+      dropzone.addEventListener('click', (e) => {
+        if (e.target.closest('#crop-doctor-btn-clear-img') || e.target.closest('#crop-doctor-btn-change-img')) return;
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleCropDoctorFile(e.target.files[0]);
+        }
+      });
+
+      // Drag and drop handlers
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.style.borderColor = 'var(--primary-600)';
+          dropzone.style.background = 'rgba(16, 185, 129, 0.08)';
+        }, false);
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+          dropzone.style.background = 'rgba(16, 185, 129, 0.03)';
+        }, false);
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        if (dt && dt.files && dt.files[0]) {
+          handleCropDoctorFile(dt.files[0]);
+        }
+      });
+    }
+
+    if (btnChangeImg && fileInput) {
+      btnChangeImg.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+    }
+
+    if (btnClearImg) {
+      btnClearImg.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetCropDoctorUpload();
+      });
+    }
+
+    if (formAnalysis) {
+      formAnalysis.addEventListener('submit', handleCropDoctorSubmit);
+    }
+  };
+
+  const handleCropDoctorFile = (file) => {
+    if (!file.type.startsWith('image/')) {
+      App.showToast('Please select a valid image file (JPG, PNG, WEBP)', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      App.showToast('Image size exceeds 5MB limit. Please upload a smaller photo.', 'warning');
+      return;
+    }
+    cropDoctorSelectedFile = file;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const previewImg = document.getElementById('crop-doctor-preview-img');
+      const previewContainer = document.getElementById('crop-doctor-preview-container');
+      const uploadPrompt = document.getElementById('crop-doctor-upload-prompt');
+      if (previewImg) previewImg.src = e.target.result;
+      if (previewContainer) previewContainer.style.display = 'block';
+      if (uploadPrompt) uploadPrompt.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const resetCropDoctorUpload = () => {
+    cropDoctorSelectedFile = null;
+    const fileInput = document.getElementById('crop-doctor-file-input');
+    const previewImg = document.getElementById('crop-doctor-preview-img');
+    const previewContainer = document.getElementById('crop-doctor-preview-container');
+    const uploadPrompt = document.getElementById('crop-doctor-upload-prompt');
+    if (fileInput) fileInput.value = '';
+    if (previewImg) previewImg.src = '';
+    if (previewContainer) previewContainer.style.display = 'none';
+    if (uploadPrompt) uploadPrompt.style.display = 'block';
+  };
+
+  // Active Crop Doctor state for instantaneous language switching
+  let currentActiveCropDiagnosis = null;
+  let currentModalCropRecord = null;
+
+  const getCropDoctorActiveLang = () => {
+    return (window.I18n && typeof I18n.getLanguage === 'function' ? I18n.getLanguage() : (localStorage.getItem('farm_ledger_lang') || 'en'));
+  };
+
+  const parseDiagnosisList = (input) => {
+    if (!input) return [];
+    if (Array.isArray(input)) {
+      return input.map(item => String(item).trim()).filter(Boolean);
+    }
+    const str = String(input).trim();
+    if (!str) return [];
+    const parts = str.split(/(?:\r?\n|\s+(?=\d+[\.\)])|•|;)/);
+    return parts
+      .map(p => p.replace(/^\s*\d+[\.\)]\s*/, '').replace(/^[-*•]\s*/, '').trim())
+      .filter(p => p.length > 0 && !/^\d+[\.\)]?$/.test(p));
+  };
+
+  const getLocalizedDiagnosisContent = (data, targetLang) => {
+    if (!data) return {};
+    const lang = targetLang || getCropDoctorActiveLang();
+
+    // Check if the record has pre-cached translation in translations[lang]
+    if (data.translations && data.translations[lang] && typeof data.translations[lang] === 'object') {
+      const trans = data.translations[lang];
+      return {
+        observations: trans.observations || data.observations || '',
+        possibleIssues: trans.possibleIssues || data.possibleIssues || '',
+        primaryIssue: trans.primaryIssue || data.primaryIssue || null,
+        alternativeCauses: trans.alternativeCauses || data.alternativeCauses || [],
+        recommendedSteps: trans.recommendedSteps || trans.recommendedNextSteps || data.recommendedSteps || data.recommendedNextSteps || [],
+        preventiveMeasures: trans.preventiveMeasures || data.preventiveMeasures || [],
+        disclaimer: trans.disclaimer || data.disclaimer || '',
+        confidenceLevel: trans.confidenceLevel || data.confidenceLevel || (data.confidence ? `${data.confidence}%` : '85%')
+      };
+    }
+
+    // Direct match if current record base language matches target language
+    return {
+      observations: data.observations || '',
+      possibleIssues: data.possibleIssues || '',
+      primaryIssue: data.primaryIssue || null,
+      alternativeCauses: data.alternativeCauses || [],
+      recommendedSteps: data.recommendedSteps || data.recommendedNextSteps || [],
+      preventiveMeasures: data.preventiveMeasures || [],
+      disclaimer: data.disclaimer || '',
+      confidenceLevel: data.confidenceLevel || (data.confidence ? `${data.confidence}%` : '85%')
+    };
+  };
+
+  const extractPrimaryIssue = (data, targetLang) => {
+    const lang = targetLang || getCropDoctorActiveLang();
+    if (!data) {
+      return {
+        main: lang === 'mr' ? 'रोगनिदान पूर्ण' : 'Condition Diagnosed',
+        sub: '',
+        english: 'Condition Diagnosed',
+        marathi: ''
+      };
+    }
+
+    const localized = getLocalizedDiagnosisContent(data, lang);
+    let primaryEn = '';
+    let primaryMr = '';
+
+    if (localized.primaryIssue && typeof localized.primaryIssue === 'object') {
+      primaryEn = localized.primaryIssue.english || localized.primaryIssue.englishName || localized.primaryIssue.name || '';
+      primaryMr = localized.primaryIssue.marathi || localized.primaryIssue.name || '';
+    } else if (localized.possibleIssues) {
+      const str = String(localized.possibleIssues).trim();
+      if (str.includes(' / ')) {
+        const parts = str.split(' / ');
+        primaryEn = parts[0].trim();
+        primaryMr = parts.slice(1).join(' / ').trim();
+      } else {
+        if (lang === 'mr') {
+          primaryMr = str;
+        } else {
+          primaryEn = str;
+        }
+      }
+    } else if (localized.observations) {
+      primaryEn = 'Observation Recorded';
+      primaryMr = 'निरीक्षण नोंदवले';
+    }
+
+    if (lang === 'mr') {
+      // In Marathi mode, prominent title should be Marathi
+      const mainText = primaryMr || primaryEn || 'रोगनिदान पूर्ण';
+      const subText = (primaryEn && primaryEn !== mainText && !mainText.includes(primaryEn))
+        ? `(${primaryEn})`
+        : '';
+      return {
+        main: mainText,
+        sub: subText,
+        english: primaryEn || mainText,
+        marathi: primaryMr || mainText
+      };
+    } else {
+      // In English mode, prominent title should be English
+      const mainText = primaryEn || primaryMr || 'Condition Diagnosed';
+      const subText = (primaryMr && primaryMr !== mainText) ? primaryMr : '';
+      return {
+        main: mainText,
+        sub: subText,
+        english: primaryEn || mainText,
+        marathi: primaryMr || ''
+      };
+    }
+  };
+
+  const getDiagnosisStatusMeta = (data, targetLang) => {
+    const lang = targetLang || getCropDoctorActiveLang();
+    const isUnclear = Boolean(data && (data.isUnclearImage || data.status === 'unclear'));
+    const isHealthy = !isUnclear && data && (
+      (data.status && String(data.status).toLowerCase() === 'healthy') ||
+      (data.possibleIssues && /healthy|निरोगी/i.test(String(data.possibleIssues)))
+    );
+
+    if (lang === 'mr') {
+      if (isUnclear) {
+        return { badgeClass: 'badge-warning', label: 'अस्पष्ट फोटो (UNCLEAR)', isUnclear, isHealthy };
+      }
+      if (isHealthy) {
+        return { badgeClass: 'badge-success', label: 'निरोगी पीक (HEALTHY)', isUnclear, isHealthy };
+      }
+      if (data && data.severity === 'medium') {
+        return { badgeClass: 'badge-warning', label: 'मध्यम संसर्ग (MODERATE)', isUnclear, isHealthy };
+      }
+      return { badgeClass: 'badge-danger', label: 'रोग आढळला (DIAGNOSED)', isUnclear, isHealthy };
+    } else {
+      if (isUnclear) {
+        return { badgeClass: 'badge-warning', label: 'UNCLEAR IMAGE', isUnclear, isHealthy };
+      }
+      if (isHealthy) {
+        return { badgeClass: 'badge-success', label: 'HEALTHY CROP', isUnclear, isHealthy };
+      }
+      if (data && data.severity === 'medium') {
+        return { badgeClass: 'badge-warning', label: 'MODERATE SEVERITY', isUnclear, isHealthy };
+      }
+      return { badgeClass: 'badge-danger', label: 'DIAGNOSED', isUnclear, isHealthy };
+    }
+  };
+
+  const handleCropDoctorSubmit = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+
+    if (!cropDoctorSelectedFile) {
+      App.showToast(
+        window.I18n ? I18n.t('cropDoctorUploadPromptMsg', 'Please select or capture a crop leaf image first') : 'Please select or capture a crop leaf image first',
+        'warning'
+      );
+      return;
+    }
+
+    const cropNameInput = document.getElementById('crop-doctor-crop-name');
+    const cropStageInput = document.getElementById('crop-doctor-stage');
+    const symptomsInput = document.getElementById('crop-doctor-symptoms');
+
+    const cropName = cropNameInput ? cropNameInput.value.trim() : '';
+    const growthStage = cropStageInput ? cropStageInput.value : 'Vegetative';
+    const symptoms = symptomsInput ? symptomsInput.value.trim() : '';
+
+    if (!cropName) {
+      App.showToast('Please specify the crop name before analyzing', 'warning');
+      if (cropNameInput) cropNameInput.focus();
+      return;
+    }
+
+    const btnAnalyze = document.getElementById('crop-doctor-btn-analyze');
+    const btnText = document.getElementById('crop-doctor-analyze-btn-text');
+    const spinner = document.getElementById('crop-doctor-spinner');
+
+    if (btnAnalyze) btnAnalyze.disabled = true;
+    if (btnText) btnText.textContent = window.I18n ? I18n.t('cropDoctorAnalyzing', 'Analyzing crop health with Gemini...') : 'Analyzing crop health with Gemini...';
+    if (spinner) spinner.style.display = 'inline-block';
+
+    try {
+      const currentLang = getCropDoctorActiveLang();
+      const formData = new FormData();
+      formData.append('image', cropDoctorSelectedFile);
+      formData.append('cropName', cropName);
+      formData.append('growthStage', growthStage);
+      formData.append('language', currentLang);
+      if (symptoms) formData.append('symptoms', symptoms);
+
+      const res = await API.farmer.analyzeCropDoctor(formData);
+
+      // Extract diagnosis data across all possible response property shapes
+      const diagnosisData = (res && res.diagnosis) || (res && res.data && res.data.diagnosis) || (res && res.data && res.data.record) || (res && res.data) || (res && res.record);
+
+      // Verify that Gemini actually returned non-empty, valid diagnostic output
+      const hasValidOutput = res && res.success && diagnosisData && (
+        Boolean(diagnosisData.observations && String(diagnosisData.observations).trim()) ||
+        Boolean(diagnosisData.possibleIssues && String(diagnosisData.possibleIssues).trim()) ||
+        Boolean(diagnosisData.primaryIssue) ||
+        Boolean(diagnosisData.recommendedSteps && (
+          Array.isArray(diagnosisData.recommendedSteps) ? diagnosisData.recommendedSteps.length > 0 : String(diagnosisData.recommendedSteps).trim()
+        ))
+      );
+
+      if (hasValidOutput) {
+        currentActiveCropDiagnosis = diagnosisData;
+        if (diagnosisData.isUnclearImage) {
+          App.showToast(
+            currentLang === 'mr'
+              ? 'अपलोड केलेला फोटो अस्पष्ट होता. प्राथमिक सल्ला दर्शवला आहे — कृपया स्पष्ट फोटो पुन्हा काढा.'
+              : 'The uploaded photo was unclear. Displaying preliminary advisory — please retake a clear leaf photo.',
+            'warning'
+          );
+        } else {
+          App.showToast(res.message || (currentLang === 'mr' ? 'रोगनिदान यशस्वीरीत्या पूर्ण झाले' : 'Crop diagnosis completed successfully'), 'success');
+        }
+
+        renderCropDoctorActiveResult(diagnosisData);
+        await loadCropDoctorHistory();
+      } else {
+        // Do NOT show success toast if diagnosis is empty, invalid, or failed
+        const errMsg = (res && res.message) || (currentLang === 'mr'
+          ? 'रोगनिदान परिणाम अस्पष्ट किंवा रिक्त आले आहेत. कृपया स्पष्ट पानाचा फोटो अपलोड करा.'
+          : 'Diagnosis returned empty or inconclusive output from Gemini Vision AI. Please upload a clearer leaf photo.');
+        App.showToast(errMsg, 'error');
+      }
+    } catch (err) {
+      console.error('Crop Doctor analysis error:', err);
+      App.showToast(err.message || 'Error communicating with Gemini Vision AI. Please check your network and API key.', 'error');
+    } finally {
+      if (btnAnalyze) btnAnalyze.disabled = false;
+      if (btnText) btnText.textContent = window.I18n ? I18n.t('cropDoctorAnalyzeBtn', 'Analyze with Gemini Vision AI') : 'Analyze with Gemini Vision AI';
+      if (spinner) spinner.style.display = 'none';
+    }
+  };
+
+  const renderCropDoctorActiveResult = (diagnosis) => {
+    if (!diagnosis) return;
+    currentActiveCropDiagnosis = diagnosis;
+    const currentLang = getCropDoctorActiveLang();
+    const localized = getLocalizedDiagnosisContent(diagnosis, currentLang);
+
+    const emptyResult = document.getElementById('crop-doctor-empty-result');
+    const resultPanel = document.getElementById('crop-doctor-result-panel');
+    if (emptyResult) emptyResult.style.display = 'none';
+    if (resultPanel) resultPanel.style.display = 'block';
+
+    const statusBadge = document.getElementById('crop-doctor-badge-status');
+    const confPill = document.getElementById('crop-doctor-confidence-pill');
+    const timestampEl = document.getElementById('crop-doctor-result-timestamp');
+    const obsEl = document.getElementById('crop-doctor-text-observations');
+    const primaryEn = document.getElementById('crop-doctor-text-primary-en');
+    const primaryMr = document.getElementById('crop-doctor-text-primary-mr');
+    const altWrapper = document.getElementById('crop-doctor-alt-wrapper');
+    const altList = document.getElementById('crop-doctor-list-alternatives');
+    const remediesList = document.getElementById('crop-doctor-list-remedies');
+    const disclaimerEl = document.getElementById('crop-doctor-text-disclaimer');
+
+    const meta = getDiagnosisStatusMeta(diagnosis, currentLang);
+    if (statusBadge) {
+      statusBadge.className = `badge ${meta.badgeClass}`;
+      statusBadge.textContent = meta.label;
+    }
+
+    if (confPill) {
+      const confVal = localized.confidenceLevel || diagnosis.confidenceLevel || (diagnosis.confidence ? `${diagnosis.confidence}%` : '85%');
+      const confPrefix = currentLang === 'mr' ? 'विश्वासार्हता' : 'Confidence';
+      confPill.textContent = String(confVal).includes(':') ? confVal : `${confPrefix}: ${confVal}`;
+    }
+
+    if (timestampEl) {
+      timestampEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    if (obsEl) {
+      obsEl.textContent = localized.observations || (currentLang === 'mr' ? 'पानांचे सविस्तर दृश्य निरीक्षण पूर्ण झाले.' : 'Detailed visual foliage examination completed.');
+    }
+
+    const { main, sub } = extractPrimaryIssue(diagnosis, currentLang);
+    if (primaryEn) {
+      const cropPrefix = diagnosis.cropName ? `[${diagnosis.cropName}] ` : '';
+      primaryEn.textContent = cropPrefix + main;
+    }
+
+    if (primaryMr) {
+      primaryMr.textContent = sub;
+      primaryMr.style.display = sub ? 'block' : 'none';
+    }
+
+    const alternatives = parseDiagnosisList(localized.alternativeCauses);
+    if (altList && altWrapper) {
+      if (alternatives.length > 0) {
+        altList.innerHTML = alternatives.map(alt => `<li>${alt}</li>`).join('');
+        altWrapper.style.display = 'block';
+      } else {
+        altWrapper.style.display = 'none';
+      }
+    }
+
+    const remedies = parseDiagnosisList(localized.recommendedSteps);
+    if (remediesList) {
+      if (remedies.length > 0) {
+        remediesList.innerHTML = remedies.map(step => `<li>${step}</li>`).join('');
+      } else {
+        remediesList.innerHTML = currentLang === 'mr'
+          ? '<li>झाडांचे नियमित निरीक्षण करा आणि योग्य प्रमाणात पाणी व्यवस्थापन ठेवा.</li><li>प्रयोगशाळा तपासणीसाठी जवळच्या कृषी विज्ञान केंद्राशी (KVK) संपर्क साधा.</li>'
+          : '<li>Inspect plant regularly and maintain balanced irrigation.</li><li>Consult local Krishi Vigyan Kendra (KVK) for laboratory confirmation.</li>';
+      }
+    }
+
+    if (disclaimerEl) {
+      disclaimerEl.textContent = localized.disclaimer || (currentLang === 'mr'
+        ? 'हा एआय रोगनिदान अहवाल केवळ प्राथमिक एकात्मिक कीड व्यवस्थापन (IPM) मार्गदर्शनासाठी आहे. रासायनिक फवारणीपूर्वी स्थानिक कृषी विज्ञान केंद्र (KVK) किंवा कृषी तज्ञांचा सल्ला घ्या.'
+        : 'This AI diagnosis is preliminary guidance for Integrated Pest Management (IPM). Consult local Krishi Vigyan Kendra (KVK) or agricultural extension specialists before applying chemical treatments.');
+    }
+
+    if (window.I18n) I18n.applyTranslationsToDOM();
+  };
+
+  const loadCropDoctorHistory = async () => {
+    const tbody = document.getElementById('crop-doctor-history-tbody');
+    const countBadge = document.getElementById('crop-doctor-history-count');
+    if (!tbody) return;
+
+    try {
+      const currentLang = getCropDoctorActiveLang();
+      const res = await API.farmer.getCropDoctorHistory(currentLang);
+      const records = (res && res.history) || (res && res.data) || [];
+
+      if (countBadge) {
+        countBadge.textContent = currentLang === 'mr'
+          ? `${records.length} नोंदी`
+          : `${records.length} ${records.length === 1 ? 'record' : 'records'}`;
+      }
+
+      if (!records || records.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="text-center" style="padding: 32px; color: var(--slate-400);" data-i18n="noRecordsFound">
+              ${currentLang === 'mr' ? 'कोणत्याही रोगनिदान नोंदी सापडल्या नाहीत.' : 'No diagnosis records found yet.'}
+            </td>
+          </tr>
+        `;
+        if (window.I18n) I18n.applyTranslationsToDOM();
+        return;
+      }
+
+      tbody.innerHTML = records.map(rec => {
+        const dateStr = new Date(rec.createdAt).toLocaleDateString(currentLang === 'mr' ? 'mr-IN' : 'en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
+
+        const { main, sub } = extractPrimaryIssue(rec, currentLang);
+        const subText = sub ? `<div style="font-size: 0.75rem; color: var(--primary-700);">${sub}</div>` : '';
+        const meta = getDiagnosisStatusMeta(rec, currentLang);
+
+        const thumbSrc = rec.imageThumbnail || rec.imageUrl;
+        const thumbHtml = thumbSrc
+          ? `<img src="${thumbSrc}" alt="Leaf" style="width: 38px; height: 38px; object-fit: cover; border-radius: 6px; border: 1px solid var(--slate-200);">`
+          : `<div style="width: 38px; height: 38px; border-radius: 6px; background: rgba(16, 185, 129, 0.1); color: var(--primary-600); display: flex; align-items: center; justify-content: center;"><i class="fas fa-leaf"></i></div>`;
+
+        const confText = rec.confidenceLevel || (rec.confidence ? `${rec.confidence}%` : '85%');
+
+        return `
+          <tr data-record-id="${rec._id}">
+            <td style="font-weight: 500; font-size: 0.82rem; white-space: nowrap;">${dateStr}</td>
+            <td style="width: 50px;">${thumbHtml}</td>
+            <td style="font-weight: 700; color: var(--slate-900); font-size: 0.86rem;">${rec.cropName || '-'}</td>
+            <td style="font-size: 0.82rem; color: var(--slate-600);">${rec.growthStage || '-'}</td>
+            <td style="font-size: 0.84rem;">
+              <strong>${main}</strong>
+              ${subText}
+            </td>
+            <td>
+              <span class="badge badge-secondary" style="font-size: 0.74rem;">${confText}</span>
+            </td>
+            <td>
+              <span class="badge ${meta.badgeClass}" style="font-size: 0.72rem;">${meta.label}</span>
+            </td>
+            <td style="white-space: nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="FarmerDashboard.viewCropDoctorDetail('${rec._id}')" title="View Full Report">
+                <i class="fas fa-eye"></i>
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="FarmerDashboard.deleteCropDoctorRecord('${rec._id}')" title="Delete Record" style="margin-left: 4px;">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (window.I18n) I18n.applyTranslationsToDOM();
+    } catch (err) {
+      console.error('Error loading crop doctor history:', err);
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" class="text-center text-danger" style="padding: 24px;">
+            Error loading diagnosis history. Please refresh.
+          </td>
+        </tr>
+      `;
+    }
+  };
+
+  const renderCropDoctorModalDetail = (rec, currentLang) => {
+    if (!rec) return;
+    const lang = currentLang || getCropDoctorActiveLang();
+    const localized = getLocalizedDiagnosisContent(rec, lang);
+
+    const modal = document.getElementById('modal-crop-doctor-detail');
+    if (!modal) return;
+
+    const imgEl = document.getElementById('modal-cd-img');
+    const badgeEl = document.getElementById('modal-cd-badge');
+    const cropEl = document.getElementById('modal-cd-crop');
+    const stageEl = document.getElementById('modal-cd-stage');
+    const dateEl = document.getElementById('modal-cd-date');
+    const confEl = document.getElementById('modal-cd-confidence');
+    const sympEl = document.getElementById('modal-cd-symptoms');
+    const obsEl = document.getElementById('modal-cd-observations');
+    const priEn = document.getElementById('modal-cd-primary-en');
+    const priMr = document.getElementById('modal-cd-primary-mr');
+    const altGroup = document.getElementById('modal-cd-alt-group');
+    const altList = document.getElementById('modal-cd-alternatives');
+    const remList = document.getElementById('modal-cd-remedies');
+
+    if (imgEl) imgEl.src = rec.imageUrl || rec.imageThumbnail || '';
+    if (badgeEl) {
+      const meta = getDiagnosisStatusMeta(rec, lang);
+      badgeEl.className = `badge ${meta.badgeClass}`;
+      badgeEl.textContent = meta.label;
+    }
+    if (cropEl) cropEl.textContent = rec.cropName || '-';
+    if (stageEl) stageEl.textContent = rec.growthStage || '-';
+    if (dateEl) dateEl.textContent = new Date(rec.createdAt).toLocaleString(lang === 'mr' ? 'mr-IN' : 'en-IN');
+    if (confEl) confEl.textContent = localized.confidenceLevel || rec.confidenceLevel || (rec.confidence ? `${rec.confidence}%` : '85%');
+    if (sympEl) sympEl.textContent = rec.symptoms || (lang === 'mr' ? 'काहीही नाही' : 'None reported');
+    if (obsEl) obsEl.textContent = localized.observations || '-';
+
+    const { main, sub } = extractPrimaryIssue(rec, lang);
+    if (priEn) priEn.textContent = main || '-';
+    if (priMr) {
+      priMr.textContent = sub;
+      priMr.style.display = sub ? 'block' : 'none';
+    }
+
+    const alternatives = parseDiagnosisList(localized.alternativeCauses);
+    if (altGroup && altList) {
+      if (alternatives.length > 0) {
+        altList.innerHTML = alternatives.map(c => `<li>${c}</li>`).join('');
+        altGroup.style.display = 'block';
+      } else {
+        altGroup.style.display = 'none';
+      }
+    }
+
+    const remedies = parseDiagnosisList(localized.recommendedSteps);
+    if (remList) {
+      if (remedies.length > 0) {
+        remList.innerHTML = remedies.map(s => `<li>${s}</li>`).join('');
+      } else {
+        remList.innerHTML = lang === 'mr'
+          ? '<li>झाडांचे नियमित निरीक्षण करा आणि योग्य प्रमाणात पाणी व्यवस्थापन ठेवा.</li>'
+          : '<li>Inspect plant regularly and maintain balanced irrigation.</li>';
+      }
+    }
+
+    modal.style.display = 'flex';
+    if (window.I18n) I18n.applyTranslationsToDOM();
+  };
+
+  const viewCropDoctorDetail = async (id) => {
+    try {
+      const currentLang = getCropDoctorActiveLang();
+      const res = await API.farmer.getCropDoctorRecord(id, currentLang);
+      const rec = (res && res.record) || (res && res.data);
+      if (!rec) {
+        App.showToast('Record not found or access denied', 'error');
+        return;
+      }
+
+      currentModalCropRecord = rec;
+      renderCropDoctorModalDetail(rec, currentLang);
+    } catch (err) {
+      console.error('Error fetching diagnosis detail:', err);
+      App.showToast(err.message || 'Error opening diagnosis record', 'error');
+    }
+  };
+
+  const closeCropDoctorDetailModal = () => {
+    const modal = document.getElementById('modal-crop-doctor-detail');
+    if (modal) modal.style.display = 'none';
+  };
+
+  const deleteCropDoctorRecord = async (id) => {
+    if (!confirm('Are you sure you want to delete this diagnosis record? This cannot be undone.')) {
+      return;
+    }
+    try {
+      const res = await API.farmer.deleteCropDoctorRecord(id);
+      App.showToast((res && res.message) || 'Record deleted successfully', 'success');
+      await loadCropDoctorHistory();
+    } catch (err) {
+      console.error('Error deleting record:', err);
+      App.showToast(err.message || 'Error deleting diagnosis record', 'error');
+    }
+  };
+
+  const handleCropDoctorLanguageSwitch = async (newLang) => {
+    const lang = newLang || getCropDoctorActiveLang();
+
+    // 1. Re-render active result panel if present
+    if (currentActiveCropDiagnosis) {
+      if (currentActiveCropDiagnosis.translations && currentActiveCropDiagnosis.translations[lang]) {
+        renderCropDoctorActiveResult(currentActiveCropDiagnosis);
+      } else if (currentActiveCropDiagnosis._id) {
+        try {
+          const res = await API.farmer.getCropDoctorRecord(currentActiveCropDiagnosis._id, lang);
+          const freshRec = (res && res.record) || (res && res.data);
+          if (freshRec) {
+            currentActiveCropDiagnosis = freshRec;
+            renderCropDoctorActiveResult(freshRec);
+          } else {
+            renderCropDoctorActiveResult(currentActiveCropDiagnosis);
+          }
+        } catch (e) {
+          console.warn('Could not fetch translated active diagnosis, using local fallback:', e);
+          renderCropDoctorActiveResult(currentActiveCropDiagnosis);
+        }
+      } else {
+        renderCropDoctorActiveResult(currentActiveCropDiagnosis);
+      }
+    }
+
+    // 2. Re-render open detail modal if present
+    const modal = document.getElementById('modal-crop-doctor-detail');
+    if (modal && modal.style.display !== 'none' && currentModalCropRecord) {
+      if (currentModalCropRecord.translations && currentModalCropRecord.translations[lang]) {
+        renderCropDoctorModalDetail(currentModalCropRecord, lang);
+      } else if (currentModalCropRecord._id) {
+        try {
+          const res = await API.farmer.getCropDoctorRecord(currentModalCropRecord._id, lang);
+          const freshModalRec = (res && res.record) || (res && res.data);
+          if (freshModalRec) {
+            currentModalCropRecord = freshModalRec;
+            renderCropDoctorModalDetail(freshModalRec, lang);
+          } else {
+            renderCropDoctorModalDetail(currentModalCropRecord, lang);
+          }
+        } catch (e) {
+          console.warn('Could not fetch translated modal diagnosis, using local fallback:', e);
+          renderCropDoctorModalDetail(currentModalCropRecord, lang);
+        }
+      } else {
+        renderCropDoctorModalDetail(currentModalCropRecord, lang);
+      }
+    }
+
+    // 3. Reload history table with new language
+    try {
+      await loadCropDoctorHistory();
+    } catch (e) {
+      console.warn('History reload on lang switch failed:', e);
+    }
+  };
+
   return {
     init,
     loadSummary,
@@ -4181,6 +4863,13 @@ const FarmerDashboard = (() => {
     loadReports,
     exportFarmReportExcel,
     exportFarmReportPDF,
+    initCropDoctor,
+    loadCropDoctorHistory,
+    viewCropDoctorDetail,
+    closeCropDoctorDetailModal,
+    deleteCropDoctorRecord,
+    resetCropDoctorUpload,
+    handleCropDoctorLanguageSwitch,
     refreshCurrentView: async () => {
       try {
         await loadSummary();

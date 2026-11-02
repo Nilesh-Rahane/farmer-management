@@ -24,8 +24,14 @@ const App = (() => {
     const sidebarOverlay = document.getElementById('sidebar-overlay');
 
     const closeMobileSidebar = () => {
-      if (farmerSidebar) farmerSidebar.classList.remove('mobile-open');
-      if (workerSidebar) workerSidebar.classList.remove('mobile-open');
+      if (farmerSidebar) {
+        farmerSidebar.classList.remove('mobile-open', 'active');
+        if (farmerMenuBtn) farmerMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+      if (workerSidebar) {
+        workerSidebar.classList.remove('mobile-open', 'active');
+        if (workerMenuBtn) workerMenuBtn.setAttribute('aria-expanded', 'false');
+      }
       if (sidebarOverlay) sidebarOverlay.classList.remove('active');
     };
 
@@ -33,6 +39,8 @@ const App = (() => {
       farmerMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const isOpen = farmerSidebar.classList.toggle('mobile-open');
+        farmerSidebar.classList.toggle('active', isOpen);
+        farmerMenuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         if (sidebarOverlay) sidebarOverlay.classList.toggle('active', isOpen);
       });
     }
@@ -41,7 +49,17 @@ const App = (() => {
       workerMenuBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const isOpen = workerSidebar.classList.toggle('mobile-open');
+        workerSidebar.classList.toggle('active', isOpen);
+        workerMenuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         if (sidebarOverlay) sidebarOverlay.classList.toggle('active', isOpen);
+      });
+    }
+
+    const workerSidebarCloseBtn = document.getElementById('worker-sidebar-close');
+    if (workerSidebarCloseBtn) {
+      workerSidebarCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMobileSidebar();
       });
     }
 
@@ -54,7 +72,7 @@ const App = (() => {
     // Auto-close sidebar on mobile when a nav item is clicked
     document.querySelectorAll('.sidebar-nav .nav-link').forEach((link) => {
       link.addEventListener('click', () => {
-        if (window.innerWidth <= 768) {
+        if (window.innerWidth <= 992) {
           closeMobileSidebar();
         }
       });
@@ -62,24 +80,17 @@ const App = (() => {
 
     // Close sidebar when clicking outside on mobile
     document.addEventListener('click', (e) => {
-      if (window.innerWidth <= 768) {
-        if (farmerSidebar && farmerSidebar.classList.contains('mobile-open') && !farmerSidebar.contains(e.target) && e.target !== farmerMenuBtn) {
+      if (window.innerWidth <= 992) {
+        if (farmerSidebar && (farmerSidebar.classList.contains('mobile-open') || farmerSidebar.classList.contains('active')) && !farmerSidebar.contains(e.target) && !farmerMenuBtn.contains(e.target)) {
           closeMobileSidebar();
         }
-        if (workerSidebar && workerSidebar.classList.contains('mobile-open') && !workerSidebar.contains(e.target) && e.target !== workerMenuBtn) {
+        if (workerSidebar && (workerSidebar.classList.contains('mobile-open') || workerSidebar.classList.contains('active')) && !workerSidebar.contains(e.target) && !workerMenuBtn.contains(e.target)) {
           closeMobileSidebar();
         }
       }
     });
 
-    // Language Toggle Buttons
-    document.querySelectorAll('.btn-lang-toggle').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (window.I18n) {
-          I18n.toggleLanguage();
-        }
-      });
-    });
+    // Language Toggle Buttons are bound via I18n.init() safely
 
     // Global Modal Backdrop Click / Close Button handling
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {

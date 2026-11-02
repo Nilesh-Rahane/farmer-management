@@ -93,6 +93,26 @@ const I18n = (() => {
       farmLocationLabel: 'Farm Location / Region',
       signInAsFarmer: 'Sign In as Farmer',
       signInAsWorker: 'Sign In as Worker',
+      signUpAsFarmer: 'Sign Up as Farmer',
+      signUpAsWorker: 'Sign Up as Worker',
+      signInToFarmLedger: 'Sign in to Farm Ledger',
+      emailOrPhoneLabel: 'Email Address / मोबाईल नंबर',
+      enterEmailOrPhone: 'Enter your email or mobile number',
+      enterPassword: 'Enter your password',
+      forgotPassword: 'Forgot Password?',
+      securePlatform: 'Secure & Trusted Platform',
+      dataSafe: 'Your data is safe with us',
+      growSmarterHeadline: 'Grow Smarter. Farm Better.',
+      trustedPlatformDesc: 'Your trusted platform for smart farming, better management and higher productivity.',
+      featureTrackEarnings: 'Track Your Farm and Earnings',
+      featureAiAdvice: 'Get AI-Powered Crop Advice',
+      featureConnectWorkers: 'Connect with Farmers and Workers',
+      togetherGreener: 'Together for a Greener Tomorrow',
+      taglineBranding: 'Digitizing Agriculture, Empowering Farmers',
+      forgotPasswordModalTitle: 'Reset Your Password',
+      forgotPasswordModalDesc: 'Enter your registered email address or mobile number to receive password recovery assistance.',
+      sendResetInstructions: 'Send Reset Instructions',
+      resetSentSuccess: 'Password reset instructions have been dispatched! Please check your inbox.',
       createWorkerAccountBtn: 'Create Worker Account',
       registerFarmContinueBtn: 'Register Farm & Continue',
       workerSignInNotice: "Sign in with your registered account email and password. If you don't have an account yet, click the Sign Up link below to register.",
@@ -464,6 +484,66 @@ const I18n = (() => {
       btnConnectNewFarm: '+ Connect to Another Farm',
       noApprovedFarmSelected: 'No approved farm selected',
       workerSpecializationFallback: 'Farm Worker',
+      sidebarGrowSmart: '<strong>Grow Smart</strong><br>with Farm Ledger',
+      workerRoleDefault: 'Tractor & Machinery Operator',
+      liveSync: 'Live Sync',
+      notifications: 'Notifications',
+      notificationsApprovedMsg: 'You have new attendance records approved by farm owner',
+      workerNoFarmDesc: 'You are currently not connected to an approved farm. Ask your farmer to invite you using your registered email (<strong id="worker-alert-email"></strong>), or submit a connection request to an existing farm.',
+      connectToFarmBtn: 'Connect to a Farm',
+      pendingFarmInvitations: 'Pending Farm Invitations',
+      workerHeroQuote: '“Hard work today, better harvest tomorrow.”',
+      connectedFarmer: 'Connected Farmer',
+      connectFarmerBtn: 'Connect Farmer',
+      selectMonth: 'Select Month',
+      viewAll: 'View All',
+      attendanceRecordsUpToDate: 'Your attendance records are up to date',
+      nextPaymentExpected: 'Next Payment Expected',
+      soonBadge: 'Soon',
+      totalDaysLabel: 'Total Days:',
+      totalEarnedLabel: 'Total Earned:',
+      totalDisbursedLabel: 'Total Disbursed:',
+      modalConnectFarmTitle: 'Connect to Another Farm',
+      modalConnectFarmSub: 'Connect with a farm owner using their registered email address',
+      farmerEmailLabel: "Farmer's Email Address",
+      submitRequest: 'Submit Request',
+      noAttendanceRecords: 'No attendance marked yet.',
+      noPaymentRecords: 'No payments received yet.',
+      loadingAttendance: 'Loading attendance logs...',
+      loadingPayments: 'Loading payment vouchers...',
+      loadingCorrections: 'Loading correction claims...',
+      noMatchingRecords: 'No records found matching filters.',
+      workdays: 'Workdays',
+      hrs: 'hrs',
+      fieldFallback: 'Field',
+      cashPayout: 'Cash Payout',
+      voucherSlip: 'Voucher Slip',
+      wageSettlement: 'Wage Settlement',
+      notRecorded: 'Not Recorded',
+      awaitingReview: 'Awaiting review',
+      noCorrectionsFound: 'No correction requests found. You can submit one using the button above.',
+      pendingApprovalAwaiting: 'pending connection request(s) awaiting farmer approval',
+      noFarmConnectionsYet: 'No farm connections yet. Click "Connect Farm" to send a request.',
+      activeStatus: 'Active',
+      awaitingFarmerApproval: 'Awaiting Farmer Approval',
+      pendingStatusBadge: 'Pending',
+      farmerLabel: 'Farmer:',
+      roleLabel: 'Role:',
+      generalLabor: 'General Labor',
+      acceptInvitationBtn: 'Accept Invitation',
+      rejectBtn: 'Reject',
+      invitationAcceptedMsg: 'Invitation accepted! Connected to {farmName}.',
+      invitationDeclinedMsg: 'Invitation from {farmName} declined.',
+      declineInvitationConfirm: 'Are you sure you want to decline the invitation from "{farmName}"?',
+      correctionSubmittedMsg: 'Correction request submitted successfully!',
+      connectionRequestSentMsg: 'Connection request sent successfully!',
+      enterFarmerEmailMsg: 'Please enter the farmer email',
+      enterTargetDateReasonMsg: 'Please provide target date and reason',
+      supportQuerySubmittedMsg: 'Your query has been submitted. Support ticket generated!',
+      pleaseTypeQuestionMsg: 'Please type your question or issue first',
+      passwordChangedMsg: 'Password changed successfully!',
+      enterBothPasswordsMsg: 'Please enter both current and new password',
+      syncCompleteMsg: 'Your attendance & wage balance synced with MongoDB',
 
       // Modals Titles & Headers
       modalCropTitle: 'Add Crop Cultivation Record',
@@ -642,7 +722,68 @@ const I18n = (() => {
       statusConflict: 'Conflicts',
       syncAllNow: 'Sync All Pending',
       simulateOffline: 'Simulate Offline Mode',
-      clearSynced: 'Clear Synced Logs',
+      // Crop Doctor (Farmer Only)
+      navCropDoctor: 'Crop Doctor',
+      cropDoctorHeader: 'Crop Doctor – AI Plant Health & Pest Diagnosis',
+      cropDoctorSub: 'Upload crop or leaf photos for multimodal AI disease diagnosis, organic remedies & historical records',
+      cropDoctorUploadTitle: 'Upload Crop or Leaf Photo',
+      cropDoctorUploadSub: 'Take a clear, focused photo in natural daylight showing the affected plant area',
+      cropDoctorSelectCropLabel: 'Select Crop Name',
+      cropDoctorGrowthStageLabel: 'Crop Growth Stage / Age',
+      cropDoctorGrowthStagePlaceholder: 'e.g. Vegetative (35 days), Flowering, Fruiting, Seedling',
+      cropDoctorSymptomsLabel: 'Describe Visible Symptoms',
+      cropDoctorSymptomsPlaceholder: 'e.g. Yellow spots on leaves, curling margins, holes, wilting stems, white powdery patches...',
+      cropDoctorAnalyzeBtn: 'Analyze Plant Health',
+      cropDoctorAnalyzing: 'Analyzing with Gemini Vision AI...',
+      cropDoctorResultTitle: 'AI Diagnostic Report',
+      cropDoctorObservationsLabel: 'Visual Observations',
+      cropDoctorPossibleIssuesLabel: 'Primary Diagnosis / Issue Identified',
+      cropDoctorAlternativeCausesLabel: 'Alternative Possible Causes',
+      cropDoctorConfidenceLabel: 'Confidence Level',
+      cropDoctorRecommendedStepsLabel: 'Recommended Next Steps & Organic Remedies',
+      cropDoctorPreventiveLabel: 'Preventive Measures & Best Practices',
+      cropDoctorHistoryTitle: 'My Diagnosis History',
+      cropDoctorHistorySub: 'Archived leaf scans and treatment logs saved in your farm database',
+      cropDoctorDisclaimer: 'AI diagnosis is a preliminary visual advisory and not a certified lab test. Consult your local agriculture extension officer or KVK before taking drastic chemical actions.',
+      cropDoctorNoHistory: 'No previous crop diagnoses recorded yet. Upload your first plant leaf photo above!',
+      cropDoctorViewDetails: 'View Details',
+      cropDoctorDeleteRecord: 'Delete Record',
+      cropDoctorChangePhoto: 'Change Photo',
+      cropDoctorRemovePhoto: 'Remove',
+      cropDoctorDiagnosisModalTitle: 'Plant Diagnosis Details',
+      cropDoctorCardBadge: 'AI Plant Doctor',
+      cropDoctorOpenBtn: 'Open Crop Doctor',
+      cropDoctorUnclearWarning: 'Image was unclear or not a plant leaf. Please upload a clear photo in natural daylight.',
+      cropDoctorSuccessToast: 'Plant health diagnosis completed successfully!',
+      cropDoctorTitle: 'AI Crop Doctor & Disease Diagnosis',
+      cropDoctorUploadHeader: '1. Upload Plant Photograph',
+      cropDoctorResultsHeader: '2. Diagnosis & Treatment Advice',
+      cropDoctorResultsSub: 'AI pathology analysis and integrated management',
+      refresh: 'Refresh',
+      thPhoto: 'Photo',
+      noRecordsFound: 'No records found',
+      cropDoctorObservations: 'Visual Observations',
+      cropDoctorDetectedIssue: 'Primary Condition / Disease',
+      cropDoctorAlternativeCauses: 'Alternative Possibilities',
+      cropDoctorRemedies: 'Recommended IPM & Organic Remedies',
+      cropDoctorHistoryHeader: 'My Diagnosis History',
+      cropDoctorConfidence: 'Confidence',
+      cropDoctorDetailTitle: 'Crop Diagnosis Report',
+      cropDoctorDetailSub: 'Saved pathology analysis record',
+      cropDoctorClickToUpload: 'Click or Drag & Drop Leaf Photo',
+      cropDoctorSupportedFormats: 'Supports JPG, PNG, WEBP (Max 5MB)',
+      cropDoctorCropName: 'Crop Name',
+      cropDoctorGrowthStage: 'Growth Stage / Age',
+      cropDoctorSymptoms: 'Observed Symptoms (Optional)',
+      cropDoctorNoDiagnosisYet: 'No Active Diagnosis',
+      cropDoctorUploadPromptMsg: "Upload a crop photograph on the left and click 'Analyze with Gemini Vision AI' to view observations, detected conditions, and remedies.",
+      cropDoctorDisclaimerShort: 'Preliminary AI Advisory • Organic IPM',
+      cropStageVegetative: 'Vegetative (Growth stage)',
+      cropStageSeedling: 'Seedling (Germination)',
+      cropStageFlowering: 'Flowering',
+      cropStageFruiting: 'Fruiting / Pod Formation',
+      cropStageMaturity: 'Maturity / Harvesting',
+      clearSynced: 'Clear Synced Records',
       conflictReviewTitle: 'Sync Conflict Review',
       conflictReviewSub: 'A conflict occurred between offline data and existing MongoDB record',
     },
@@ -732,6 +873,26 @@ const I18n = (() => {
       farmLocationLabel: 'शेतीचे ठिकाण / गाव',
       signInAsFarmer: 'शेतकरी म्हणून साइन इन करा',
       signInAsWorker: 'कामगार म्हणून साइन इन करा',
+      signUpAsFarmer: 'शेतकरी म्हणून साइन अप करा',
+      signUpAsWorker: 'कामगार म्हणून साइन अप करा',
+      signInToFarmLedger: 'Farm Ledger मध्ये साइन इन करा',
+      emailOrPhoneLabel: 'ईमेल पत्ता / मोबाईल नंबर',
+      enterEmailOrPhone: 'आपला ईमेल किंवा मोबाईल नंबर टाका',
+      enterPassword: 'आपला पासवर्ड टाका',
+      forgotPassword: 'पासवर्ड विसरलात?',
+      securePlatform: 'सुरक्षित आणि विश्वासार्ह मंच',
+      dataSafe: 'आपला डेटा आमच्याकडे सुरक्षित आहे',
+      growSmarterHeadline: 'स्मार्ट शेती करा. समृद्ध व्हा.',
+      trustedPlatformDesc: 'स्मार्ट शेती, अचूक व्यवस्थापन आणि भरघोस उत्पादनासाठी आपला विश्वासू मंच.',
+      featureTrackEarnings: 'शेती आणि उत्पन्नाची अचूक नोंद ठेवा',
+      featureAiAdvice: 'पिकांसाठी AI आधारित मार्गदर्शन मिळवा',
+      featureConnectWorkers: 'शेतकरी आणि मजुरांशी सहज जोडा',
+      togetherGreener: 'हिरवेगार उद्यासाठी एकत्र',
+      taglineBranding: 'शेतीचे डिजिटलायझेशन, शेतकऱ्यांचे सक्षमीकरण',
+      forgotPasswordModalTitle: 'आपला पासवर्ड रीसेट करा',
+      forgotPasswordModalDesc: 'पासवर्ड पुनर्प्राप्ती सूचना मिळवण्यासाठी आपला नोंदणीकृत ईमेल पत्ता किंवा मोबाईल नंबर प्रविष्ट करा.',
+      sendResetInstructions: 'रीसेट सूचना पाठवा',
+      resetSentSuccess: 'पासवर्ड रीसेट सूचना पाठवल्या आहेत! कृपया आपला ईमेल तपासा.',
       createWorkerAccountBtn: 'कामगार खाते तयार करा',
       registerFarmContinueBtn: 'शेत नोंदवा व पुढे जा',
       workerSignInNotice: 'आपल्या नोंदणीकृत ईमेल आणि पासवर्डने लॉगिन करा. अद्याप खाते नसल्यास खालील "साइन अप" लिंकवर क्लिक करा.',
@@ -1103,6 +1264,66 @@ const I18n = (() => {
       btnConnectNewFarm: '+ दुसऱ्या शेताशी जोडा',
       noApprovedFarmSelected: 'सध्या कोणतेही शेत निवडलेले नाही',
       workerSpecializationFallback: 'शेतात काम करणारा मजूर',
+      sidebarGrowSmart: '<strong>स्मार्ट शेती करा</strong><br>फार्म लेजरसह',
+      workerRoleDefault: 'ट्रॅक्टर व मशिनरी ऑपरेटर',
+      liveSync: 'थेट सिंक',
+      notifications: 'सूचना',
+      notificationsApprovedMsg: 'शेतमालकाने तुमच्या हजेरी नोंदी मंजूर केल्या आहेत',
+      workerNoFarmDesc: 'तुम्ही सध्या कोणत्याही मंजूर शेताशी जोडलेले नाही. तुमच्या शेतकऱ्याला तुमच्या नोंदणीकृत ईमेलवर (<strong id="worker-alert-email"></strong>) आमंत्रण पाठवण्यास सांगा किंवा शेताशी जोडणीसाठी विनंती पाठवा.',
+      connectToFarmBtn: 'शेताशी जोडा',
+      pendingFarmInvitations: 'प्रलंबित शेत आमंत्रणे',
+      workerHeroQuote: '“आजचे कष्ट, उद्याचे उत्तम पीक.”',
+      connectedFarmer: 'जोडलेले शेतकरी',
+      connectFarmerBtn: 'शेतकरी जोडा',
+      selectMonth: 'महिना निवडा',
+      viewAll: 'सर्व पहा',
+      attendanceRecordsUpToDate: 'तुमच्या हजेरीच्या नोंदी अद्ययावत आहेत',
+      nextPaymentExpected: 'अपेक्षित पुढील मजुरी',
+      soonBadge: 'लवकरच',
+      totalDaysLabel: 'एकूण दिवस:',
+      totalEarnedLabel: 'एकूण मिळवले:',
+      totalDisbursedLabel: 'एकूण दिले:',
+      modalConnectFarmTitle: 'दुसऱ्या शेताशी जोडा',
+      modalConnectFarmSub: 'शेतकऱ्याच्या नोंदणीकृत ईमेलचा वापर करून जोडा',
+      farmerEmailLabel: 'शेतकऱ्याचा ईमेल पत्ता',
+      submitRequest: 'विनंती पाठवा',
+      noAttendanceRecords: 'अद्याप हजेरी नोंदवलेली नाही.',
+      noPaymentRecords: 'अद्याप कोणतेही पेमेंट मिळालेले नाही.',
+      loadingAttendance: 'हजेरी नोंदी लोड होत आहेत...',
+      loadingPayments: 'पेमेंट व्हाउचर लोड होत आहेत...',
+      loadingCorrections: 'दुरुस्ती दावे लोड होत आहेत...',
+      noMatchingRecords: 'फिल्टरनुसार कोणतीही नोंद आढळली नाही.',
+      workdays: 'कामाचे दिवस',
+      hrs: 'तास',
+      fieldFallback: 'शेत',
+      cashPayout: 'रोख पेमेंट',
+      voucherSlip: 'व्हाउचर स्लिप',
+      wageSettlement: 'मजुरी जमा',
+      notRecorded: 'नोंद नाही',
+      awaitingReview: 'पुनरावलोकनाची प्रतीक्षा',
+      noCorrectionsFound: 'कोणतीही दुरुस्ती विनंती आढळली नाही. वरील बटण वापरून नवीन विनंती सादर करू शकता.',
+      pendingApprovalAwaiting: 'प्रलंबित जोडणी विनंत्या शेतकरी मंजुरीच्या प्रतीक्षेत',
+      noFarmConnectionsYet: 'अद्याप कोणतेही शेत जोडलेले नाही. विनंती पाठवण्यासाठी "शेत जोडा" वर क्लिक करा.',
+      activeStatus: 'सक्रिय',
+      awaitingFarmerApproval: 'शेतकरी मंजुरीची प्रतीक्षा',
+      pendingStatusBadge: 'प्रलंबित',
+      farmerLabel: 'शेतकरी:',
+      roleLabel: 'भूमिका:',
+      generalLabor: 'सामान्य मजूर',
+      acceptInvitationBtn: 'आमंत्रण स्वीकारा',
+      rejectBtn: 'नाकारा',
+      invitationAcceptedMsg: 'आमंत्रण स्वीकारले! {farmName} शी जोडणी झाली.',
+      invitationDeclinedMsg: '{farmName} चे आमंत्रण नाकारले.',
+      declineInvitationConfirm: 'तुम्हाला खरंच "{farmName}" चे आमंत्रण नाकारायचे आहे का?',
+      correctionSubmittedMsg: 'दुरुस्ती विनंती यशस्वीरित्या सादर केली!',
+      connectionRequestSentMsg: 'जोडणी विनंती यशस्वीरित्या पाठवली!',
+      enterFarmerEmailMsg: 'कृपया शेतकऱ्याचा ईमेल प्रविष्ट करा',
+      enterTargetDateReasonMsg: 'कृपया दिनांक आणि कारण नमूद करा',
+      supportQuerySubmittedMsg: 'तुमची चौकशी नोंदवली आहे. सपोर्ट तिकीट तयार झाले!',
+      pleaseTypeQuestionMsg: 'कृपया आधी आपला प्रश्न किंवा समस्या टाईप करा',
+      passwordChangedMsg: 'पासवर्ड यशस्वीरित्या बदलला!',
+      enterBothPasswordsMsg: 'कृपया चालू आणि नवीन दोन्ही पासवर्ड टाका',
+      syncCompleteMsg: 'तुमची हजेरी आणि शिल्लक मजुरी MongoDB शी सिंक झाली',
 
       // Modals Titles & Headers
       modalCropTitle: 'नवीन पीक लागवड नोंदवा',
@@ -1284,6 +1505,70 @@ const I18n = (() => {
       clearSynced: 'सिंक नोंदी साफ करा',
       conflictReviewTitle: 'सिंक मतभेद पुनरावलोकन',
       conflictReviewSub: 'स्थानिक ऑफलाइन डेटा आणि सर्व्हरवरील डेटामध्ये फरक आढळला आहे',
+      // Crop Doctor (Farmer Only)
+      navCropDoctor: 'पीक डॉक्टर',
+      cropDoctorHeader: 'पीक डॉक्टर – AI वनस्पती रोग व कीड निदान',
+      cropDoctorSub: 'पिकांच्या पानांचे फोटो अपलोड करून AI द्वारे त्वरित रोग निदान, जैविक उपाय व इतिहास मिळवा',
+      cropDoctorUploadTitle: 'पिकाच्या किंवा पानाचा फोटो अपलोड करा',
+      cropDoctorUploadSub: 'प्रभावित भागाचा नैसर्गिक उजेडात घेतलेला स्पष्ट व फोकस केलेला फोटो निवडा',
+      cropDoctorSelectCropLabel: 'पिकाचे नाव निवडा',
+      cropDoctorGrowthStageLabel: 'पिकाची वाढीची अवस्था / वय',
+      cropDoctorGrowthStagePlaceholder: 'उदा. शाकीय वाढ (३५ दिवस), फुलधारणा, फळधारणा, रोपावस्था',
+      cropDoctorSymptomsLabel: 'दिसणारी लक्षणे थोडक्यात सांगा',
+      cropDoctorSymptomsPlaceholder: 'उदा. पानांवर पिवळे डाग, पाने चुरडणे, कडा वाळणे, खोडकिडीचे छिद्र, पांढरा पावडर थर...',
+      cropDoctorAnalyzeBtn: 'फोटोचे AI द्वारे रोग निदान करा',
+      cropDoctorAnalyzing: 'Gemini Vision AI द्वारे तपासणी सुरू आहे...',
+      cropDoctorResultTitle: 'AI रोग निदान अहवाल',
+      cropDoctorObservationsLabel: 'दृष्य निरीक्षणे (लक्षणे)',
+      cropDoctorPossibleIssuesLabel: 'मुख्य रोग / कीड निदान',
+      cropDoctorAlternativeCausesLabel: 'इतर संभाव्य कारणे',
+      cropDoctorConfidenceLabel: 'खात्री / विश्वासार्हता पातळी',
+      cropDoctorRecommendedStepsLabel: 'शिफारस केलेले उपाय व सेंद्रिय नियंत्रण',
+      cropDoctorPreventiveLabel: 'प्रतिबंधात्मक उपाय व सुयोग्य पद्धती',
+      cropDoctorHistoryTitle: 'मागील रोग निदान इतिहास',
+      cropDoctorHistorySub: 'आपल्या शेतातील पिकांचे जतन केलेले पूर्वीचे सर्व निदान व उपाय',
+      cropDoctorDisclaimer: 'हे AI निदान केवळ प्राथमिक मार्गदर्शनासाठी असून प्रयोगशाळेतील प्रमाणित चाचणी नाही. कोणतेही रासायनिक उपाय करण्यापूर्वी कृषी तज्ज्ञ किंवा स्थानिक कृषी केंद्राशी संपर्क साधा.',
+      cropDoctorNoHistory: 'अद्याप कोणत्याही रोगाचे निदान नोंदवलेले नाही. वरील फॉर्ममधून पानाचा पहिला फोटो तपासा!',
+      cropDoctorViewDetails: 'तपशील पहा',
+      cropDoctorDeleteRecord: 'नोंद हटवा',
+      cropDoctorChangePhoto: 'फोटो बदला',
+      cropDoctorRemovePhoto: 'काढून टाका',
+      cropDoctorDiagnosisModalTitle: 'पीक रोग निदान संपूर्ण तपशील',
+      cropDoctorCardBadge: 'AI पीक डॉक्टर',
+      cropDoctorOpenBtn: 'पीक डॉक्टर उघडा',
+      cropDoctorUnclearWarning: 'फोटो अस्पष्ट किंवा वनस्पतीचा नाही. कृपया दिवसा चांगल्या उजेडात स्पष्ट फोटो काढून पुन्हा प्रयत्न करा.',
+      cropDoctorSuccessToast: 'पीक रोग निदान यशस्वीरित्या पूर्ण झाले!',
+      cropDoctorTitle: 'AI पीक डॉक्टर आणि रोग निदान',
+      cropDoctorUploadHeader: '१. पिकाचे किंवा पानाचे छायाचित्र अपलोड करा',
+      cropDoctorResultsHeader: '२. निदान आणि उपचार सल्ला',
+      cropDoctorResultsSub: 'AI रोगशास्त्र विश्लेषण आणि एकात्मिक व्यवस्थापन',
+      refresh: 'रिफ्रेश करा',
+      thPhoto: 'छायाचित्र',
+      noRecordsFound: 'कोणत्याही नोंदी आढळल्या नाहीत',
+      cropDoctorObservations: 'दृश्य निरीक्षणे',
+      cropDoctorDetectedIssue: 'प्राथमिक रोग / समस्या',
+      cropDoctorAlternativeCauses: 'पर्यायी संभाव्य कारणे',
+      cropDoctorRemedies: 'शिफारस केलेले आयपीएम आणि सेंद्रिय उपाय',
+      cropDoctorHistoryHeader: 'माझा रोग निदान इतिहास',
+      cropDoctorConfidence: 'अचूकता विश्वास',
+      cropDoctorDetailTitle: 'पीक रोग निदान अहवाल',
+      cropDoctorDetailSub: 'जतन केलेले रोगशास्त्र विश्लेषण',
+      cropDoctorClickToUpload: 'पानाचा फोटो निवडा किंवा येथे ड्रॅग करा',
+      cropDoctorSupportedFormats: 'JPG, PNG, WEBP स्वीकार्य (कमाल ५MB)',
+      cropDoctorCropName: 'पिकाचे नाव',
+      cropDoctorGrowthStage: 'वाढीची अवस्था / वय',
+      cropDoctorSymptoms: 'दिसणारी लक्षणे (ऐच्छिक)',
+      cropDoctorNoDiagnosisYet: 'सध्या कोणतेही निदान उपलब्ध नाही',
+      cropDoctorUploadPromptMsg: "डाव्या बाजूला पिकाचा फोटो अपलोड करा आणि 'फोटोचे AI द्वारे रोग निदान करा' वर क्लिक करून निरीक्षणे, रोग आणि उपाय पहा.",
+      cropDoctorDisclaimerShort: 'प्राथमिक AI सल्ला • सेंद्रिय IPM',
+      cropStageVegetative: 'शाकीय वाढ (वाढीची अवस्था)',
+      cropStageSeedling: 'रोपावस्था (अंकुरण)',
+      cropStageFlowering: 'फुलधारणा (फुलोरा)',
+      cropStageFruiting: 'फळधारणा / शेंगा भरणे',
+      cropStageMaturity: 'परिपक्व / काढणीची अवस्था',
+      clearSynced: 'सिंक केलेले रेकॉर्ड साफ करा',
+      conflictReviewTitle: 'सिंक तफावत पुनरावलोकन',
+      conflictReviewSub: 'ऑफलाइन डेटा आणि मोंगोडीबी रेकॉर्डमध्ये तफावत आढळली',
     },
   };
 
@@ -1368,21 +1653,27 @@ const I18n = (() => {
   };
 
   const updateToggleButtons = () => {
-    document.querySelectorAll('.btn-lang-toggle').forEach((btn) => {
-      const textSpan = btn.querySelector('.lang-current-label');
-      if (textSpan) {
-        textSpan.textContent = currentLang === 'en' ? 'मराठी' : 'English';
-      }
-      btn.setAttribute('title', currentLang === 'en' ? 'मराठी मध्ये बदला' : 'Switch to English');
-    });
+    if (typeof document === 'undefined') return;
 
-    const mrBtn = document.getElementById('worker-lang-mr-btn');
-    const enBtn = document.getElementById('worker-lang-en-btn');
-    if (mrBtn) mrBtn.classList.toggle('active', currentLang === 'mr');
-    if (enBtn) enBtn.classList.toggle('active', currentLang === 'en');
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.btn-lang-toggle').forEach((btn) => {
+        const textSpan = btn.querySelector('.lang-current-label');
+        if (textSpan) {
+          textSpan.textContent = currentLang === 'en' ? 'मराठी' : 'English';
+        }
+        btn.setAttribute('title', currentLang === 'en' ? 'मराठी मध्ये बदला' : 'Switch to English');
+      });
+    }
 
-    const settingsLang = document.getElementById('worker-settings-lang');
-    if (settingsLang) settingsLang.value = currentLang;
+    if (typeof document.getElementById === 'function') {
+      const mrBtn = document.getElementById('worker-lang-mr-btn');
+      const enBtn = document.getElementById('worker-lang-en-btn');
+      if (mrBtn) mrBtn.classList.toggle('active', currentLang === 'mr');
+      if (enBtn) enBtn.classList.toggle('active', currentLang === 'en');
+
+      const settingsLang = document.getElementById('worker-settings-lang');
+      if (settingsLang) settingsLang.value = currentLang;
+    }
   };
 
   const formatStatus = (status) => {
@@ -1505,21 +1796,55 @@ const I18n = (() => {
         title: t('farmerCorrectionsHeader'),
         sub: t('farmerCorrectionsSub')
       },
+      'crop-doctor': {
+        title: t('cropDoctorHeader'),
+        sub: t('cropDoctorSub')
+      },
     };
   };
 
   const init = () => {
+    currentLang = localStorage.getItem(STORAGE_KEY) || 'en';
     document.documentElement.lang = currentLang;
     applyTranslationsToDOM();
     updateToggleButtons();
 
-    // Bind all language toggle buttons
+    // Bind all language toggle buttons safely without duplicate listeners
     document.querySelectorAll('.btn-lang-toggle').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        toggleLanguage();
-      });
+      if (!btn.dataset.langBound) {
+        btn.dataset.langBound = 'true';
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          toggleLanguage();
+        });
+      }
     });
+
+    const mrBtn = document.getElementById('worker-lang-mr-btn');
+    if (mrBtn && !mrBtn.dataset.langBound) {
+      mrBtn.dataset.langBound = 'true';
+      mrBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        setLanguage('mr');
+      });
+    }
+
+    const enBtn = document.getElementById('worker-lang-en-btn');
+    if (enBtn && !enBtn.dataset.langBound) {
+      enBtn.dataset.langBound = 'true';
+      enBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        setLanguage('en');
+      });
+    }
+
+    const settingsLang = document.getElementById('worker-settings-lang');
+    if (settingsLang && !settingsLang.dataset.langBound) {
+      settingsLang.dataset.langBound = 'true';
+      settingsLang.addEventListener('change', (e) => {
+        setLanguage(e.target.value);
+      });
+    }
   };
 
   return {

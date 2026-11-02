@@ -109,6 +109,29 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  position: relative;
+}
+
+.sidebar-mobile-close-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  color: var(--wp-slate-500);
+  font-size: 1.15rem;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.sidebar-mobile-close-btn:hover {
+  background: #e2ece2;
+  color: var(--wp-slate-800);
 }
 
 .sidebar-worker-avatar {
@@ -1217,33 +1240,55 @@
 }
 
 @media (max-width: 992px) {
+  #worker-menu-toggle.menu-toggle-btn {
+    display: inline-flex !important;
+  }
+
+  .sidebar-mobile-close-btn {
+    display: inline-flex !important;
+  }
+
   #worker-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: 275px;
+    width: 280px;
+    max-width: 85vw;
     z-index: 1050;
     transform: translateX(-100%);
     box-shadow: 6px 0 28px rgba(0, 0, 0, 0.3);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
-  #worker-sidebar.active {
-    transform: translateX(0);
+  #worker-sidebar.active,
+  #worker-sidebar.mobile-open {
+    transform: translateX(0) !important;
+  }
+
+  #view-worker {
+    overflow-x: hidden;
+    max-width: 100vw;
   }
 
   #view-worker .main-content {
     margin-left: 0;
     width: 100%;
+    overflow-x: hidden;
+    max-width: 100vw;
   }
 
   #view-worker .topbar {
-    padding: 0 20px;
-    height: 72px;
+    padding: 0 16px;
+    height: 68px;
   }
 
   #view-worker .content-body {
-    padding: 20px 16px 36px;
+    padding: 16px 12px 36px;
+    overflow-x: hidden;
+    max-width: 100vw;
   }
 
   .worker-hero-banner {
@@ -1262,7 +1307,7 @@
   }
 
   .worker-hero-content {
-    padding: 20px;
+    padding: 18px 14px;
     flex-direction: column;
     align-items: flex-start;
   }
@@ -1282,3 +1327,68 @@
     align-items: flex-start;
   }
 }
+
+@media (max-width: 480px) {
+  #view-worker .topbar {
+    padding: 0 10px;
+    height: 60px;
+    gap: 8px;
+  }
+
+  .topbar-portal-title p {
+    display: none;
+  }
+
+  .topbar-portal-title h1 {
+    font-size: 1.15rem;
+  }
+
+  .topbar-worker-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+
+  .topbar-right-controls {
+    gap: 6px;
+  }
+
+  .btn-worker-sync {
+    padding: 4px 8px;
+  }
+
+  .btn-worker-sync span {
+    display: none;
+  }
+
+  .lang-btn-pill {
+    padding: 4px 8px;
+    font-size: 0.74rem;
+  }
+
+  .topbar-bell-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.95rem;
+  }
+
+  .btn-topbar-signout {
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+
+  .portal-card {
+    padding: 14px;
+  }
+
+  .next-payment-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .next-payment-coins-img {
+    display: none;
+  }
+}
+

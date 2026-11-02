@@ -10,10 +10,12 @@ const Payment = require('../models/Payment');
 const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
+const CropDiagnosis = require('../models/CropDiagnosis');
 const CorrectionRequest = require('../models/CorrectionRequest');
 const WorkerConnection = require('../models/WorkerConnection');
 const { syncLegacyConnections, isWorkerConnected } = require('../utils/connectionHelper');
 const { extractReceiptData, calculateFileHash } = require('../utils/receiptOcr');
+const { diagnoseCropImage, translateDiagnosisContent } = require('../utils/cropDoctorAi');
 const {
   uploadReceiptToGridFS,
   findReceiptFile,
@@ -4327,7 +4329,7 @@ router.post('/sync/resolve-conflict', async (req, res) => {
       result,
     });
   } catch (error) {
-    console.error('Conflict resolution error:', error);
+    console.error('[Sync Conflict Resolution Error]:', error);
     res.status(500).json({
       success: false,
       message: error.message || 'Error resolving sync conflict',
@@ -4335,5 +4337,262 @@ router.post('/sync/resolve-conflict', async (req, res) => {
   }
 });
 
+// ==========================================
+// CROP DOCTOR - AI PLANT HEALTH & DISEASE DIAGNOSIS (FARMER EXCLUSIVE)
+// ==========================================
+
+// Multer memory storage for plant leaf image upload (JPG, PNG, WebP up to 15MB)
+const leafUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Please upload a clear photo of the crop or leaf (JPG, PNG, WebP).'));
+    }
+  },
+});
+
+// POST /api/farmer/crop-doctor/analyze - Upload image & analyze with Gemini Vision
+router.post('/crop-doctor/analyze', leafUpload.single('image'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: 'Crop or leaf image file is required for diagnosis. Please upload a photo.',
+      });
+    }
+
+    const { cropName, growthStage, symptoms, language } = req.body;
+    if (!cropName || cropName.trim().length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select or provide the crop name (e.g. Soybean, Sugarcane, Cotton).',
+      });
+    }
+
+    const targetLang = language === 'en' ? 'en' : 'mr';
+
+    // Call Gemini Vision AI service with requested language
+    const diagnosisResult = await diagnoseCropImage(req.file.buffer, req.file.mimetype, {
+      cropName: cropName.trim(),
+      growthStage: growthStage ? growthStage.trim() : '',
+      symptoms: symptoms ? symptoms.trim() : '',
+      language: targetLang,
+    });
+
+    // Create persistent base64 data URI for viewing in diagnosis history
+    const base64Image = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+
+    // Save diagnosis to MongoDB with language and translation copies
+    const diagnosisRecord = new CropDiagnosis({
+      farmer: req.user._id,
+      cropName: cropName.trim(),
+      growthStage: growthStage ? growthStage.trim() : '',
+      symptoms: symptoms ? symptoms.trim() : '',
+      imageUrl: base64Image,
+      imageThumbnail: base64Image,
+      language: targetLang,
+      translations: diagnosisResult.translations || {},
+      observations: diagnosisResult.observations || '',
+      possibleIssues: diagnosisResult.possibleIssues || '',
+      alternativeCauses: diagnosisResult.alternativeCauses || '',
+      confidenceLevel: diagnosisResult.confidenceLevel || 'Moderate',
+      recommendedSteps: diagnosisResult.recommendedSteps || '',
+      preventiveMeasures: diagnosisResult.preventiveMeasures || '',
+      disclaimer: diagnosisResult.disclaimer || 'AI diagnosis is a preliminary visual advisory and not a certified lab diagnosis.',
+      rawAiResponse: JSON.stringify(diagnosisResult),
+    });
+
+    await diagnosisRecord.save();
+    diagnosisResult._id = diagnosisRecord._id;
+
+    res.json({
+      success: true,
+      message: 'Crop diagnosis completed successfully',
+      data: {
+        diagnosis: diagnosisResult,
+        record: diagnosisRecord,
+        language: targetLang,
+        translations: diagnosisResult.translations || {},
+        observations: diagnosisResult.observations || '',
+        possibleIssues: diagnosisResult.possibleIssues || '',
+        alternativeCauses: diagnosisResult.alternativeCauses || '',
+        confidenceLevel: diagnosisResult.confidenceLevel || 'Moderate',
+        recommendedSteps: diagnosisResult.recommendedSteps || '',
+        preventiveMeasures: diagnosisResult.preventiveMeasures || '',
+        disclaimer: diagnosisResult.disclaimer || '',
+        cropName: cropName.trim(),
+        growthStage: growthStage ? growthStage.trim() : '',
+        symptoms: symptoms ? symptoms.trim() : '',
+        imageUrl: base64Image,
+        imageThumbnail: base64Image,
+        isUnclearImage: diagnosisResult.isUnclearImage || false,
+      },
+      diagnosis: diagnosisResult,
+      record: diagnosisRecord,
+      language: targetLang,
+      translations: diagnosisResult.translations || {},
+    });
+  } catch (error) {
+    console.error('[Crop Doctor API Error]:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error performing crop diagnosis',
+    });
+  }
+});
+
+// GET /api/farmer/crop-doctor/history - Retrieve diagnosis history for authenticated farmer
+router.get('/crop-doctor/history', async (req, res) => {
+  try {
+    const requestedLang = req.query.lang === 'mr' ? 'mr' : (req.query.lang === 'en' ? 'en' : 'mr');
+
+    const records = await CropDiagnosis.find({ farmer: req.user._id })
+      .select('cropName growthStage symptoms possibleIssues confidenceLevel observations recommendedSteps preventiveMeasures disclaimer imageThumbnail imageUrl language translations createdAt')
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .lean();
+
+    const localizedRecords = records.map(rec => {
+      let localized = { ...rec };
+      if (requestedLang === 'mr' && rec.translations?.mr) {
+        localized.possibleIssues = rec.translations.mr.possibleIssues || rec.possibleIssues;
+        localized.confidenceLevel = rec.translations.mr.confidenceLevel || rec.confidenceLevel;
+        localized.observations = rec.translations.mr.observations || rec.observations;
+      } else if (requestedLang === 'en' && rec.translations?.en) {
+        localized.possibleIssues = rec.translations.en.possibleIssues || rec.possibleIssues;
+        localized.confidenceLevel = rec.translations.en.confidenceLevel || rec.confidenceLevel;
+        localized.observations = rec.translations.en.observations || rec.observations;
+      }
+      return localized;
+    });
+
+    res.json({
+      success: true,
+      data: localizedRecords,
+      history: localizedRecords,
+      total: localizedRecords.length,
+    });
+  } catch (error) {
+    console.error('[Crop Doctor History Error]:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error fetching diagnosis history',
+    });
+  }
+});
+
+// GET /api/farmer/crop-doctor/:id - Retrieve single diagnosis with full leaf image in requested language
+router.get('/crop-doctor/:id', async (req, res) => {
+  try {
+    const record = await CropDiagnosis.findOne({
+      _id: req.params.id,
+      farmer: req.user._id,
+    });
+
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: 'Diagnosis record not found or access denied',
+      });
+    }
+
+    const requestedLang = req.query.lang === 'mr' ? 'mr' : (req.query.lang === 'en' ? 'en' : 'mr');
+    let localizedData = record.toObject();
+
+    // Check if translation is requested and if we need to translate older records
+    if (requestedLang === 'mr') {
+      if (record.translations?.mr?.observations) {
+        localizedData = { ...localizedData, ...record.translations.mr };
+      } else if (record.language !== 'mr') {
+        try {
+          const translated = await translateDiagnosisContent(record, 'mr');
+          if (translated) {
+            if (!record.translations) record.translations = {};
+            record.translations.mr = translated;
+            if (!record.translations.en) {
+              record.translations.en = {
+                observations: record.observations,
+                possibleIssues: record.possibleIssues,
+                alternativeCauses: record.alternativeCauses,
+                confidenceLevel: record.confidenceLevel,
+                recommendedSteps: record.recommendedSteps,
+                preventiveMeasures: record.preventiveMeasures,
+                disclaimer: record.disclaimer,
+              };
+            }
+            record.markModified('translations');
+            await record.save();
+            localizedData = { ...localizedData, ...translated };
+          }
+        } catch (transErr) {
+          console.warn('[Crop Doctor] Translation error:', transErr.message);
+        }
+      }
+    } else if (requestedLang === 'en') {
+      if (record.translations?.en?.observations) {
+        localizedData = { ...localizedData, ...record.translations.en };
+      } else if (record.language === 'mr') {
+        try {
+          const translated = await translateDiagnosisContent(record, 'en');
+          if (translated) {
+            if (!record.translations) record.translations = {};
+            record.translations.en = translated;
+            record.markModified('translations');
+            await record.save();
+            localizedData = { ...localizedData, ...translated };
+          }
+        } catch (transErr) {
+          console.warn('[Crop Doctor] Translation error:', transErr.message);
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      data: localizedData,
+      record: localizedData,
+    });
+  } catch (error) {
+    console.error('[Crop Doctor Record Error]:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error fetching diagnosis record',
+    });
+  }
+});
+
+// DELETE /api/farmer/crop-doctor/:id - Delete a diagnosis record for authenticated farmer
+router.delete('/crop-doctor/:id', async (req, res) => {
+  try {
+    const deleted = await CropDiagnosis.findOneAndDelete({
+      _id: req.params.id,
+      farmer: req.user._id,
+    });
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: 'Diagnosis record not found or access denied',
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Diagnosis record deleted successfully',
+    });
+  } catch (error) {
+    console.error('[Crop Doctor Delete Error]:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Error deleting diagnosis record',
+    });
+  }
+});
+
 module.exports = router;
+
 

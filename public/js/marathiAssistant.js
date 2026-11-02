@@ -368,11 +368,11 @@ const MarathiAssistant = (() => {
 
   const syncUserRole = () => {
     const user = API.getUser();
-    const isFarmer = API.isAuthenticated() && user && user.role === 'farmer';
+    const canUse = API.isAuthenticated() && user && (user.role === 'farmer' || user.role === 'worker');
     if (dom.fab) {
-      dom.fab.style.display = isFarmer && !isOpen ? 'flex' : 'none';
+      dom.fab.style.display = canUse && !isOpen ? 'flex' : 'none';
     }
-    if (!isFarmer && isOpen) {
+    if (!canUse && isOpen) {
       closeAssistant();
     }
   };
@@ -387,7 +387,7 @@ const MarathiAssistant = (() => {
 
   const openAssistant = () => {
     const user = API.getUser();
-    if (!API.isAuthenticated() || !user || user.role !== 'farmer') {
+    if (!API.isAuthenticated() || !user || (user.role !== 'farmer' && user.role !== 'worker')) {
       return;
     }
     isOpen = true;
@@ -509,20 +509,80 @@ const MarathiAssistant = (() => {
 
   const loadInitialGreeting = () => {
     const user = API.getUser();
+    const isWorker = user?.role === 'worker';
+
+    if (isWorker) {
+      const workerName = user?.name || 'कामगार मित्र';
+      const greetingText = `🙏 **राम राम, ${workerName}!**\n\nमी आपला **कामगार AI सहाय्यक** आहे. आपली हजेरी, कामाचे दिवस आणि शिल्लक मजुरी मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न विचारू शकता (उदा. *"माझी शिल्लक मजुरी किती?"*, *"कामाचे दिवस किती झाले?"*).\n\n💡 *खालील पर्यायांवर क्लिक करूनही आपण थेट माहिती मिळवू शकता:*`;
+      const speech = `राम राम ${workerName}! मी आपला कामगार AI सहाय्यक आहे. आपली हजेरी किंवा मजुरीविषयी काहीही विचारू शकता.`;
+      const initialChips = [
+        '👷 माझी हजेरी व कामाचे दिवस',
+        '💰 माझी शिल्लक मजुरी किती?',
+        '📋 हजेरी दुरुस्ती कशी करावी?',
+      ];
+      showBotMessage(greetingText, speech, initialChips);
+      return;
+    }
+
     const farmerName = user?.name || 'शेतकरी मित्र';
     const farmName = user?.farmName || 'आपले शेत';
 
-    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे हिशोब, पिकांचा खर्च, मजुरी, उत्पन्न आणि नफा-तोटा मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न आपल्या नेहमीच्या भाषेत टाईप करून किंवा माइकवर बोलून विचारू शकता (उदा. *"माझे किती पैसे खर्च झाले?"*, *"कामगारांचे काही देणे राहिले का?"*, *"सोयाबीनचे पैसे आले का?"*).\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे ऐच्छिक शॉर्टकट आहेत.*`;
-    const speech = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला खर्च, मजुरांची बाकी मजुरी, उत्पन्न किंवा ताळेबंदाबद्दल काहीही विचारू शकता.`;
+    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे हिशोब, पिकांचा खर्च, मजुरी, उत्पन्न, नफा-तोटा आणि **पीक डॉक्टर (Crop Doctor)** सल्ला मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न आपल्या नेहमीच्या भाषेत टाईप करून किंवा माइकवर बोलून विचारू शकता (उदा. *"माझे किती पैसे खर्च झाले?"*, *"कामगारांचे काही देणे राहिले का?"*, *"सोयाबीन/ऊस कीड व्यवस्थापन"*).\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे ऐच्छिक शॉर्टकट आहेत.*`;
+    const speech = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला खर्च, मजुरी, उत्पन्न किंवा पीक डॉक्टरबद्दल विचारू शकता.`;
 
     const initialChips = [
       '💰 एकूण खर्च किती?',
       '👷 मजुरांची बाकी मजुरी',
       '🌾 शेतमाल विक्री उत्पन्न',
+      '🌱 पीक डॉक्टर (Crop Doctor) सल्ला',
       '📊 एकूण ताळेबंद व शिल्लक',
     ];
 
     showBotMessage(greetingText, speech, initialChips);
+  };
+
+  const handleWorkerQuery = async (query) => {
+    const q = query.toLowerCase();
+    let reply = '';
+    let speech = '';
+    const quickReplies = [
+      '👷 माझी हजेरी व कामाचे दिवस',
+      '💰 माझी शिल्लक मजुरी किती?',
+      '📋 हजेरी दुरुस्ती कशी करावी?',
+    ];
+
+    try {
+      const dash = await API.worker.getDashboard().catch(() => null);
+      const m = dash?.metrics || {};
+      const w = dash?.worker || {};
+
+      if (q.includes('मजुरी') || q.includes('पैसे') || q.includes('शिल्लक') || q.includes('बाकी') || q.includes('पगार') || q.includes('payment') || q.includes('earning')) {
+        const earned = m.totalEarned || 0;
+        const received = m.totalReceived || 0;
+        const pending = m.pendingWages || 0;
+        reply = `💰 **आपला मजुरी ताळेबंद:**\n\n• **एकूण कमावलेली मजुरी:** ₹${earned.toLocaleString('en-IN')}\n• **मिळालेले पैसे:** ₹${received.toLocaleString('en-IN')}\n• **शिल्लक (बाकी) मजुरी:** ₹${pending.toLocaleString('en-IN')}\n• **दैनिक दर:** ₹${w.dailyWageRate || 0}/दिवस\n\n💡 *शेतमालकाने पेमेंट नोंदवल्यावर आपल्या खात्यात जमा दिसेल.*`;
+        speech = `आपली एकूण मजुरी रुपये ${earned} असून, त्यापैकी रुपये ${received} मिळाले आहेत आणि रुपये ${pending} शिल्लक बाकी आहेत.`;
+      } else if (q.includes('हजेरी') || q.includes('दिवस') || q.includes('काम') || q.includes('attendance') || q.includes('hours') || q.includes('तास')) {
+        const days = m.totalWorkdays || 0;
+        const hours = m.totalHours || 0;
+        const ot = m.overtimeDays || 0;
+        reply = `👷 **आपली हजेरी माहिती:**\n\n• **कामाचे एकूण दिवस:** ${days} दिवस\n• **एकूण भरलेले तास:** ${hours} तास\n• **ओव्हरटाईम शिफ्ट:** ${ot} वेळा\n\n📋 *आपली संपूर्ण दैनंदिन हजेरी पाहण्यासाठी डाव्या मेनूतील "My Attendance" टॅब पहा.*`;
+        speech = `आपण एकूण ${days} दिवस आणि ${hours} तास काम केले आहे.`;
+      } else if (q.includes('दुरुस्ती') || q.includes('तक्रार') || q.includes('correction') || q.includes('अर्ज')) {
+        reply = `📋 **हजेरी व पगार दुरुस्ती विनंती कशी करावी?**\n\n1. डाव्या मेनूतील **"Personal Ledger"** टॅब उघडा.\n2. **"+ New Correction Request"** बटणावर क्लिक करा.\n3. तारीख निवडून योग्य तास किंवा मजुरी नोंदवा व कारण लिहा.\n4. शेतकरी आपल्या विनंतीचे पुनरावलोकन करून ती मंजूर करतील.`;
+        speech = `हजेरी दुरुस्तीसाठी डाव्या मेनूतील पर्सनल लेजर मध्ये जाऊन नवीन करेक्शन विनंती सादर करा.`;
+      } else if (q.includes('डॉक्टर') || q.includes('doctor') || q.includes('पीक') || q.includes('रोग') || q.includes('कीड') || q.includes('फवारणी') || q.includes('खत')) {
+        reply = `ℹ️ **पीक डॉक्टर सल्ला (Crop Doctor):**\\n\\nपिकांच्या पानांचे रोग विश्लेषण व पीक डॉक्टर सुविधा आता **केवळ शेतकरी पोर्टल (Farmer Portal)** वर उपलब्ध आहे. आपल्या शेतातील पिकांवर कोणताही रोग किंवा कीड आढळल्यास कृपया शेतमालकाशी संपर्क साधा.`;
+        speech = `पीक डॉक्टर सुविधा केवळ शेतकरी पोर्टलवर उपलब्ध आहे.`;
+      } else {
+        reply = `🙏 **कामगार सहाय्यक:**\n\nआपण मला हजेरी, कामाचे तास किंवा मजुरीविषयी विचारू शकता. काही अडचण असल्यास **1800-FARM-LEDGER** या टोल-फ्री हेल्पलाइनवर संपर्क साधा.`;
+        speech = `मी कामगार सहाय्यक आहे. आपण हजेरी किंवा मजुरीबद्दल विचारू शकता.`;
+      }
+
+      showBotMessage(reply, speech, quickReplies);
+    } catch (e) {
+      showBotMessage('माहिती मिळवण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
+    }
   };
 
   // ========================================================
@@ -539,6 +599,13 @@ const MarathiAssistant = (() => {
 
     try {
       if (dom.sendBtn) dom.sendBtn.disabled = true;
+
+      const user = API.getUser();
+      if (user && user.role === 'worker') {
+        removeTypingIndicator();
+        await handleWorkerQuery(query);
+        return;
+      }
 
       const response = await API.farmer.askAssistant(query);
 

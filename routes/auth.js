@@ -398,8 +398,14 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // Find user by email and include password for verification
-    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+    // Find user by email or phone and include password for verification
+    const loginIdentifier = email.trim();
+    const user = await User.findOne({
+      $or: [
+        { email: loginIdentifier.toLowerCase() },
+        { phone: loginIdentifier }
+      ]
+    }).select('+password');
     if (!user) {
       return res.status(401).json({
         success: false,

@@ -272,6 +272,24 @@ const API = (() => {
           method: 'POST',
           body: JSON.stringify(data),
         }),
+      // Crop Doctor (AI Plant Disease & Health Diagnosis - Farmer Exclusive)
+      analyzeCropDoctor: (formData) =>
+        request('/api/farmer/crop-doctor/analyze', {
+          method: 'POST',
+          body: formData,
+        }),
+      getCropDoctorHistory: (lang) => {
+        const l = lang || (window.I18n && typeof I18n.getLanguage === 'function' ? I18n.getLanguage() : 'mr');
+        return request(`/api/farmer/crop-doctor/history?lang=${encodeURIComponent(l)}`);
+      },
+      getCropDoctorRecord: (id, lang) => {
+        const l = lang || (window.I18n && typeof I18n.getLanguage === 'function' ? I18n.getLanguage() : 'mr');
+        return request(`/api/farmer/crop-doctor/${id}?lang=${encodeURIComponent(l)}`);
+      },
+      deleteCropDoctorRecord: (id) =>
+        request(`/api/farmer/crop-doctor/${id}`, {
+          method: 'DELETE',
+        }),
     },
 
     // Worker-specific endpoints
