@@ -1,29 +1,72 @@
-const webpush = require('web-push');
+require('dotenv').config();
 const PushSubscription = require('../models/PushSubscription');
 const WeatherPreference = require('../models/WeatherPreference');
 
-// Initialize Web Push VAPID configuration
-function initVapid() {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || 'mailto:support@farmledger.com';
+// Lazy-loaded web-push module cache to support ESM in CommonJS (Node 18/20/22 on Vercel Serverless)
+let webpushModule = null;
+let webpushPromise = null;
+let vapidConfigured = false;
 
-  if (publicKey && privateKey) {
-    try {
-      webpush.setVapidDetails(subject, publicKey, privateKey);
-      return true;
-    } catch (err) {
-      console.warn('[PushService] VAPID configuration warning:', err.message);
-      return false;
-    }
-  } else {
-    console.warn('[PushService] VAPID keys not configured in environment.');
+/**
+ * Dynamically import web-push (ES Module) and configure VAPID credentials
+ * Prevents ERR_REQUIRE_ESM on Vercel while preserving CommonJS architecture.
+ * Promise-cached to prevent repeated/concurrent module initializations.
+ */
+async function getWebPush() {
+  if (webpushModule && vapidConfigured) {
+    return webpushModule;
+  }
+
+  if (!webpushPromise) {
+    webpushPromise = (async () => {
+      // Dynamic import to handle ES Module in CommonJS runtime
+      const imported = await import('web-push');
+
+      // Normalize default export vs named exports
+      const wp = imported.default && typeof imported.default.sendNotification === 'function'
+        ? imported.default
+        : imported;
+
+      const publicKey = process.env.VAPID_PUBLIC_KEY;
+      const privateKey = process.env.VAPID_PRIVATE_KEY;
+      const subject = process.env.VAPID_SUBJECT || 'mailto:support@farmledger.com';
+
+      if (publicKey && privateKey) {
+        try {
+          wp.setVapidDetails(subject, publicKey, privateKey);
+          vapidConfigured = true;
+        } catch (err) {
+          console.warn('[PushService] VAPID configuration warning:', err.message);
+        }
+      } else {
+        console.warn('[PushService] VAPID keys not configured in environment.');
+      }
+
+      webpushModule = wp;
+      return wp;
+    })();
+  }
+
+  return await webpushPromise;
+}
+
+// Background pre-warm without blocking module loading
+getWebPush().catch((err) => {
+  console.warn('[PushService] Background web-push pre-warm notice:', err.message);
+});
+
+/**
+ * Initialize or verify Web Push VAPID configuration
+ */
+async function initVapid() {
+  try {
+    await getWebPush();
+    return vapidConfigured;
+  } catch (err) {
+    console.warn('[PushService] initVapid error:', err.message);
     return false;
   }
 }
-
-// Run initial VAPID setup
-initVapid();
 
 /**
  * Returns the public VAPID key for client-side subscription
@@ -119,7 +162,7 @@ async function getFarmerSubscriptionStatus(farmerId) {
  * Dispatch Push Notification to all active devices of a farmer
  */
 async function sendPushNotificationToFarmer(farmerId, notificationPayload) {
-  initVapid();
+  const webpush = await getWebPush();
 
   const subscriptions = await PushSubscription.find({
     farmer: farmerId,
@@ -287,4 +330,6 @@ module.exports = {
   sendWeatherAlertPush,
   sendTestPushToFarmer,
   handlePushDeliveryError,
+  initVapid,
+  getWebPush,
 };

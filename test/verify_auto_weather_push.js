@@ -59,9 +59,8 @@ async function runAutoWeatherPushVerification() {
   });
 
   // Ensure DB connected
-  if (mongoose.connection.readyState !== 1) {
-    await mongoose.connect(process.env.MONGODB_URI);
-  }
+  const connectDB = require('../config/db');
+  await connectDB();
   console.log('✓ Connected to MongoDB\n');
 
   try {

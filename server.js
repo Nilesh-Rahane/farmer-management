@@ -15,6 +15,9 @@ app.use(express.urlencoded({ extended: true }));
 
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
+  // On local dev environments with antivirus/firewall HTTPS inspection (e.g. Avast Web Shield),
+  // tolerate intercepted certificates so outbound Open-Meteo API calls succeed locally.
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 }
 
 // Serve static assets from public directory
