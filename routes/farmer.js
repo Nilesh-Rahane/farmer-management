@@ -54,6 +54,11 @@ const receiptUpload = multer({
 router.use(protect, requireFarmer);
 
 // ==========================================
+// SMART WEATHER & CROP ADVISORY SUB-ROUTER
+// ==========================================
+router.use('/weather', require('./weather'));
+
+// ==========================================
 // 1. DASHBOARD SUMMARY & ANALYTICS
 // ==========================================
 router.get('/dashboard-summary', async (req, res) => {

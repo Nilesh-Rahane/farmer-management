@@ -14,6 +14,7 @@ const FarmerDashboard = (() => {
   const init = async () => {
     bindEvents();
     initCropDoctor();
+    initWeatherModule();
     await loadSummary();
   };
 
@@ -501,6 +502,7 @@ const FarmerDashboard = (() => {
       reports: { title: 'Analytics & Financial Reports', sub: 'Production Summaries, Crop Margins, Cost Breakdowns & CSV Export' },
       corrections: { title: 'Worker Attendance & Salary Correction Requests', sub: 'Review and approve/reject attendance adjustments and wage discrepancy claims' },
       'crop-doctor': { title: 'AI Crop Doctor & Disease Diagnosis', sub: 'Instant Plant Disease Detection, Pathology Analysis & Organic IPM Care' },
+      weather: { title: 'Smart Weather & Crop Advisory', sub: 'Real-time AgroMet Forecast, Smart Weather Alerts & Crop Precautions' },
     };
 
     const currentTitle = tabTitles[tabId] || { title: window.I18n ? I18n.t('appName', 'Farmer Dashboard') : 'Farmer Dashboard', sub: window.I18n ? I18n.t('appSubtitle', 'Farm Ledger Management System') : 'Farm Ledger Management System' };
@@ -532,6 +534,7 @@ const FarmerDashboard = (() => {
     else if (active === 'reports') await loadReports();
     else if (active === 'corrections') await loadCorrectionsTable();
     else if (active === 'crop-doctor') await loadCropDoctorHistory();
+    else if (active === 'weather') await loadWeather();
   };
 
   // ==========================================
@@ -4819,6 +4822,1585 @@ const FarmerDashboard = (() => {
     }
   };
 
+  // =========================================================================
+  // SMART WEATHER ALERT & CROP-BASED WEATHER ADVISORY MODULE
+  // =========================================================================
+
+  let currentWeatherData = null;
+  let currentFarmLocations = [];
+  let selectedLocationId = null;
+  let weatherPreferences = null;
+  let currentCropFilter = 'all';
+
+  const MAHARASHTRA_DISTRICTS_DATA = [
+    {
+      name: 'Chhatrapati Sambhajinagar',
+      nameMr: 'छत्रपती संभाजीनगर',
+      lat: 19.8762,
+      lon: 75.3433,
+      talukas: [
+        { name: 'Vaijapur', nameMr: 'वैजापूर', lat: 19.9267, lon: 74.7275 },
+        { name: 'Gangapur', nameMr: 'गंगापूर', lat: 19.6983, lon: 75.0086 },
+        { name: 'Paithan', nameMr: 'पैठण', lat: 19.4795, lon: 75.3853 },
+        { name: 'Sillod', nameMr: 'सिल्लोड', lat: 20.3061, lon: 75.6517 },
+        { name: 'Kannad', nameMr: 'कन्नड', lat: 20.2642, lon: 75.1328 },
+        { name: 'Khuldabad', nameMr: 'खुलताबाद', lat: 20.0075, lon: 75.1873 },
+        { name: 'Phulambri', nameMr: 'फुलंब्री', lat: 20.0886, lon: 75.4228 },
+        { name: 'Soegaon', nameMr: 'सोयगाव', lat: 20.5367, lon: 75.4667 },
+      ],
+    },
+    {
+      name: 'Nashik',
+      nameMr: 'नाशिक',
+      lat: 19.9975,
+      lon: 73.7898,
+      talukas: [
+        { name: 'Nashik', nameMr: 'नाशिक', lat: 19.9975, lon: 73.7898 },
+        { name: 'Niphad', nameMr: 'निफाड', lat: 20.0753, lon: 74.1086 },
+        { name: 'Sinnar', nameMr: 'सिन्नर', lat: 19.8458, lon: 74.0028 },
+        { name: 'Dindori', nameMr: 'दिंडोरी', lat: 20.2036, lon: 73.8322 },
+        { name: 'Malegaon', nameMr: 'मालेगाव', lat: 20.5539, lon: 74.5264 },
+        { name: 'Yeola', nameMr: 'येवला', lat: 20.0381, lon: 74.4842 },
+        { name: 'Baglan (Satana)', nameMr: 'बागलाण (सटाणा)', lat: 20.5914, lon: 74.2028 },
+        { name: 'Chandwad', nameMr: 'चांदवड', lat: 20.3275, lon: 74.2408 },
+        { name: 'Kalwan', nameMr: 'कळवण', lat: 20.4908, lon: 73.9986 },
+        { name: 'Deola', nameMr: 'देवळा', lat: 20.5053, lon: 74.1953 },
+        { name: 'Igatpuri', nameMr: 'इगतपुरी', lat: 19.6967, lon: 73.5583 },
+        { name: 'Trimbakeshwar', nameMr: 'त्र्यंबकेश्वर', lat: 19.9328, lon: 73.5297 },
+      ],
+    },
+    {
+      name: 'Pune',
+      nameMr: 'पुणे',
+      lat: 18.5204,
+      lon: 73.8567,
+      talukas: [
+        { name: 'Baramati', nameMr: 'बारामती', lat: 18.1517, lon: 74.5777 },
+        { name: 'Haveli', nameMr: 'हवेली', lat: 18.5204, lon: 73.8567 },
+        { name: 'Shirur', nameMr: 'शिरूर', lat: 18.8258, lon: 74.3789 },
+        { name: 'Daund', nameMr: 'दौंड', lat: 18.4656, lon: 74.5828 },
+        { name: 'Indapur', nameMr: 'इंदापूर', lat: 18.1158, lon: 75.0294 },
+        { name: 'Junnar', nameMr: 'जुन्नर', lat: 19.2081, lon: 73.8767 },
+        { name: 'Khed (Chakan)', nameMr: 'खेड (चाकण)', lat: 18.8503, lon: 73.8964 },
+        { name: 'Ambegaon', nameMr: 'आंबेगाव', lat: 19.0433, lon: 73.9167 },
+        { name: 'Maval', nameMr: 'मावळ', lat: 18.7564, lon: 73.6739 },
+        { name: 'Purandar (Saswad)', nameMr: 'पुरंदर (सासवड)', lat: 18.3444, lon: 74.0308 },
+      ],
+    },
+    {
+      name: 'Ahmednagar',
+      nameMr: 'अहिल्यानगर (अहमदनगर)',
+      lat: 19.0952,
+      lon: 74.7496,
+      talukas: [
+        { name: 'Sangamner', nameMr: 'संगमनेर', lat: 19.5767, lon: 74.2094 },
+        { name: 'Rahata (Shirdi)', nameMr: 'राहाता (शिर्डी)', lat: 19.6731, lon: 74.4981 },
+        { name: 'Kopargaon', nameMr: 'कोपरगाव', lat: 19.8914, lon: 74.4789 },
+        { name: 'Shrirampur', nameMr: 'श्रीरामपूर', lat: 19.6192, lon: 74.6592 },
+        { name: 'Nevasa', nameMr: 'नेवासा', lat: 19.5519, lon: 74.9214 },
+        { name: 'Shevgaon', nameMr: 'शेवगाव', lat: 19.3456, lon: 75.3089 },
+        { name: 'Parner', nameMr: 'पारनेर', lat: 19.0028, lon: 74.4419 },
+      ],
+    },
+    {
+      name: 'Solapur',
+      nameMr: 'सोलापूर',
+      lat: 17.6599,
+      lon: 75.9064,
+      talukas: [
+        { name: 'Pandharpur', nameMr: 'पंढरपूर', lat: 17.6778, lon: 75.3283 },
+        { name: 'Barshi', nameMr: 'बार्शी', lat: 18.2325, lon: 75.6942 },
+        { name: 'Karmala', nameMr: 'करमाळा', lat: 18.4117, lon: 75.1972 },
+        { name: 'Malshiras', nameMr: 'माळशिरस', lat: 17.8483, lon: 74.9656 },
+        { name: 'Madha', nameMr: 'माढा', lat: 18.0319, lon: 75.5217 },
+      ],
+    },
+    {
+      name: 'Satara',
+      nameMr: 'सातारा',
+      lat: 17.6805,
+      lon: 73.9933,
+      talukas: [
+        { name: 'Karad', nameMr: 'कराड', lat: 17.2889, lon: 74.1844 },
+        { name: 'Phaltan', nameMr: 'फलटण', lat: 17.9897, lon: 74.4336 },
+        { name: 'Wai', nameMr: 'वाई', lat: 17.9497, lon: 73.8925 },
+      ],
+    },
+    {
+      name: 'Kolhapur',
+      nameMr: 'कोल्हापूर',
+      lat: 16.705,
+      lon: 74.2433,
+      talukas: [
+        { name: 'Karveer', nameMr: 'करवीर', lat: 16.705, lon: 74.2433 },
+        { name: 'Hatkanangle', nameMr: 'हातकणंगले', lat: 16.7467, lon: 74.4442 },
+        { name: 'Shirol', nameMr: 'शिरोळ', lat: 16.7214, lon: 74.6014 },
+      ],
+    },
+    {
+      name: 'Sangli',
+      nameMr: 'सांगली',
+      lat: 16.8524,
+      lon: 74.5815,
+      talukas: [
+        { name: 'Miraj', nameMr: 'मिरज', lat: 16.8286, lon: 74.6467 },
+        { name: 'Tasgaon', nameMr: 'तासगाव', lat: 17.0347, lon: 74.6028 },
+      ],
+    },
+    {
+      name: 'Jalgaon',
+      nameMr: 'जळगाव',
+      lat: 21.0077,
+      lon: 75.5626,
+      talukas: [
+        { name: 'Jalgaon', nameMr: 'जळगाव', lat: 21.0077, lon: 75.5626 },
+        { name: 'Bhusawal', nameMr: 'भुसावळ', lat: 21.0475, lon: 75.7958 },
+      ],
+    },
+    {
+      name: 'Jalna',
+      nameMr: 'जालना',
+      lat: 19.8347,
+      lon: 75.8816,
+      talukas: [
+        { name: 'Jalna', nameMr: 'जालना', lat: 19.8347, lon: 75.8816 },
+        { name: 'Ambad', nameMr: 'अंबड', lat: 19.6139, lon: 75.7981 },
+      ],
+    },
+    {
+      name: 'Nagpur',
+      nameMr: 'नागपूर',
+      lat: 21.1458,
+      lon: 79.0882,
+      talukas: [
+        { name: 'Nagpur Rural', nameMr: 'नागपूर ग्रामीण', lat: 21.1458, lon: 79.0882 },
+        { name: 'Katol', nameMr: 'काटोल', lat: 21.2647, lon: 78.5878 },
+      ],
+    },
+    {
+      name: 'Amravati',
+      nameMr: 'अमरावती',
+      lat: 20.9374,
+      lon: 77.7796,
+      talukas: [
+        { name: 'Amravati', nameMr: 'अमरावती', lat: 20.9374, lon: 77.7796 },
+        { name: 'Achalpur', nameMr: 'अचलपूर', lat: 21.2575, lon: 77.5097 },
+      ],
+    },
+    {
+      name: 'Karnal (Haryana)',
+      nameMr: 'कर्नाल (हरियाणा)',
+      lat: 29.6919,
+      lon: 76.9845,
+      talukas: [
+        { name: 'Karnal', nameMr: 'कर्नाल', lat: 29.6919, lon: 76.9845 },
+        { name: 'Gharaunda', nameMr: 'घरौंडा', lat: 29.5392, lon: 76.9722 },
+      ],
+    },
+  ];
+
+  const initWeatherModule = () => {
+    // 1. Setup search autocomplete
+    setupLocationSearchAutocomplete();
+
+    // 2. Populate district dropdown in modal
+    populateDistrictSelect('Maharashtra');
+
+    // 3. Listen for language changes to re-render localized UI
+    window.addEventListener('languageChanged', () => {
+      if (currentWeatherData) {
+        renderWeatherDashboard(currentWeatherData);
+      }
+    });
+
+    // 4. Close search dropdown on click outside
+    document.addEventListener('click', (e) => {
+      const searchWrap = document.getElementById('loc-search-input');
+      const resultsDropdown = document.getElementById('loc-search-results');
+      if (resultsDropdown && searchWrap && !searchWrap.contains(e.target) && !resultsDropdown.contains(e.target)) {
+        resultsDropdown.style.display = 'none';
+      }
+    });
+
+    // 5. Connect topbar notification bell to Weather & Notification center
+    const bellBtn = document.getElementById('farmer-bell-btn') || document.querySelector('.btn-topbar-bell');
+    if (bellBtn && !bellBtn.dataset.weatherBound) {
+      bellBtn.dataset.weatherBound = 'true';
+      bellBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        openNotificationCenter();
+      });
+    }
+
+    // 6. Register Web Push Service Worker if supported
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').then((reg) => {
+        console.log('[Push SW] Registered with scope:', reg.scope);
+      }).catch((err) => {
+        console.warn('[Push SW] Registration failed:', err);
+      });
+    }
+  };
+
+  /**
+   * Load Weather and Forecast from Backend API
+   */
+  const loadWeather = async (forceRefresh = false) => {
+    const refreshIcon = document.getElementById('weather-refresh-icon');
+    if (refreshIcon) refreshIcon.classList.add('spin-anim');
+
+    try {
+      let query = `?forceRefresh=${forceRefresh ? 'true' : 'false'}`;
+      if (selectedLocationId) {
+        query += `&farmLocationId=${encodeURIComponent(selectedLocationId)}`;
+      }
+
+      const res = await API.farmer.getWeather(query);
+      if (!res.success) {
+        throw new Error(res.message || 'Failed to fetch weather data');
+      }
+
+      currentWeatherData = res;
+      weatherPreferences = res.preferences;
+
+      // Update sidebar alert badge
+      updateWeatherSidebarBadge(res.unreadCount || res.alerts?.length || 0);
+
+      // Render all dashboard sections
+      renderWeatherDashboard(res);
+
+      if (forceRefresh && window.App) {
+        App.showToast(window.I18n ? I18n.t('weatherRefreshedSuccess', 'Live weather forecast refreshed') : 'Live weather forecast refreshed', 'success');
+      }
+    } catch (err) {
+      console.error('[Weather Module] Load error:', err);
+      const staleBanner = document.getElementById('weather-stale-banner');
+      if (staleBanner) {
+        staleBanner.style.display = 'flex';
+        const txt = document.getElementById('weather-stale-banner-text');
+        if (txt) txt.textContent = err.message || 'Weather service temporarily unreachable. Showing cached forecast.';
+      }
+      if (window.App) {
+        App.showToast(err.message || 'Could not update weather data', 'warning');
+      }
+    } finally {
+      if (refreshIcon) {
+        setTimeout(() => refreshIcon.classList.remove('spin-anim'), 600);
+      }
+    }
+  };
+
+  /**
+   * Master render method for the Weather Dashboard
+   */
+  const renderWeatherDashboard = (data) => {
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    const loc = data.farmLocation;
+    const w = data.weather;
+    const current = w.current;
+    const daily = w.daily || [];
+    const alerts = data.alerts || [];
+    const advisories = data.cropAdvisories || [];
+
+    // 1. Top Bar Information
+    const locNameEl = document.getElementById('weather-location-name');
+    if (locNameEl) {
+      const parts = [loc.village, loc.taluka, loc.district, loc.state].filter(Boolean);
+      locNameEl.textContent = `${loc.farmName ? loc.farmName + ' — ' : ''}${parts.join(', ')}`;
+    }
+
+    const coordsEl = document.getElementById('weather-coords-text');
+    if (coordsEl && loc.latitude != null && loc.longitude != null) {
+      coordsEl.textContent = `Lat: ${Number(loc.latitude).toFixed(4)}, Lon: ${Number(loc.longitude).toFixed(4)}`;
+    }
+
+    const updatedEl = document.getElementById('weather-last-updated-text');
+    if (updatedEl && w.lastUpdated) {
+      const d = new Date(w.lastUpdated);
+      updatedEl.textContent = d.toLocaleTimeString(isMr ? 'mr-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' }) +
+        `, ${d.toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', { day: 'numeric', month: 'short' })}`;
+    }
+
+    const cachePill = document.getElementById('weather-cache-pill');
+    if (cachePill) {
+      if (w.isStale) {
+        cachePill.className = 'badge badge-warning';
+        cachePill.textContent = isMr ? 'आउटडेटेड' : 'Stale';
+      } else if (w.isCached) {
+        cachePill.className = 'badge badge-secondary';
+        cachePill.textContent = isMr ? 'कॅश केलेला' : 'Cached';
+      } else {
+        cachePill.className = 'badge badge-success';
+        cachePill.textContent = isMr ? 'थेट (Live)' : 'Live';
+      }
+    }
+
+    const staleBanner = document.getElementById('weather-stale-banner');
+    if (staleBanner) {
+      if (w.isStale) {
+        staleBanner.style.display = 'flex';
+        const txt = document.getElementById('weather-stale-banner-text');
+        if (txt) txt.textContent = isMr ? (w.staleWarningMr || 'थेट हवामान सेवा अनुपलब्ध आहे. मागील कॅश केलेला अंदाज दाखवला जात आहे.') : (w.staleWarningEn || 'Live weather service unreachable. Showing cached forecast from last successful update.');
+      } else {
+        staleBanner.style.display = 'none';
+      }
+    }
+
+    // Load and populate farm locations select
+    loadFarmLocationsDropdown(loc._id);
+
+    // 2. Active Alerts Section
+    renderActiveAlerts(alerts, isMr);
+
+    // 3. Current Weather Hero Card
+    renderCurrentWeatherCard(current, isMr);
+
+    // 4. 7-Day Forecast Grid
+    renderSevenDayForecast(daily, isMr);
+
+    // 5. Crop-Based Advisories
+    renderCropAdvisoriesSection(advisories, isMr);
+
+    // 6. Notification History
+    loadWeatherNotifications();
+  };
+
+  /**
+   * Render Active Alerts Cards
+   */
+  const renderActiveAlerts = (alerts, isMr) => {
+    const container = document.getElementById('weather-alerts-container');
+    const badgeEl = document.getElementById('weather-active-alerts-badge');
+    if (!container) return;
+
+    if (badgeEl) badgeEl.textContent = alerts.length;
+
+    if (!alerts || alerts.length === 0) {
+      container.innerHTML = `
+        <div class="weather-empty-card">
+          <i class="fas fa-circle-check text-success" style="font-size: 1.5rem;"></i>
+          <span>${isMr ? 'सध्या कोणताही गंभीर हवामान इशारा नाही. शेतीकामासाठी वातावरण सामान्य आहे.' : 'No severe weather alerts active right now. Normal weather conditions prevail.'}</span>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = alerts
+      .map((alert) => {
+        const severityClass = `severity-${alert.severity || 'warning'}`;
+        const sevBadgeClass = alert.severity === 'severe' ? 'badge-danger' : alert.severity === 'informational' ? 'badge-info' : 'badge-warning';
+        const sevLabel = alert.severity === 'severe'
+          ? (isMr ? 'अतिदक्षतेचा इशारा' : 'Severe Warning')
+          : alert.severity === 'informational'
+          ? (isMr ? 'माहिती' : 'Informational')
+          : (isMr ? 'सावधानता इशारा' : 'Warning');
+
+        const title = isMr ? (alert.titleMr || alert.titleEn) : alert.titleEn;
+        const msg = isMr ? (alert.messageMr || alert.messageEn) : alert.messageEn;
+        const precaution = isMr ? (alert.precautionMr || alert.precautionEn) : alert.precautionEn;
+        const period = isMr ? (alert.expectedPeriodMr || alert.expectedPeriodEn) : alert.expectedPeriodEn;
+
+        // Build measurement tags
+        const measurements = alert.measurements || {};
+        const measureTags = [];
+        if (measurements.expectedPrecipitationMm != null) {
+          measureTags.push(`<span class="measurement-tag"><i class="fas fa-cloud-showers-heavy text-primary"></i> ${measurements.expectedPrecipitationMm} mm</span>`);
+        }
+        if (measurements.rainProbabilityPercent != null) {
+          measureTags.push(`<span class="measurement-tag"><i class="fas fa-droplet text-primary"></i> ${measurements.rainProbabilityPercent}%</span>`);
+        }
+        if (measurements.windSpeedKmh != null) {
+          measureTags.push(`<span class="measurement-tag"><i class="fas fa-wind text-warning"></i> ${measurements.windSpeedKmh} km/h</span>`);
+        }
+        if (measurements.maxTempC != null) {
+          measureTags.push(`<span class="measurement-tag"><i class="fas fa-temperature-high text-danger"></i> ${measurements.maxTempC}°C</span>`);
+        }
+        if (measurements.minTempC != null) {
+          measureTags.push(`<span class="measurement-tag"><i class="fas fa-snowflake text-info"></i> ${measurements.minTempC}°C</span>`);
+        }
+
+        return `
+          <div class="weather-alert-card ${severityClass}">
+            <div class="alert-card-header">
+              <div class="alert-title-group">
+                <span class="badge ${sevBadgeClass}">${sevLabel}</span>
+                <span class="alert-title-text">${escapeHtml(title)}</span>
+              </div>
+              <span class="alert-time-badge"><i class="fas fa-clock"></i> ${escapeHtml(period)}</span>
+            </div>
+
+            <p class="alert-message-text">${escapeHtml(msg)}</p>
+
+            ${measureTags.length > 0 ? `<div class="alert-measurements-row">${measureTags.join('')}</div>` : ''}
+
+            ${
+              precaution
+                ? `
+              <div class="alert-precaution-box">
+                <strong><i class="fas fa-shield-halved"></i> ${isMr ? 'शिफारस केलेली खबरदारी:' : 'Recommended Precaution:'}</strong>
+                <div>${escapeHtml(precaution)}</div>
+              </div>`
+                : ''
+            }
+
+            <div class="alert-source-footer">
+              <span><i class="fas fa-satellite-dish"></i> ${escapeHtml(alert.source || 'Open-Meteo & AgroMet Rules')}</span>
+              <span>${isMr ? 'नूतनीकरण' : 'Generated'}: ${new Date(alert.createdAt || Date.now()).toLocaleTimeString(isMr ? 'mr-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  /**
+   * Render Current Weather Card
+   */
+  const renderCurrentWeatherCard = (current, isMr) => {
+    if (!current) return;
+
+    const iconEl = document.getElementById('weather-hero-icon');
+    if (iconEl) {
+      iconEl.className = `${current.icon || 'fas fa-cloud-sun'}`;
+      iconEl.style.color = current.color || 'var(--harvest-gold)';
+    }
+
+    const tempEl = document.getElementById('weather-hero-temp');
+    if (tempEl) tempEl.textContent = current.temperatureC != null ? current.temperatureC : '--';
+
+    const condEl = document.getElementById('weather-hero-condition');
+    if (condEl) condEl.textContent = isMr ? (current.conditionMr || current.conditionEn) : current.conditionEn;
+
+    const feelsEl = document.getElementById('weather-hero-feels-like');
+    if (feelsEl) feelsEl.textContent = `${current.feelsLikeC != null ? current.feelsLikeC : '--'}°C`;
+
+    const minEl = document.getElementById('weather-today-min');
+    if (minEl) minEl.textContent = `${current.todayMinC != null ? current.todayMinC : '--'}°C`;
+
+    const maxEl = document.getElementById('weather-today-max');
+    if (maxEl) maxEl.textContent = `${current.todayMaxC != null ? current.todayMaxC : '--'}°C`;
+
+    const rainProbEl = document.getElementById('weather-today-rain-prob');
+    if (rainProbEl) rainProbEl.textContent = `${current.todayRainProbPercent ?? 0}%`;
+
+    const rainMmEl = document.getElementById('weather-metric-rain');
+    if (rainMmEl) rainMmEl.textContent = `${current.todayRainExpectedMm ?? current.precipitationMm ?? 0} mm`;
+
+    const humEl = document.getElementById('weather-metric-humidity');
+    if (humEl) humEl.textContent = `${current.humidityPercent ?? '--'}%`;
+
+    const windEl = document.getElementById('weather-metric-wind');
+    if (windEl) {
+      const dir = isMr ? (current.windDirectionMr || current.windDirectionEn) : current.windDirectionEn;
+      windEl.textContent = `${current.windSpeedKmh ?? '--'} km/h (${dir || ''})`;
+    }
+
+    const pressEl = document.getElementById('weather-metric-pressure');
+    if (pressEl) pressEl.textContent = `${current.surfacePressureHpa ?? '--'} hPa`;
+
+    const sunriseEl = document.getElementById('weather-metric-sunrise');
+    if (sunriseEl) sunriseEl.textContent = current.todaySunrise || '--:--';
+
+    const sunsetEl = document.getElementById('weather-metric-sunset');
+    if (sunsetEl) sunsetEl.textContent = current.todaySunset || '--:--';
+  };
+
+  /**
+   * Render 7-Day Forecast Grid
+   */
+  const renderSevenDayForecast = (daily, isMr) => {
+    const container = document.getElementById('weather-forecast-container');
+    if (!container) return;
+
+    if (!daily || daily.length === 0) {
+      container.innerHTML = `<div class="text-muted p-3">No forecast records available.</div>`;
+      return;
+    }
+
+    container.innerHTML = daily
+      .map((day, idx) => {
+        const isToday = idx === 0;
+        const dayTitle = isMr ? (day.dayTitleMr || day.dayTitleEn) : day.dayTitleEn;
+        const condName = isMr ? (day.conditionMr || day.conditionEn) : day.conditionEn;
+        const windDir = isMr ? (day.windDirectionMr || day.windDirectionEn) : day.windDirectionEn;
+
+        const dateObj = new Date(day.date);
+        const dateFormatted = dateObj.toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
+          day: 'numeric',
+          month: 'short',
+        });
+
+        return `
+          <div class="forecast-day-card ${isToday ? 'is-today' : ''}">
+            <div class="forecast-day-title">${escapeHtml(dayTitle)}</div>
+            <div class="forecast-date-sub">${escapeHtml(dateFormatted)}</div>
+            <div class="forecast-icon-wrap" style="color: ${day.color || 'var(--primary-600)'}">
+              <i class="${day.icon || 'fas fa-cloud-sun'}"></i>
+            </div>
+            <div class="forecast-condition-name">${escapeHtml(condName)}</div>
+            <div class="forecast-temps-row">
+              <span class="forecast-temp-max">${day.maxTempC}°</span>
+              <span class="forecast-temp-min">${day.minTempC}°</span>
+            </div>
+            <div class="forecast-rain-pill" title="Precipitation Probability & Amount">
+              <i class="fas fa-droplet"></i>
+              <span>${day.rainProbabilityPercent}% (${day.precipitationExpectedMm}mm)</span>
+            </div>
+            <div class="forecast-wind-info">
+              <i class="fas fa-wind"></i> ${day.maxWindSpeedKmh} km/h ${windDir || ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  /**
+   * Render Crop Advisories Section with filter chips
+   */
+  const renderCropAdvisoriesSection = (advisories, isMr) => {
+    const container = document.getElementById('weather-crop-advisories-container');
+    const badgeEl = document.getElementById('weather-advisory-count-badge');
+    const filterChipsEl = document.getElementById('weather-crop-filter-chips');
+    if (!container) return;
+
+    if (badgeEl) badgeEl.textContent = `${advisories.length} ${isMr ? 'पिके' : 'Crops'}`;
+
+    // Render Filter Chips
+    if (filterChipsEl) {
+      const cropNames = [...new Set(advisories.map((a) => a.cropName))];
+      let chipsHtml = `
+        <button type="button" class="btn btn-sm ${currentCropFilter === 'all' ? 'btn-primary' : 'btn-outline-secondary'}" onclick="FarmerDashboard.filterCropAdvisories('all')">
+          ${isMr ? 'सर्व पिके' : 'All Crops'}
+        </button>
+      `;
+      cropNames.forEach((cn) => {
+        const active = currentCropFilter === cn;
+        chipsHtml += `
+          <button type="button" class="btn btn-sm ${active ? 'btn-primary' : 'btn-outline-secondary'}" onclick="FarmerDashboard.filterCropAdvisories('${escapeHtml(cn)}')">
+            ${escapeHtml(cn)}
+          </button>
+        `;
+      });
+      filterChipsEl.innerHTML = chipsHtml;
+    }
+
+    const filtered = currentCropFilter === 'all'
+      ? advisories
+      : advisories.filter((a) => a.cropName === currentCropFilter);
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="weather-empty-card">
+          <i class="fas fa-seedling text-success" style="font-size: 1.5rem;"></i>
+          <span>${isMr ? 'सध्या पिकांसाठी कोणताही तातडीचा धोका नाही. शेतीकामासाठी वातावरण अनुकूल आहे.' : 'No urgent weather risks for your active crops. Field conditions are favorable.'}</span>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filtered
+      .map((adv) => {
+        const cropTitle = isMr ? (adv.cropNameMr || adv.cropName) : adv.cropName;
+        const stage = isMr ? (adv.stageMr || adv.stageEn) : adv.stageEn;
+        const title = isMr ? (adv.titleMr || adv.titleEn) : adv.titleEn;
+        const msg = isMr ? (adv.messageMr || adv.messageEn) : adv.messageEn;
+        const precautions = isMr ? (adv.precautionsMr || adv.precautionsEn) : adv.precautionsEn;
+
+        return `
+          <div class="crop-advisory-card">
+            <div class="crop-advisory-header">
+              <div class="crop-advisory-title-group">
+                <span class="crop-advisory-badge">
+                  <i class="${adv.icon || 'fas fa-seedling'}"></i> ${escapeHtml(cropTitle)}
+                </span>
+                ${stage ? `<span class="crop-advisory-stage-pill">${escapeHtml(stage)}</span>` : ''}
+                ${adv.area ? `<span class="text-muted" style="font-size: 0.78rem;">(${escapeHtml(adv.area)})</span>` : ''}
+              </div>
+              <span class="badge badge-success" style="font-size: 0.72rem;">AgroMet Guidance</span>
+            </div>
+
+            <h4 class="crop-advisory-card-title">${escapeHtml(title)}</h4>
+            <p class="crop-advisory-message">${escapeHtml(msg)}</p>
+
+            ${
+              precautions && precautions.length > 0
+                ? `
+              <div style="background: var(--slate-50); padding: 12px 16px; border-radius: var(--radius-sm); border: 1px solid var(--slate-200);">
+                <strong style="font-size: 0.82rem; color: var(--primary-900); display: block; margin-bottom: 6px;">
+                  <i class="fas fa-clipboard-check text-success"></i> ${isMr ? 'शिफारस केलेल्या कृती व सावधगिरी:' : 'Recommended Actions & Precautions:'}
+                </strong>
+                <ul class="crop-advisory-precautions-list">
+                  ${precautions.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+                </ul>
+              </div>`
+                : ''
+            }
+
+            <div class="crop-advisory-footer">
+              <span><i class="fas fa-book-open"></i> ${escapeHtml(adv.source || 'Agrometeorological Principles')}</span>
+              <span class="text-muted">${isMr ? 'सल्ला' : 'Advisory Suggestion'}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  /**
+   * Filter Crop Advisories by Chip Click
+   */
+  const filterCropAdvisories = (cropName) => {
+    currentCropFilter = cropName;
+    if (currentWeatherData) {
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      renderCropAdvisoriesSection(currentWeatherData.cropAdvisories || [], isMr);
+    }
+  };
+
+  /**
+   * Load and Render Weather Notifications
+   */
+  const loadWeatherNotifications = async () => {
+    const container = document.getElementById('weather-notifications-container');
+    const badgeEl = document.getElementById('weather-unread-history-badge');
+    if (!container) return;
+
+    try {
+      const res = await API.farmer.getWeatherNotifications();
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      const notifs = res.notifications || [];
+      const unreadCount = res.unreadCount || 0;
+
+      if (badgeEl) {
+        if (unreadCount > 0) {
+          badgeEl.style.display = 'inline-block';
+          badgeEl.textContent = `${unreadCount} ${isMr ? 'न वाचलेले' : 'unread'}`;
+        } else {
+          badgeEl.style.display = 'none';
+        }
+      }
+
+      if (notifs.length === 0) {
+        container.innerHTML = `
+          <div class="text-center p-4 text-muted" style="font-size: 0.88rem;">
+            <i class="fas fa-bell-slash text-slate-300" style="font-size: 2rem; margin-bottom: 8px; display: block;"></i>
+            ${isMr ? 'हवामान सूचना इतिहासामध्ये कोणतीही नोंद नाही.' : 'No weather notifications recorded in history.'}
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = notifs
+        .map((n) => {
+          const title = isMr ? (n.titleMr || n.titleEn) : n.titleEn;
+          const msg = isMr ? (n.messageMr || n.messageEn) : n.messageEn;
+          const icon = n.alertType === 'rain' || n.alertType === 'heavy_rain'
+            ? 'fas fa-cloud-showers-heavy text-primary'
+            : n.alertType === 'strong_wind'
+            ? 'fas fa-wind text-warning'
+            : n.alertType === 'high_temp'
+            ? 'fas fa-temperature-high text-danger'
+            : n.alertType === 'cold_wave'
+            ? 'fas fa-snowflake text-info'
+            : 'fas fa-triangle-exclamation text-warning';
+
+          const timeStr = new Date(n.createdAt).toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          return `
+            <div class="weather-notif-row ${!n.isRead ? 'is-unread' : ''}" id="notif-row-${n._id}">
+              <div class="weather-notif-icon-col">
+                <i class="${icon}"></i>
+              </div>
+              <div class="weather-notif-content-col">
+                <div class="weather-notif-title">${escapeHtml(title)}</div>
+                <p class="weather-notif-msg">${escapeHtml(msg)}</p>
+              </div>
+              <div class="weather-notif-actions-col">
+                <span class="weather-notif-time">${timeStr}</span>
+                ${
+                  !n.isRead
+                    ? `
+                  <button type="button" class="btn btn-outline-secondary btn-xs" onclick="FarmerDashboard.markNotificationRead('${n._id}')">
+                    <i class="fas fa-check"></i> ${isMr ? 'वाचले' : 'Read'}
+                  </button>`
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } catch (err) {
+      console.warn('[Weather Module] Notification history error:', err);
+    }
+  };
+
+  /**
+   * Mark Single Notification as Read
+   */
+  const markNotificationRead = async (id) => {
+    try {
+      const res = await API.farmer.markWeatherNotificationRead(id);
+      if (res.success) {
+        const row = document.getElementById(`notif-row-${id}`);
+        if (row) {
+          row.classList.remove('is-unread');
+          const btn = row.querySelector('button');
+          if (btn) btn.remove();
+        }
+        updateWeatherSidebarBadge(res.unreadCount);
+      }
+    } catch (e) {
+      console.error('Mark read error:', e);
+    }
+  };
+
+  /**
+   * Mark All Notifications as Read
+   */
+  const markAllNotificationsRead = async () => {
+    try {
+      const res = await API.farmer.markAllWeatherNotificationsRead();
+      if (res.success) {
+        document.querySelectorAll('.weather-notif-row').forEach((r) => {
+          r.classList.remove('is-unread');
+          const b = r.querySelector('button');
+          if (b) b.remove();
+        });
+        updateWeatherSidebarBadge(0);
+        const badgeEl = document.getElementById('weather-unread-history-badge');
+        if (badgeEl) badgeEl.style.display = 'none';
+        if (window.App) App.showToast('All notifications marked as read', 'success');
+      }
+    } catch (e) {
+      console.error('Mark all read error:', e);
+    }
+  };
+
+  /**
+   * Update Sidebar Weather Alert Badge
+   */
+  const updateWeatherSidebarBadge = (count) => {
+    const badge = document.getElementById('nav-weather-badge');
+    if (badge) {
+      if (count > 0) {
+        badge.textContent = count;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+    const bellDot = document.querySelector('.btn-topbar-bell .bell-dot');
+    if (bellDot) {
+      bellDot.style.display = count > 0 ? 'block' : 'none';
+    }
+  };
+
+  /**
+   * Populate and manage farm locations dropdown in topbar
+   */
+  const loadFarmLocationsDropdown = async (activeLocId) => {
+    const select = document.getElementById('weather-farm-location-select');
+    if (!select) return;
+
+    try {
+      const res = await API.farmer.getFarmLocations();
+      currentFarmLocations = res.locations || [];
+
+      select.innerHTML = currentFarmLocations
+        .map((loc) => {
+          const selected = (selectedLocationId && selectedLocationId === loc._id) || (!selectedLocationId && loc._id === activeLocId);
+          const name = loc.farmName || `${loc.village || loc.taluka || loc.district}`;
+          const isDef = loc.isDefault ? ' (Default)' : '';
+          return `<option value="${loc._id}" ${selected ? 'selected' : ''}>${escapeHtml(name + isDef)}</option>`;
+        })
+        .join('');
+    } catch (e) {
+      console.warn('Could not load farm locations dropdown:', e);
+    }
+  };
+
+  /**
+   * Switch Active Farm Location from Dropdown
+   */
+  const onFarmLocationSelected = async (locationId) => {
+    if (!locationId) return;
+    selectedLocationId = locationId;
+    await loadWeather(false);
+  };
+
+  /**
+   * Device GPS Location Detection
+   */
+  const detectDeviceLocation = (openModalAfter = false) => {
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+
+    if (!navigator.geolocation) {
+      alert(isMr ? 'आपल्या ब्राउझरमध्ये GPS सेवा उपलब्ध नाही.' : 'Geolocation is not supported by your browser.');
+      return;
+    }
+
+    if (window.App) {
+      App.showToast(isMr ? 'जीपीएस स्थान शोधत आहे...' : 'Detecting GPS location...', 'info');
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+
+        try {
+          const rev = await API.farmer.reverseGeocodeWeather(lat, lon);
+
+          if (openModalAfter) {
+            // Fill into Location Modal inputs
+            const latInput = document.getElementById('loc-lat');
+            const lonInput = document.getElementById('loc-lon');
+            const stateInput = document.getElementById('loc-state');
+            const distInput = document.getElementById('loc-district');
+            const talukaInput = document.getElementById('loc-taluka');
+            const villageInput = document.getElementById('loc-village');
+            const nameInput = document.getElementById('loc-farm-name');
+
+            if (latInput) latInput.value = lat.toFixed(5);
+            if (lonInput) lonInput.value = lon.toFixed(5);
+            if (stateInput && rev.state) stateInput.value = rev.state;
+            if (distInput && rev.district) {
+              populateDistrictSelect(rev.state || 'Maharashtra');
+              distInput.value = rev.district;
+              populateTalukaSelect(rev.district);
+            }
+            if (talukaInput && rev.taluka) talukaInput.value = rev.taluka;
+            if (villageInput && rev.village) villageInput.value = rev.village;
+            if (nameInput && !nameInput.value) nameInput.value = `${rev.village || rev.taluka || 'My'} Plot`;
+
+            if (window.App) {
+              App.showToast(isMr ? 'जीपीएस स्थान निश्चित झाले!' : 'GPS location identified successfully!', 'success');
+            }
+          } else {
+            // Directly prompt or save location
+            const locRes = await API.farmer.createFarmLocation({
+              farmName: `${rev.village || rev.taluka || 'GPS'} Plot`,
+              state: rev.state || 'Maharashtra',
+              district: rev.district || 'Location',
+              taluka: rev.taluka || '',
+              village: rev.village || '',
+              latitude: lat,
+              longitude: lon,
+              source: 'device_gps',
+              isDefault: true,
+            });
+
+            if (locRes.success) {
+              selectedLocationId = locRes.location._id;
+              await loadWeather(true);
+              if (window.App) {
+                App.showToast(isMr ? 'जीपीएस स्थान अद्ययावत झाले!' : 'GPS location updated successfully!', 'success');
+              }
+            }
+          }
+        } catch (e) {
+          console.error('Reverse geocode error:', e);
+          if (window.App) {
+            App.showToast(e.message || 'GPS location could not be resolved', 'warning');
+          }
+        }
+      },
+      (err) => {
+        console.warn('Geolocation permission error:', err);
+        const msg = isMr
+          ? 'GPS परवानगी नाकारली गेली. आपण स्वतः राज्य, जिल्हा, तालुका आणि गाव निवडू शकता.'
+          : 'Device location permission denied. You can manually select your State, District, Taluka and Village.';
+        alert(msg);
+        if (openModalAfter) {
+          // Keep modal open so farmer can manually select
+        }
+      },
+      { timeout: 10000, enableHighAccuracy: true }
+    );
+  };
+
+  /**
+   * Location Modal Handlers
+   */
+  const openLocationModal = async () => {
+    populateDistrictSelect('Maharashtra');
+    await loadSavedLocationsList();
+    const modal = document.getElementById('modal-farm-location');
+    if (modal) modal.style.display = 'flex';
+  };
+
+  const closeLocationModal = () => {
+    const modal = document.getElementById('modal-farm-location');
+    if (modal) modal.style.display = 'none';
+  };
+
+  const populateDistrictSelect = (state = 'Maharashtra') => {
+    const distSelect = document.getElementById('loc-district');
+    if (!distSelect) return;
+
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    let filtered = MAHARASHTRA_DISTRICTS_DATA;
+    if (state === 'Haryana') {
+      filtered = MAHARASHTRA_DISTRICTS_DATA.filter((d) => d.name.includes('Haryana'));
+    } else {
+      filtered = MAHARASHTRA_DISTRICTS_DATA.filter((d) => !d.name.includes('Haryana'));
+    }
+
+    distSelect.innerHTML = `<option value="">${isMr ? '-- जिल्हा निवडा --' : '-- Select District --'}</option>` +
+      filtered.map((d) => `<option value="${d.name}">${isMr ? d.nameMr : d.name}</option>`).join('');
+  };
+
+  const onStateChange = (stateName) => {
+    populateDistrictSelect(stateName);
+    const talukaSelect = document.getElementById('loc-taluka');
+    if (talukaSelect) talukaSelect.innerHTML = `<option value="">-- Select Taluka --</option>`;
+  };
+
+  const onDistrictChange = (distName) => {
+    populateTalukaSelect(distName);
+    const dist = MAHARASHTRA_DISTRICTS_DATA.find((d) => d.name === distName);
+    if (dist) {
+      const latInput = document.getElementById('loc-lat');
+      const lonInput = document.getElementById('loc-lon');
+      if (latInput && !latInput.value) latInput.value = dist.lat;
+      if (lonInput && !lonInput.value) lonInput.value = dist.lon;
+    }
+  };
+
+  const populateTalukaSelect = (distName) => {
+    const talukaSelect = document.getElementById('loc-taluka');
+    if (!talukaSelect) return;
+
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    const dist = MAHARASHTRA_DISTRICTS_DATA.find((d) => d.name === distName);
+    if (!dist || !dist.talukas) {
+      talukaSelect.innerHTML = `<option value="">${isMr ? '-- तालुका निवडा --' : '-- Select Taluka --'}</option>`;
+      return;
+    }
+
+    talukaSelect.innerHTML = `<option value="">${isMr ? '-- तालुका निवडा --' : '-- Select Taluka --'}</option>` +
+      dist.talukas.map((t) => `<option value="${t.name}">${isMr ? t.nameMr : t.name}</option>`).join('');
+  };
+
+  const onTalukaChange = (talukaName) => {
+    const distName = document.getElementById('loc-district')?.value;
+    const dist = MAHARASHTRA_DISTRICTS_DATA.find((d) => d.name === distName);
+    if (!dist) return;
+    const taluka = dist.talukas.find((t) => t.name === talukaName);
+    if (taluka) {
+      const latInput = document.getElementById('loc-lat');
+      const lonInput = document.getElementById('loc-lon');
+      if (latInput) latInput.value = taluka.lat;
+      if (lonInput) lonInput.value = taluka.lon;
+      const villageInput = document.getElementById('loc-village');
+      if (villageInput && !villageInput.value) villageInput.value = taluka.name;
+    }
+  };
+
+  /**
+   * Location search autocomplete
+   */
+  const setupLocationSearchAutocomplete = () => {
+    const input = document.getElementById('loc-search-input');
+    const dropdown = document.getElementById('loc-search-results');
+    if (!input || !dropdown) return;
+
+    input.addEventListener(
+      'input',
+      debounce(async () => {
+        const q = input.value.trim();
+        if (q.length < 2) {
+          dropdown.style.display = 'none';
+          dropdown.innerHTML = '';
+          return;
+        }
+
+        try {
+          const res = await API.farmer.searchWeatherLocation(q);
+          const results = res.results || [];
+          if (results.length === 0) {
+            dropdown.innerHTML = `<div class="p-2 text-muted text-center" style="font-size: 0.82rem;">No matching locations found</div>`;
+            dropdown.style.display = 'block';
+            return;
+          }
+
+          dropdown.innerHTML = results
+            .map((item) => {
+              return `
+              <div class="search-autocomplete-item" onclick="FarmerDashboard.selectLocationSuggestion(${item.latitude}, ${item.longitude}, '${escapeHtml(item.state || 'Maharashtra')}', '${escapeHtml(item.district || '')}', '${escapeHtml(item.taluka || '')}', '${escapeHtml(item.village || '')}', '${escapeHtml(item.name || '')}')">
+                <div>
+                  <strong>${escapeHtml(item.name)}</strong>
+                  <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml(item.district || item.state)} (${Number(item.latitude).toFixed(3)}, ${Number(item.longitude).toFixed(3)})</div>
+                </div>
+                <i class="fas fa-arrow-turn-down text-primary"></i>
+              </div>
+            `;
+            })
+            .join('');
+          dropdown.style.display = 'block';
+        } catch (e) {
+          console.warn('Search geocode error:', e);
+        }
+      }, 300)
+    );
+  };
+
+  const selectLocationSuggestion = (lat, lon, state, district, taluka, village, name) => {
+    const latInput = document.getElementById('loc-lat');
+    const lonInput = document.getElementById('loc-lon');
+    const stateInput = document.getElementById('loc-state');
+    const distInput = document.getElementById('loc-district');
+    const talukaInput = document.getElementById('loc-taluka');
+    const villageInput = document.getElementById('loc-village');
+    const nameInput = document.getElementById('loc-farm-name');
+    const dropdown = document.getElementById('loc-search-results');
+
+    if (latInput) latInput.value = lat;
+    if (lonInput) lonInput.value = lon;
+    if (stateInput && state) stateInput.value = state;
+    if (distInput && district) {
+      populateDistrictSelect(state || 'Maharashtra');
+      distInput.value = district;
+      populateTalukaSelect(district);
+    }
+    if (talukaInput && taluka) talukaInput.value = taluka;
+    if (villageInput) villageInput.value = village || taluka || '';
+    if (nameInput && !nameInput.value) nameInput.value = `${village || taluka || 'Farm'} Plot`;
+
+    if (dropdown) dropdown.style.display = 'none';
+  };
+
+  /**
+   * Save Farm Location
+   */
+  const saveFarmLocation = async (event) => {
+    event.preventDefault();
+    const id = document.getElementById('loc-id')?.value;
+    const farmName = document.getElementById('loc-farm-name')?.value;
+    const state = document.getElementById('loc-state')?.value;
+    const district = document.getElementById('loc-district')?.value;
+    const taluka = document.getElementById('loc-taluka')?.value;
+    const village = document.getElementById('loc-village')?.value;
+    const lat = parseFloat(document.getElementById('loc-lat')?.value);
+    const lon = parseFloat(document.getElementById('loc-lon')?.value);
+    const isDefault = document.getElementById('loc-is-default')?.checked;
+
+    if (isNaN(lat) || lat < -90 || lat > 90) {
+      alert('Please enter a valid latitude between -90 and 90');
+      return;
+    }
+    if (isNaN(lon) || lon < -180 || lon > 180) {
+      alert('Please enter a valid longitude between -180 and 180');
+      return;
+    }
+
+    try {
+      const payload = { farmName, state, district, taluka, village, latitude: lat, longitude: lon, isDefault };
+      let res;
+      if (id) {
+        res = await API.farmer.updateFarmLocation(id, payload);
+      } else {
+        res = await API.farmer.createFarmLocation(payload);
+      }
+
+      if (res.success) {
+        closeLocationModal();
+        selectedLocationId = res.location._id;
+        await loadWeather(true);
+        if (window.App) App.showToast('Farm location saved successfully!', 'success');
+      }
+    } catch (e) {
+      alert(e.message || 'Failed to save farm location');
+    }
+  };
+
+  /**
+   * Load Saved Locations List inside Modal
+   */
+  const loadSavedLocationsList = async () => {
+    const listEl = document.getElementById('loc-saved-list');
+    if (!listEl) return;
+
+    try {
+      const res = await API.farmer.getFarmLocations();
+      const locs = res.locations || [];
+      if (locs.length === 0) {
+        listEl.innerHTML = `<div class="text-muted p-2 text-center" style="font-size: 0.8rem;">No saved locations yet</div>`;
+        return;
+      }
+
+      listEl.innerHTML = locs
+        .map((l) => {
+          return `
+          <div class="saved-location-item">
+            <div>
+              <strong>${escapeHtml(l.farmName || 'Farm Plot')}</strong>
+              <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml([l.village, l.taluka, l.district].filter(Boolean).join(', '))} (${l.latitude}, ${l.longitude})</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              ${
+                l.isDefault
+                  ? `<span class="badge badge-success" style="font-size: 0.7rem;">Primary</span>`
+                  : `<button type="button" class="btn btn-outline-secondary btn-xs" onclick="FarmerDashboard.setDefaultFarmLocation('${l._id}')">Set Default</button>`
+              }
+              <button type="button" class="btn btn-outline-danger btn-xs" onclick="FarmerDashboard.deleteFarmLocation('${l._id}')" title="Delete">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+    } catch (e) {
+      console.warn('Failed to load saved locations:', e);
+    }
+  };
+
+  const deleteFarmLocation = async (locId) => {
+    if (!confirm('Are you sure you want to delete this farm location?')) return;
+    try {
+      const res = await API.farmer.deleteFarmLocation(locId);
+      if (res.success) {
+        await loadSavedLocationsList();
+        selectedLocationId = null;
+        await loadWeather(true);
+        if (window.App) App.showToast('Location removed', 'info');
+      }
+    } catch (e) {
+      alert(e.message || 'Cannot delete farm location');
+    }
+  };
+
+  const setDefaultFarmLocation = async (locId) => {
+    try {
+      const res = await API.farmer.setDefaultFarmLocation(locId);
+      if (res.success) {
+        selectedLocationId = locId;
+        await loadSavedLocationsList();
+        await loadWeather(true);
+        if (window.App) App.showToast('Default farm location updated', 'success');
+      }
+    } catch (e) {
+      alert(e.message || 'Failed to update default location');
+    }
+  };
+
+  /**
+   * Weather Preferences Modal
+   */
+  const openWeatherPreferencesModal = async () => {
+    // 1. Immediately open the modal using App.openModal with active state
+    if (window.App && typeof App.openModal === 'function') {
+      App.openModal('modal-weather-preferences');
+    } else {
+      const modal = document.getElementById('modal-weather-preferences');
+      if (modal) {
+        modal.style.display = 'flex';
+        modal.classList.add('active');
+        document.body.style.overflow = 'hidden';
+      }
+    }
+
+    // 2. Synchronize Web Push UI status without blocking modal rendering
+    syncPushSubscriptionUI().catch((e) => {
+      console.warn('Non-blocking syncPushSubscriptionUI warning:', e);
+    });
+
+    // 3. Gracefully fetch saved preferences from API and populate
+    try {
+      const res = await API.farmer.getWeatherPreferences();
+      const p = (res && res.preferences) || {};
+
+      const langSelect = document.getElementById('pref-lang');
+      const rainAlert = document.getElementById('pref-rain-alert');
+      const rainProb = document.getElementById('pref-rain-prob');
+      const rainMm = document.getElementById('pref-rain-mm');
+      const windAlert = document.getElementById('pref-wind-alert');
+      const windKmh = document.getElementById('pref-wind-kmh');
+      const tempHighAlert = document.getElementById('pref-temp-high-alert');
+      const tempHighC = document.getElementById('pref-temp-high-c');
+      const tempLowAlert = document.getElementById('pref-temp-low-alert');
+      const tempLowC = document.getElementById('pref-temp-low-c');
+      const severeAlert = document.getElementById('pref-severe-alert');
+      const browserPush = document.getElementById('pref-browser-push');
+
+      if (langSelect) langSelect.value = p.preferredLanguage || (window.I18n ? I18n.getLanguage() : 'mr');
+      if (rainAlert) rainAlert.checked = p.rainAlert !== false;
+      if (rainProb) rainProb.value = p.rainProbThreshold ?? 60;
+      if (rainMm) rainMm.value = p.rainThresholdMm ?? 15;
+      if (windAlert) windAlert.checked = p.windAlert !== false;
+      if (windKmh) windKmh.value = p.windThresholdKmh ?? 35;
+      if (tempHighAlert) tempHighAlert.checked = p.tempHighAlert !== false;
+      if (tempHighC) tempHighC.value = p.tempHighThresholdC ?? 38;
+      if (tempLowAlert) tempLowAlert.checked = p.tempLowAlert !== false;
+      if (tempLowC) tempLowC.value = p.tempLowThresholdC ?? 12;
+      if (severeAlert) severeAlert.checked = p.severeWeatherAlert !== false;
+      if (browserPush && p.browserNotifications !== undefined) {
+        browserPush.checked = p.browserNotifications === true;
+      }
+    } catch (e) {
+      console.warn('Could not load preferences from backend, using defaults:', e);
+    }
+  };
+
+  const closeWeatherPreferencesModal = () => {
+    if (window.App && typeof App.closeModal === 'function') {
+      App.closeModal('modal-weather-preferences');
+    } else {
+      const modal = document.getElementById('modal-weather-preferences');
+      if (modal) {
+        modal.classList.remove('active');
+        modal.style.display = 'none';
+        document.body.style.overflow = '';
+      }
+    }
+  };
+
+  /**
+   * Open Weather Notification Center from Topbar Bell or Navigation
+   */
+  const openNotificationCenter = () => {
+    switchTab('weather');
+    setTimeout(() => {
+      const notifSection = document.getElementById('weather-notifications-container');
+      if (notifSection) {
+        notifSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        notifSection.classList.add('pulse-highlight');
+        setTimeout(() => notifSection.classList.remove('pulse-highlight'), 2000);
+      }
+    }, 150);
+  };
+
+  const saveWeatherPreferences = async (event) => {
+    event.preventDefault();
+    try {
+      const payload = {
+        preferredLanguage: document.getElementById('pref-lang')?.value || 'mr',
+        rainAlert: document.getElementById('pref-rain-alert')?.checked,
+        rainProbThreshold: Number(document.getElementById('pref-rain-prob')?.value),
+        rainThresholdMm: Number(document.getElementById('pref-rain-mm')?.value),
+        windAlert: document.getElementById('pref-wind-alert')?.checked,
+        windThresholdKmh: Number(document.getElementById('pref-wind-kmh')?.value),
+        tempHighAlert: document.getElementById('pref-temp-high-alert')?.checked,
+        tempHighThresholdC: Number(document.getElementById('pref-temp-high-c')?.value),
+        tempLowAlert: document.getElementById('pref-temp-low-alert')?.checked,
+        tempLowThresholdC: Number(document.getElementById('pref-temp-low-c')?.value),
+        severeWeatherAlert: document.getElementById('pref-severe-alert')?.checked,
+        browserNotifications: document.getElementById('pref-browser-push')?.checked,
+      };
+
+      const res = await API.farmer.updateWeatherPreferences(payload);
+      if (res.success) {
+        closeWeatherPreferencesModal();
+        await loadWeather(true);
+        if (window.App) App.showToast('Weather alert preferences updated!', 'success');
+      }
+    } catch (e) {
+      alert(e.message || 'Failed to update alert preferences');
+    }
+  };
+
+  /**
+   * Helper to convert Base64 URL to Uint8Array for Web Push
+   */
+  const urlBase64ToUint8Array = (base64String) => {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding)
+      .replace(/\-/g, '+')
+      .replace(/_/g, '/');
+
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  };
+
+  /**
+   * Non-blocking Service Worker registration accessor
+   * Resolves with registration or null within 1.2s; never hangs indefinitely.
+   */
+  const getSWRegistrationSafe = async () => {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) return reg;
+      return await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
+      ]);
+    } catch (_) {
+      return null;
+    }
+  };
+
+  /**
+   * Synchronize Web Push UI status badge, toggle, buttons, and device count
+   */
+  const syncPushSubscriptionUI = async () => {
+    const badge = document.getElementById('push-status-badge');
+    const checkbox = document.getElementById('pref-browser-push');
+    const permBtn = document.getElementById('btn-toggle-push-perm');
+    const permBtnText = document.getElementById('btn-toggle-push-perm-text');
+    const testBtn = document.getElementById('btn-test-push');
+    const deviceCountSpan = document.getElementById('push-device-count-badge');
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      if (badge) {
+        badge.textContent = isMr ? 'या साधनावर उपलब्ध नाही' : 'Not Supported on this Device';
+        badge.style.background = '#f1f5f9';
+        badge.style.color = '#94a3b8';
+      }
+      if (checkbox) { checkbox.checked = false; checkbox.disabled = true; }
+      if (permBtn) permBtn.style.display = 'none';
+      if (testBtn) testBtn.style.display = 'none';
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      if (badge) {
+        badge.textContent = isMr ? 'ब्राउझरमध्ये ब्लॉक' : 'Blocked in Browser Settings';
+        badge.style.background = '#fee2e2';
+        badge.style.color = '#b91c1c';
+      }
+      if (checkbox) checkbox.checked = false;
+      if (permBtnText) permBtnText.textContent = isMr ? 'परवानगी ब्लॉक आहे' : 'Permission Blocked';
+      if (permBtn) {
+        permBtn.className = 'btn btn-outline-danger btn-xs';
+        permBtn.style.display = 'inline-flex';
+      }
+      if (testBtn) testBtn.style.display = 'none';
+      return;
+    }
+
+    let isSubscribed = false;
+    try {
+      const reg = await getSWRegistrationSafe();
+      if (reg && reg.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          isSubscribed = true;
+        }
+      }
+    } catch (e) {
+      console.warn('Error reading push subscription:', e);
+    }
+
+    if (isSubscribed) {
+      if (badge) {
+        badge.textContent = isMr ? 'सक्रिय व सुरू' : 'Active & Subscribed';
+        badge.style.background = '#dcfce7';
+        badge.style.color = '#15803d';
+      }
+      if (checkbox) checkbox.checked = true;
+      if (permBtnText) permBtnText.textContent = isMr ? 'पुश सूचना बंद करा' : 'Disable Push Notifications';
+      if (permBtn) {
+        permBtn.className = 'btn btn-outline-secondary btn-xs';
+        permBtn.style.display = 'inline-flex';
+      }
+      if (testBtn) testBtn.style.display = 'inline-flex';
+    } else {
+      if (badge) {
+        badge.textContent = isMr ? 'सदस्यता नाही' : 'Not Subscribed';
+        badge.style.background = '#f1f5f9';
+        badge.style.color = '#64748b';
+      }
+      if (checkbox) checkbox.checked = false;
+      if (permBtnText) permBtnText.textContent = isMr ? 'थेट पुश सूचना सुरू करा' : 'Enable Real-time Push Alerts';
+      if (permBtn) {
+        permBtn.className = 'btn btn-outline-success btn-xs';
+        permBtn.style.display = 'inline-flex';
+      }
+      if (testBtn) testBtn.style.display = 'none';
+    }
+
+    try {
+      const st = await API.farmer.getPushStatus();
+      if (st && st.success && deviceCountSpan) {
+        if (st.devicesCount > 0) {
+          deviceCountSpan.textContent = isMr
+            ? `(${st.devicesCount} साधने जोडलेली)`
+            : `(${st.devicesCount} device${st.devicesCount > 1 ? 's' : ''} connected)`;
+          deviceCountSpan.style.display = 'inline';
+        } else {
+          deviceCountSpan.style.display = 'none';
+        }
+      }
+    } catch (_) {}
+  };
+
+  /**
+   * Request Push Permission after user clicks button or toggles ON
+   */
+  const requestPushPermissionFromUser = async () => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      alert('This browser does not support Web Push notifications.');
+      return;
+    }
+
+    try {
+      const reg = await getSWRegistrationSafe();
+      if (reg && reg.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await unsubscribePushNotification();
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (Notification.permission === 'denied') {
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      alert(isMr
+        ? 'ब्राउझरने नोटिफिकेशन्स ब्लॉक केले आहेत. कृपया ब्राउझर सेटिंग्जमधून परवानगी सुरू करा.'
+        : 'Notifications are blocked in your browser site permissions. Please allow them in your browser settings.');
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      await subscribePushNotification();
+    } else {
+      if (window.App && typeof App.openModal === 'function') {
+        App.openModal('modal-push-permission-explainer');
+      } else {
+        const explainer = document.getElementById('modal-push-permission-explainer');
+        if (explainer) {
+          explainer.style.display = 'flex';
+          explainer.classList.add('active');
+        } else {
+          await subscribePushNotification();
+        }
+      }
+    }
+  };
+
+  const closePushExplainerModal = () => {
+    if (window.App && typeof App.closeModal === 'function') {
+      App.closeModal('modal-push-permission-explainer');
+    } else {
+      const explainer = document.getElementById('modal-push-permission-explainer');
+      if (explainer) {
+        explainer.classList.remove('active');
+        explainer.style.display = 'none';
+        document.body.style.overflow = '';
+      }
+    }
+  };
+
+  const confirmEnablePushPermission = async () => {
+    closePushExplainerModal();
+    await subscribePushNotification();
+  };
+
+  const subscribePushNotification = async () => {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('Push notifications are not supported on this browser');
+      }
+
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        const isMr = window.I18n && I18n.getLanguage() === 'mr';
+        if (window.App) {
+          App.showToast(isMr ? 'सूचना परवानगी नाकारली गेली आहे.' : 'Notification permission was denied.', 'warning');
+        }
+        await syncPushSubscriptionUI();
+        return;
+      }
+
+      const vapidRes = await API.farmer.getVapidPublicKey();
+      if (!vapidRes || !vapidRes.publicKey) {
+        throw new Error('VAPID public key not configured on server');
+      }
+
+      let reg = await getSWRegistrationSafe();
+      if (!reg) {
+        reg = await navigator.serviceWorker.register('/sw.js');
+      }
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidRes.publicKey),
+        });
+      }
+
+      await API.farmer.pushSubscribe(sub);
+      await syncPushSubscriptionUI();
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      if (window.App) {
+        App.showToast(isMr ? 'पुश नोटिफिकेशन्स सुरू झाले! आता आपोआप हवामान इशारे मिळतील.' : 'Push notifications enabled successfully!', 'success');
+      }
+    } catch (err) {
+      console.error('Failed to subscribe to push:', err);
+      alert(err.message || 'Failed to enable notifications');
+      await syncPushSubscriptionUI();
+    }
+  };
+
+  const unsubscribePushNotification = async () => {
+    try {
+      if ('serviceWorker' in navigator && 'PushManager' in window) {
+        const reg = await getSWRegistrationSafe();
+        if (reg && reg.pushManager) {
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            const endpoint = sub.endpoint;
+            await sub.unsubscribe();
+            await API.farmer.pushUnsubscribe(endpoint);
+          }
+        }
+      }
+      await syncPushSubscriptionUI();
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      if (window.App) {
+        App.showToast(isMr ? 'पुश नोटिफिकेशन्स बंद केले आहेत.' : 'Push notifications disabled.', 'info');
+      }
+    } catch (err) {
+      console.error('Failed to unsubscribe:', err);
+      await syncPushSubscriptionUI();
+    }
+  };
+
+  const toggleBrowserPush = async (checked) => {
+    if (checked) {
+      await requestPushPermissionFromUser();
+    } else {
+      await unsubscribePushNotification();
+    }
+  };
+
+  const sendTestPushAlert = async () => {
+    const btn = document.getElementById('btn-test-push');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await API.farmer.sendTestPush();
+      const isMr = window.I18n && I18n.getLanguage() === 'mr';
+      if (res.success) {
+        if (window.App) {
+          App.showToast(isMr ? 'चाचणी पाऊस इशारा पाठवला! नोटिफिकेशन ट्रे तपासा.' : 'Test rain alert sent! Check your notification tray.', 'success');
+        }
+      } else {
+        alert(res.message || 'Could not dispatch test notification');
+      }
+    } catch (err) {
+      alert(err.message || 'Error sending test push');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+
   return {
     init,
     loadSummary,
@@ -4870,6 +6452,31 @@ const FarmerDashboard = (() => {
     deleteCropDoctorRecord,
     resetCropDoctorUpload,
     handleCropDoctorLanguageSwitch,
+    // Weather Module
+    loadWeather,
+    detectDeviceLocation,
+    openLocationModal,
+    closeLocationModal,
+    onStateChange,
+    onDistrictChange,
+    onTalukaChange,
+    saveFarmLocation,
+    deleteFarmLocation,
+    setDefaultFarmLocation,
+    onFarmLocationSelected,
+    openWeatherPreferencesModal,
+    closeWeatherPreferencesModal,
+    openNotificationCenter,
+    saveWeatherPreferences,
+    toggleBrowserPush,
+    requestPushPermissionFromUser,
+    confirmEnablePushPermission,
+    closePushExplainerModal,
+    sendTestPushAlert,
+    filterCropAdvisories,
+    selectLocationSuggestion,
+    markNotificationRead,
+    markAllNotificationsRead,
     refreshCurrentView: async () => {
       try {
         await loadSummary();

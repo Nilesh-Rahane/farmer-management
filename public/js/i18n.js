@@ -786,6 +786,100 @@ const I18n = (() => {
       clearSynced: 'Clear Synced Records',
       conflictReviewTitle: 'Sync Conflict Review',
       conflictReviewSub: 'A conflict occurred between offline data and existing MongoDB record',
+
+      // Weather & Advisory
+      navWeatherSection: 'Weather & Advisory',
+      navWeather: 'Smart Weather & Advisory',
+      weatherTitle: 'Smart Weather Alert & Crop Advisory',
+      weatherSubtitle: 'Live AgroMet Forecast, Real-time Alerts & Practical Crop-Level Precautions',
+      currentWeather: 'Current Weather',
+      sevenDayForecast: '7-Day Forecast',
+      activeAlerts: 'Active Weather Alerts',
+      cropAdvisories: 'Crop-Based Advisory',
+      weatherNotifications: 'Weather Notification History',
+      farmLocation: 'Farm Location',
+      changeLocation: 'Change Location',
+      addLocation: 'Add Farm Location',
+      myFarmLocations: 'My Farm Locations',
+      refreshWeather: 'Refresh Weather',
+      useDeviceLocation: 'Use Device GPS',
+      gettingGpsLocation: 'Detecting GPS location...',
+      gpsDetectedSuccess: 'Location identified successfully via GPS',
+      gpsPermissionDenied: 'Device location permission denied. Please select your location manually.',
+      dataSource: 'Data Source',
+      lastUpdated: 'Last Updated',
+      cachedDataNotice: 'Cached Forecast',
+      temperature: 'Temperature',
+      feelsLike: 'Feels Like',
+      humidity: 'Humidity',
+      rainProbability: 'Rain Probability',
+      expectedRain: 'Expected Rainfall',
+      wind: 'Wind',
+      windSpeed: 'Wind Speed',
+      windGusts: 'Wind Gusts',
+      windDirection: 'Wind Direction',
+      sunrise: 'Sunrise',
+      sunset: 'Sunset',
+      minMaxTemp: 'Min / Max Temp',
+      uvIndex: 'UV Index',
+      surfacePressure: 'Surface Pressure',
+      weatherPreferences: 'Alert Settings',
+      configureAlerts: 'Configure Preferences',
+      markAllRead: 'Mark All as Read',
+      noActiveAlerts: 'No severe weather alerts active right now. Normal weather conditions prevail.',
+      noAdvisories: 'No urgent weather risks for your active crops. Field conditions are favorable.',
+      noNotifications: 'No weather alerts recorded in your history.',
+      advisoryDisclaimer: 'Advisory Notice: These recommendations are agro-meteorological guidelines, not guarantees. Always consult local Krishi Vigyan Kendra (KVK) before applying chemical inputs.',
+      today: 'Today',
+      tomorrow: 'Tomorrow',
+      hourlyForecast24: '24-Hour Hourly Timeline',
+      alertSeverityInfo: 'Informational',
+      alertSeverityWarning: 'Warning',
+      alertSeveritySevere: 'Severe Warning',
+      rainThreshold: 'Rain Alert Threshold (mm)',
+      rainProbThresholdLabel: 'Rain Probability Threshold (%)',
+      windThresholdLabel: 'Wind Speed Threshold (km/h)',
+      tempHighThresholdLabel: 'High Temp Alert Threshold (°C)',
+      tempLowThresholdLabel: 'Cold/Frost Alert Threshold (°C)',
+      browserPushNotifications: 'Browser Push Notifications',
+      enablePushDesc: 'Receive real-time desktop/mobile push alerts for severe storm warnings',
+      notificationPromptTitle: 'Why enable Weather Notifications?',
+      notificationPromptDesc: 'Get timely alerts on heavy rainfall, storms, and frost risk directly on your device even when the website is closed.',
+      enableNotificationsBtn: 'Enable Real-time Push Alerts',
+      disableNotificationsBtn: 'Disable Push Notifications',
+      notificationStatusActive: 'Active & Subscribed',
+      notificationStatusDisabled: 'Not Subscribed',
+      notificationStatusBlocked: 'Blocked in Browser Settings',
+      notificationStatusUnsupported: 'Not Supported on this Device',
+      sendTestNotificationBtn: 'Send Test Rain Alert',
+      testNotificationSent: 'Test Rain Alert sent! Check your notification tray.',
+      notificationPermissionDenied: 'Notification permission was denied. Please allow notifications in site permissions.',
+      notificationSubscribedSuccess: 'Push notifications enabled successfully! You will now receive automatic weather alerts.',
+      notificationUnsubscribedSuccess: 'Push notifications disabled on this device.',
+      deviceSubscribedCount: 'Devices connected to your alerts',
+      pushPrePromptTitle: 'Enable Smart Weather Alerts',
+      pushPrePromptDesc: 'Farm Ledger automatically monitors weather forecasts for your farm. Enable push notifications to protect your crops:',
+      pushPrePromptBenefit1: 'Rain alerts & heavy downpour warnings before irrigation',
+      pushPrePromptBenefit2: 'Strong wind alerts to protect crops and nursery shades',
+      pushPrePromptBenefit3: 'Works even when browser is closed or you are logged out',
+      pushPrePromptEnable: 'Allow Notifications',
+      pushPrePromptLater: 'Maybe Later',
+      savePreferences: 'Save Preferences',
+      locationModalTitle: 'Select Farm Location',
+      locationModalSub: 'Choose your district, taluka, village or search directly',
+      selectDistrict: '-- Select District --',
+      selectTaluka: '-- Select Taluka --',
+      searchVillagePlaceholder: 'Search village, town, or taluka (e.g. Vaijapur, Lasalgaon, Baramati)...',
+      orUseGps: 'Or Use GPS Coordinates',
+      latitude: 'Latitude',
+      longitude: 'Longitude',
+      farmNameLabel: 'Farm / Field Name',
+      setAsDefaultLocation: 'Set as Default Farm Location',
+      saveLocationBtn: 'Save Farm Location',
+      alertsRealtimeNotice: 'Automated agro-meteorological rules based on actual forecast data',
+      sevenDaySub: 'Day-by-day temperatures, rainfall likelihood, and wind conditions',
+      min: 'Min',
+      max: 'Max',
     },
 
     mr: {
@@ -1569,6 +1663,100 @@ const I18n = (() => {
       clearSynced: 'सिंक केलेले रेकॉर्ड साफ करा',
       conflictReviewTitle: 'सिंक तफावत पुनरावलोकन',
       conflictReviewSub: 'ऑफलाइन डेटा आणि मोंगोडीबी रेकॉर्डमध्ये तफावत आढळली',
+
+      // Weather & Advisory (Marathi)
+      navWeatherSection: 'हवामान व पीक सल्ला',
+      navWeather: 'हवामान अंदाज (Smart Weather)',
+      weatherTitle: 'स्मार्ट हवामान अंदाज व पीक सल्ला',
+      weatherSubtitle: 'थेट कृषी-हवामान अंदाज, तात्काळ हवामान इशारे आणि पिकांची खबरदारी',
+      currentWeather: 'सध्याचे हवामान',
+      sevenDayForecast: '७ दिवसांचा हवामान अंदाज',
+      activeAlerts: 'सक्रिय हवामान इशारे',
+      cropAdvisories: 'पीकनिहाय हवामान सल्ला',
+      weatherNotifications: 'हवामान सूचना इतिहास',
+      farmLocation: 'शेताचे स्थान',
+      changeLocation: 'स्थान बदला / निवडा',
+      addLocation: 'नवीन शेताचे स्थान जोडा',
+      myFarmLocations: 'माझी शेत स्थाने',
+      refreshWeather: 'हवामान ताजे करा',
+      useDeviceLocation: 'मोबाईलचे GPS वापरा',
+      gettingGpsLocation: 'जीपीएस स्थान शोधत आहे...',
+      gpsDetectedSuccess: 'जीपीएसद्वारे स्थान यशस्वीरित्या निश्चित झाले',
+      gpsPermissionDenied: 'जीपीएस परवानगी नाकारली गेली. आपण स्वतः राज्य, जिल्हा व तालुका निवडू शकता.',
+      dataSource: 'माहितीचा स्रोत',
+      lastUpdated: 'शेवटचे अपडेट',
+      cachedDataNotice: 'कॅश केलेला अंदाज',
+      temperature: 'तापमान',
+      feelsLike: 'जावणारे तापमान',
+      humidity: 'हवेतील आर्द्रता',
+      rainProbability: 'पावसाची शक्यता',
+      expectedRain: 'अपेक्षित पाऊस',
+      wind: 'वारा',
+      windSpeed: 'वाऱ्याचा वेग',
+      windGusts: 'वाऱ्याचे झोके',
+      windDirection: 'वाऱ्याची दिशा',
+      sunrise: 'सूर्योदय',
+      sunset: 'सूर्यास्त',
+      minMaxTemp: 'किमान / कमाल तापमान',
+      uvIndex: 'अतिनील निर्देशांक (UV)',
+      surfacePressure: 'हवेचा दाब',
+      weatherPreferences: 'इशारा प्राधान्ये व सेटिंग्ज',
+      configureAlerts: 'इशारे सेट करा',
+      markAllRead: 'सर्व वाचल्याचे चिन्हांकित करा',
+      noActiveAlerts: 'सध्या कोणताही गंभीर हवामान इशारा नाही. परिस्थिती सामान्य आहे.',
+      noAdvisories: 'सध्या पिकांसाठी कोणताही तातडीचा धोका नाही. शेतीकामासाठी वातावरण अनुकूल आहे.',
+      noNotifications: 'सूचना इतिहासामध्ये अद्याप कोणतीही सूचना नाही.',
+      advisoryDisclaimer: 'सूचना: हे सल्ले हवामानशास्त्रीय तत्त्वांवर आधारित मार्गदर्शक आहेत. कोणतीही रासायनिक फवारणी करण्यापूर्वी स्थानिक कृषी विज्ञान केंद्राचा सल्ला घ्या.',
+      today: 'आज',
+      tomorrow: 'उद्या',
+      hourlyForecast24: '२४ तासांचा ताशी अंदाज',
+      alertSeverityInfo: 'माहिती',
+      alertSeverityWarning: 'सावधानता (इशारा)',
+      alertSeveritySevere: 'अतिदक्षतेचा इशारा',
+      rainThreshold: 'पाऊस इशारा मर्यादा (मिमी)',
+      rainProbThresholdLabel: 'पाऊस शक्यता मर्यादा (%)',
+      windThresholdLabel: 'वाऱ्याचा वेग मर्यादा (किमी/तास)',
+      tempHighThresholdLabel: 'उच्च तापमान मर्यादा (°C)',
+      tempLowThresholdLabel: 'थंडी/कमी तापमान मर्यादा (°C)',
+      browserPushNotifications: 'ब्राउझर पुश नोटिफिकेशन्स',
+      enablePushDesc: 'गंभीर हवामान व वादळाच्या वेळी थेट मोबाईल/डेस्कटॉपवर सूचना मिळवा',
+      notificationPromptTitle: 'हवामान सूचना (Notifications) का सुरू कराव्यात?',
+      notificationPromptDesc: 'वेबसाईट बंद असतानाही अतिवृष्टी, वादळ आणि थंडीचे इशारे थेट तुमच्या मोबाईल किंवा संगणकावर मिळवा.',
+      enableNotificationsBtn: 'थेट पुश सूचना सुरू करा',
+      disableNotificationsBtn: 'पुश सूचना बंद करा',
+      notificationStatusActive: 'सक्रिय व सुरू',
+      notificationStatusDisabled: 'सदस्यता नाही',
+      notificationStatusBlocked: 'ब्राउझरमध्ये ब्लॉक',
+      notificationStatusUnsupported: 'या साधनावर उपलब्ध नाही',
+      sendTestNotificationBtn: 'चाचणी पाऊस इशारा पाठवा',
+      testNotificationSent: 'चाचणी पाऊस इशारा पाठवला! तुमच्या मोबाईल/डेस्कटॉप नोटिफिकेशन ट्रेमध्ये तपासा.',
+      notificationPermissionDenied: 'सूचना परवानगी नाकारली गेली आहे. कृपया ब्राउझर सेटिंग्जमध्ये जाऊन परवानगी द्या.',
+      notificationSubscribedSuccess: 'पुश नोटिफिकेशन्स यशस्वीरित्या सुरू झाले! आता तुम्हाला आपोआप हवामान इशारे मिळतील.',
+      notificationUnsubscribedSuccess: 'या डिव्हाइसवर पुश नोटिफिकेशन्स बंद केले आहेत.',
+      deviceSubscribedCount: 'तुमच्या अलर्टशी जोडलेली उपकरणे',
+      pushPrePromptTitle: 'स्मार्ट हवामान इशारे सुरू करा',
+      pushPrePromptDesc: 'फार्म लेजर तुमच्या शेताच्या हवामानावर सतत लक्ष ठेवते. पिकांचे नुकसान टाळण्यासाठी सूचना सुरू करा:',
+      pushPrePromptBenefit1: 'पाणी देण्यापूर्वी पाऊस व अतिवृष्टीचे पूर्वइशारे',
+      pushPrePromptBenefit2: 'पिके आणि शेडचे रक्षण करण्यासाठी वादळी वाऱ्यांचे इशारे',
+      pushPrePromptBenefit3: 'ब्राउझर बंद असताना किंवा लॉगआऊट असतानाही सूचना मिळतात',
+      pushPrePromptEnable: 'परवानगी द्या व सुरू करा',
+      pushPrePromptLater: 'नंतर करा',
+      savePreferences: 'प्राधान्ये जतन करा',
+      locationModalTitle: 'शेताचे स्थान निवडा',
+      locationModalSub: 'आपला जिल्हा, तालुका, गाव निवडा किंवा थेट शोध घ्या',
+      selectDistrict: '-- जिल्हा निवडा --',
+      selectTaluka: '-- तालुका निवडा --',
+      searchVillagePlaceholder: 'गाव, शहर किंवा तालुका शोधा (उदा. वैजापूर, लासलगाव, बारामती)...',
+      orUseGps: 'किंवा जीपीएस अक्षांश-रेखांश वापरा',
+      latitude: 'अक्षांश (Latitude)',
+      longitude: 'रेखांश (Longitude)',
+      farmNameLabel: 'शेताचे / गट नंबर नाव',
+      setAsDefaultLocation: 'हे प्राथमिक शेत स्थान म्हणून ठेवा',
+      saveLocationBtn: 'स्थान जतन करा',
+      alertsRealtimeNotice: 'थेट हवामान अंदाजावर आधारित स्वयंचलित कृषी-हवामान नियम',
+      sevenDaySub: 'दैनंदिन तापमान, पावसाची शक्यता आणि वाऱ्याची स्थिती',
+      min: 'किमान',
+      max: 'कमाल',
     },
   };
 
@@ -1800,6 +1988,10 @@ const I18n = (() => {
         title: t('cropDoctorHeader'),
         sub: t('cropDoctorSub')
       },
+      weather: {
+        title: currentLang === 'mr' ? 'हवामान अंदाज व पीक सल्ला' : 'Smart Weather & Crop Advisory',
+        sub: currentLang === 'mr' ? 'थेट कृषी-हवामान अंदाज, अतिवृष्टी/वादळ इशारे व पीकनिहाय खबरदारी' : 'Real-time AgroMet Forecast, Smart Weather Alerts & Crop Precautions'
+      },
     };
   };
 
@@ -1820,30 +2012,32 @@ const I18n = (() => {
       }
     });
 
-    const mrBtn = document.getElementById('worker-lang-mr-btn');
-    if (mrBtn && !mrBtn.dataset.langBound) {
-      mrBtn.dataset.langBound = 'true';
-      mrBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        setLanguage('mr');
-      });
-    }
+    if (typeof document.getElementById === 'function') {
+      const mrBtn = document.getElementById('worker-lang-mr-btn');
+      if (mrBtn && !mrBtn.dataset.langBound) {
+        mrBtn.dataset.langBound = 'true';
+        mrBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          setLanguage('mr');
+        });
+      }
 
-    const enBtn = document.getElementById('worker-lang-en-btn');
-    if (enBtn && !enBtn.dataset.langBound) {
-      enBtn.dataset.langBound = 'true';
-      enBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        setLanguage('en');
-      });
-    }
+      const enBtn = document.getElementById('worker-lang-en-btn');
+      if (enBtn && !enBtn.dataset.langBound) {
+        enBtn.dataset.langBound = 'true';
+        enBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          setLanguage('en');
+        });
+      }
 
-    const settingsLang = document.getElementById('worker-settings-lang');
-    if (settingsLang && !settingsLang.dataset.langBound) {
-      settingsLang.dataset.langBound = 'true';
-      settingsLang.addEventListener('change', (e) => {
-        setLanguage(e.target.value);
-      });
+      const settingsLang = document.getElementById('worker-settings-lang');
+      if (settingsLang && !settingsLang.dataset.langBound) {
+        settingsLang.dataset.langBound = 'true';
+        settingsLang.addEventListener('change', (e) => {
+          setLanguage(e.target.value);
+        });
+      }
     }
   };
 

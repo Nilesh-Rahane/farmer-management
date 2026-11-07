@@ -40,6 +40,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/farmer', require('./routes/farmer'));
 app.use('/api/worker', require('./routes/worker'));
 app.use('/api/seed', require('./routes/seed'));
+app.use('/api/cron', require('./routes/cron'));
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -105,14 +106,18 @@ let server;
 if (require.main === module) {
   const PORT = process.env.PORT || 5000;
 
-  // Warm up database connection on standalone server startup
-  connectDB().catch((err) => {
-    console.error('Initial DB connection warning:', err.message);
-  });
-
-  server = app.listen(PORT, () => {
-    console.log(`Farm Ledger running on port ${PORT}`);
-  });
+  (async () => {
+    try {
+      // Connect to MongoDB first; only start accepting HTTP requests once DB connection is established
+      await connectDB();
+      server = app.listen(PORT, () => {
+        console.log(`Farm Ledger running on port ${PORT}`);
+      });
+    } catch (err) {
+      console.error('Fatal: Failed to connect to database. Server will not start accepting requests until database is reachable:', err.message);
+      process.exit(1);
+    }
+  })();
 }
 
 // Graceful shutdown

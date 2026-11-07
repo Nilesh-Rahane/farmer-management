@@ -290,6 +290,64 @@ const API = (() => {
         request(`/api/farmer/crop-doctor/${id}`, {
           method: 'DELETE',
         }),
+
+      // Smart Weather Alert & Crop-Based Weather Advisory (Farmer Exclusive)
+      getWeather: (params = '') => request(`/api/farmer/weather${params}`),
+      getFarmLocations: () => request('/api/farmer/weather/locations'),
+      createFarmLocation: (data) =>
+        request('/api/farmer/weather/locations', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      updateFarmLocation: (id, data) =>
+        request(`/api/farmer/weather/locations/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        }),
+      deleteFarmLocation: (id) =>
+        request(`/api/farmer/weather/locations/${id}`, {
+          method: 'DELETE',
+        }),
+      setDefaultFarmLocation: (id) =>
+        request(`/api/farmer/weather/locations/${id}/default`, {
+          method: 'POST',
+        }),
+      searchWeatherLocation: (q) =>
+        request(`/api/farmer/weather/search-location?q=${encodeURIComponent(q)}`),
+      reverseGeocodeWeather: (lat, lon) =>
+        request(`/api/farmer/weather/reverse-geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`),
+      getWeatherPreferences: () => request('/api/farmer/weather/preferences'),
+      updateWeatherPreferences: (data) =>
+        request('/api/farmer/weather/preferences', {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        }),
+      getWeatherAlerts: () => request('/api/farmer/weather/alerts'),
+      getWeatherNotifications: () => request('/api/farmer/weather/notifications'),
+      markWeatherNotificationRead: (id) =>
+        request(`/api/farmer/weather/notifications/${id}/read`, {
+          method: 'PUT',
+        }),
+      markAllWeatherNotificationsRead: () =>
+        request('/api/farmer/weather/notifications/read-all', {
+          method: 'POST',
+        }),
+      getVapidPublicKey: () => request('/api/farmer/weather/vapid-public-key'),
+      pushSubscribe: (subscription) =>
+        request('/api/farmer/weather/push-subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ subscription }),
+        }),
+      pushUnsubscribe: (endpoint) =>
+        request('/api/farmer/weather/push-unsubscribe', {
+          method: 'POST',
+          body: JSON.stringify({ endpoint }),
+        }),
+      getPushStatus: () => request('/api/farmer/weather/push-status'),
+      sendTestPush: () =>
+        request('/api/farmer/weather/send-test-push', {
+          method: 'POST',
+        }),
     },
 
     // Worker-specific endpoints

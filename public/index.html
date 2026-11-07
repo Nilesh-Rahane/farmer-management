@@ -500,6 +500,12 @@
           <i class="fas fa-robot text-success"></i> <span data-i18n="marathiAiAssistant">मराठी AI मदतनीस</span>
           <span class="badge badge-success" data-i18n="voiceBadge" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">व्हॉइस</span>
         </div>
+
+        <div class="nav-section-label" data-i18n="navWeatherSection">Weather & Advisory</div>
+        <div class="nav-link farmer-nav-btn" data-tab="weather" title="Smart Weather Alert & Crop Advisory">
+          <i class="fas fa-cloud-sun-rain text-primary"></i> <span data-i18n="navWeather">हवामान अंदाज (Smart Weather)</span>
+          <span id="nav-weather-badge" class="badge badge-warning" style="display: none; margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -561,7 +567,7 @@
             <i class="fas fa-rotate"></i>
           </button>
           
-          <button type="button" class="btn-topbar-icon btn-topbar-bell" title="System Notifications" data-i18n-title="systemNotifications">
+          <button type="button" id="farmer-bell-btn" class="btn-topbar-icon btn-topbar-bell" title="System Notifications" data-i18n-title="systemNotifications" onclick="FarmerDashboard.openNotificationCenter()">
             <i class="fas fa-bell"></i>
             <span class="bell-dot"></span>
           </button>
@@ -1916,6 +1922,224 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ============================================================= -->
+        <!-- TAB 13: SMART WEATHER ALERT & CROP-BASED ADVISORY (Farmer Only)-->
+        <!-- ============================================================= -->
+        <div id="farmer-tab-weather" class="farmer-tab-pane" style="display: none;">
+          <!-- Top Farm Location & Quick Actions Bar -->
+          <div class="weather-top-bar card-glass">
+            <div class="weather-top-location-info">
+              <div class="location-chip">
+                <i class="fas fa-location-dot text-primary" style="font-size: 1.4rem;"></i>
+                <div class="location-texts">
+                  <div class="location-name-row">
+                    <span id="weather-location-name" class="location-main-title">Loading location...</span>
+                    <span id="weather-source-badge" class="badge badge-info" style="font-size: 0.72rem;">Open-Meteo & IMD</span>
+                    <span id="weather-cache-pill" class="badge badge-success" style="font-size: 0.72rem;">Live</span>
+                  </div>
+                  <div class="location-meta-row">
+                    <span id="weather-coords-text" class="text-muted" style="font-size: 0.78rem;">Lat: --, Lon: --</span>
+                    <span class="meta-separator">•</span>
+                    <span class="text-muted" style="font-size: 0.78rem;"><span data-i18n="lastUpdated">Last Updated</span>: <strong id="weather-last-updated-text">--</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="weather-top-actions">
+              <div class="farm-select-wrap">
+                <select id="weather-farm-location-select" class="form-control form-control-sm" title="Switch Farm Plot" onchange="FarmerDashboard.onFarmLocationSelected(this.value)">
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+              <button type="button" class="btn btn-outline-primary btn-sm" onclick="FarmerDashboard.openLocationModal()" title="Change Farm Location">
+                <i class="fas fa-map-location-dot"></i> <span data-i18n="changeLocation">Change Location</span>
+              </button>
+              <button type="button" class="btn btn-outline-success btn-sm" onclick="FarmerDashboard.detectDeviceLocation()" title="Use Device GPS Location">
+                <i class="fas fa-crosshairs"></i> <span data-i18n="useDeviceLocation">Use Device GPS</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="FarmerDashboard.loadWeather(true)" title="Refresh Weather Data">
+                <i class="fas fa-rotate" id="weather-refresh-icon"></i> <span data-i18n="refreshWeather">Refresh</span>
+              </button>
+              <button type="button" id="btn-weather-preferences" class="btn btn-outline-secondary btn-sm" onclick="FarmerDashboard.openWeatherPreferencesModal()" title="Alert Preferences">
+                <i class="fas fa-sliders"></i> <span data-i18n="weatherPreferences">Settings</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Offline / Stale Data Alert Banner (hidden by default) -->
+          <div id="weather-stale-banner" class="alert alert-warning" style="display: none; margin-top: 14px; margin-bottom: 14px; border-radius: var(--radius-md);">
+            <i class="fas fa-triangle-exclamation"></i>
+            <span id="weather-stale-banner-text">Live weather service unreachable. Showing cached forecast from last successful update.</span>
+          </div>
+
+          <!-- Section 1: Active Weather Alerts -->
+          <div class="weather-section-block">
+            <div class="section-header-compact">
+              <div class="section-title-wrap">
+                <i class="fas fa-triangle-exclamation text-warning"></i>
+                <h3 data-i18n="activeAlerts">Active Weather Alerts</h3>
+                <span id="weather-active-alerts-badge" class="badge badge-warning" style="margin-left: 8px;">0</span>
+              </div>
+              <span class="text-muted" style="font-size: 0.8rem;" data-i18n="alertsRealtimeNotice">Automated agro-meteorological rules based on actual forecast data</span>
+            </div>
+            <div id="weather-alerts-container" class="weather-alerts-grid">
+              <!-- Dynamically populated or no-alerts placeholder -->
+            </div>
+          </div>
+
+          <!-- Section 2: Current Weather Dashboard Card -->
+          <div class="weather-hero-card card-glass">
+            <div class="weather-hero-primary">
+              <div class="weather-hero-main-stat">
+                <div class="weather-hero-icon-wrap">
+                  <i id="weather-hero-icon" class="fas fa-cloud-sun" style="font-size: 3.5rem; color: var(--harvest-gold);"></i>
+                </div>
+                <div class="weather-hero-temp-block">
+                  <div class="weather-big-temp">
+                    <span id="weather-hero-temp">--</span><span class="deg-symbol">°C</span>
+                  </div>
+                  <div class="weather-hero-condition" id="weather-hero-condition">Loading current weather...</div>
+                  <div class="weather-hero-feels-like">
+                    <span data-i18n="feelsLike">Feels Like</span>: <strong id="weather-hero-feels-like">--°C</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="weather-hero-day-summary">
+                <div class="summary-pill">
+                  <i class="fas fa-arrow-down text-info"></i>
+                  <span><span data-i18n="min">Min</span>: <strong id="weather-today-min">--°C</strong></span>
+                </div>
+                <div class="summary-pill">
+                  <i class="fas fa-arrow-up text-danger"></i>
+                  <span><span data-i18n="max">Max</span>: <strong id="weather-today-max">--°C</strong></span>
+                </div>
+                <div class="summary-pill">
+                  <i class="fas fa-cloud-rain text-primary"></i>
+                  <span><span data-i18n="rainProbability">Rain Prob</span>: <strong id="weather-today-rain-prob">--%</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="weather-hero-metrics-grid">
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(2, 132, 199, 0.1); color: var(--sky-blue);">
+                  <i class="fas fa-cloud-showers-heavy"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="expectedRain">Expected Rainfall</span>
+                  <span class="metric-value" id="weather-metric-rain">-- mm</span>
+                </div>
+              </div>
+
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(16, 185, 129, 0.1); color: var(--primary-600);">
+                  <i class="fas fa-droplet"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="humidity">Humidity</span>
+                  <span class="metric-value" id="weather-metric-humidity">--%</span>
+                </div>
+              </div>
+
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(245, 158, 11, 0.1); color: var(--harvest-gold);">
+                  <i class="fas fa-wind"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="wind">Wind Speed & Dir</span>
+                  <span class="metric-value" id="weather-metric-wind">-- km/h</span>
+                </div>
+              </div>
+
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(139, 92, 246, 0.1); color: #8b5cf6;">
+                  <i class="fas fa-gauge-high"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="surfacePressure">Surface Pressure</span>
+                  <span class="metric-value" id="weather-metric-pressure">-- hPa</span>
+                </div>
+              </div>
+
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(234, 88, 12, 0.1); color: #ea580c;">
+                  <i class="fas fa-sun"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="sunrise">Sunrise</span>
+                  <span class="metric-value" id="weather-metric-sunrise">--:--</span>
+                </div>
+              </div>
+
+              <div class="weather-metric-tile">
+                <div class="metric-icon" style="background: rgba(99, 102, 241, 0.1); color: #6366f1;">
+                  <i class="fas fa-moon"></i>
+                </div>
+                <div class="metric-content">
+                  <span class="metric-label" data-i18n="sunset">Sunset</span>
+                  <span class="metric-value" id="weather-metric-sunset">--:--</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: 7-Day Weather Forecast -->
+          <div class="weather-section-block">
+            <div class="section-header-compact">
+              <div class="section-title-wrap">
+                <i class="fas fa-calendar-week text-primary"></i>
+                <h3 data-i18n="sevenDayForecast">7-Day Weather Forecast</h3>
+              </div>
+              <span class="text-muted" style="font-size: 0.8rem;" data-i18n="sevenDaySub">Day-by-day temperatures, rainfall likelihood, and wind conditions</span>
+            </div>
+            <div id="weather-forecast-container" class="weather-forecast-scroll-grid">
+              <!-- Dynamically populated with 7 cards -->
+            </div>
+          </div>
+
+          <!-- Section 4: Crop-Based Weather Advisory -->
+          <div class="weather-section-block">
+            <div class="section-header-compact">
+              <div class="section-title-wrap">
+                <i class="fas fa-seedling text-success"></i>
+                <h3 data-i18n="cropAdvisories">Crop-Based Weather Advisory</h3>
+                <span id="weather-advisory-count-badge" class="badge badge-success" style="margin-left: 8px;">0 Crops</span>
+              </div>
+              <div class="advisory-crop-filters" id="weather-crop-filter-chips">
+                <!-- Dynamically populated crop filter chips -->
+              </div>
+            </div>
+
+            <div class="advisory-disclaimer-card">
+              <i class="fas fa-shield-halved text-success"></i>
+              <span data-i18n="advisoryDisclaimer">Advisory Notice: These recommendations are practical agro-meteorological precautions based on real forecasts. Always verify with your local Krishi Vigyan Kendra (KVK) or extension officer before spraying or applying chemicals.</span>
+            </div>
+
+            <div id="weather-crop-advisories-container" class="crop-advisories-list">
+              <!-- Dynamically populated with crop advisory cards -->
+            </div>
+          </div>
+
+          <!-- Section 5: Weather Notification History -->
+          <div class="weather-section-block">
+            <div class="section-header-compact">
+              <div class="section-title-wrap">
+                <i class="fas fa-bell text-warning"></i>
+                <h3 data-i18n="weatherNotifications">Weather Notification History</h3>
+                <span id="weather-unread-history-badge" class="badge badge-warning" style="margin-left: 8px; display: none;">0 unread</span>
+              </div>
+              <button type="button" class="btn btn-outline-secondary btn-sm" onclick="FarmerDashboard.markAllNotificationsRead()">
+                <i class="fas fa-check-double"></i> <span data-i18n="markAllRead">Mark All as Read</span>
+              </button>
+            </div>
+            <div id="weather-notifications-container" class="weather-notifications-history-card card-glass">
+              <!-- Dynamically populated notification rows -->
             </div>
           </div>
         </div>
@@ -4074,6 +4298,266 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary btn-modal-cancel" onclick="FarmerDashboard.closeCropDoctorDetailModal()" data-i18n="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FARM LOCATION MANAGEMENT -->
+  <div id="modal-farm-location" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h3 data-i18n="locationModalTitle">Select Farm Location</h3>
+          <p data-i18n="locationModalSub">Choose your district, taluka, village or search directly</p>
+        </div>
+        <button class="modal-close-btn" onclick="FarmerDashboard.closeLocationModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Quick Village / Taluka Geocoding Search -->
+        <div class="form-group" style="position: relative;">
+          <label class="form-label" data-i18n="search">Search Location / Village</label>
+          <div class="input-with-icon">
+            <i class="fas fa-search" style="position: absolute; left: 12px; top: 12px; color: var(--slate-400);"></i>
+            <input type="text" id="loc-search-input" class="form-control" style="padding-left: 36px;" placeholder="Search village or taluka (e.g. Vaijapur, Lasalgaon, Baramati)..." data-i18n-placeholder="searchVillagePlaceholder" autocomplete="off">
+          </div>
+          <div id="loc-search-results" class="search-autocomplete-dropdown" style="display: none;"></div>
+        </div>
+
+        <div style="text-align: center; margin: 10px 0;">
+          <button type="button" class="btn btn-outline-success btn-sm btn-block" onclick="FarmerDashboard.detectDeviceLocation(true)">
+            <i class="fas fa-crosshairs"></i> <span data-i18n="useDeviceLocation">Use Device GPS</span>
+          </button>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid var(--slate-200); margin: 16px 0;">
+
+        <!-- Manual Cascading Selection -->
+        <form id="form-farm-location" onsubmit="FarmerDashboard.saveFarmLocation(event)">
+          <input type="hidden" id="loc-id">
+          
+          <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label class="form-label">State</label>
+              <select id="loc-state" class="form-control" onchange="FarmerDashboard.onStateChange(this.value)">
+                <option value="Maharashtra">Maharashtra (महाराष्ट्र)</option>
+                <option value="Haryana">Haryana (हरियाणा)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">District *</label>
+              <select id="loc-district" class="form-control" required onchange="FarmerDashboard.onDistrictChange(this.value)">
+                <option value="" data-i18n="selectDistrict">-- Select District --</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label class="form-label">Taluka</label>
+              <select id="loc-taluka" class="form-control" onchange="FarmerDashboard.onTalukaChange(this.value)">
+                <option value="" data-i18n="selectTaluka">-- Select Taluka --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Village / Town</label>
+              <input type="text" id="loc-village" class="form-control" placeholder="Village name">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" data-i18n="farmNameLabel">Farm / Plot Name</label>
+            <input type="text" id="loc-farm-name" class="form-control" placeholder="e.g. Main Farm, Orchard Plot No. 2" required>
+          </div>
+
+          <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label class="form-label" data-i18n="latitude">Latitude *</label>
+              <input type="number" step="any" id="loc-lat" class="form-control" placeholder="e.g. 19.9267" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="longitude">Longitude *</label>
+              <input type="number" step="any" id="loc-lon" class="form-control" placeholder="e.g. 74.7275" required>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 6px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.88rem; color: var(--slate-700);">
+              <input type="checkbox" id="loc-is-default" checked>
+              <span data-i18n="setAsDefaultLocation">Set as Primary Default Farm Location</span>
+            </label>
+          </div>
+
+          <div class="modal-footer" style="padding-left: 0; padding-right: 0; margin-top: 16px;">
+            <button type="button" class="btn btn-secondary" onclick="FarmerDashboard.closeLocationModal()" data-i18n="cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-location" data-i18n="saveLocationBtn">Save Farm Location</button>
+          </div>
+        </form>
+
+        <!-- Existing Saved Farm Locations List -->
+        <div style="margin-top: 20px;">
+          <h4 style="font-size: 0.9rem; color: var(--slate-700); margin-bottom: 8px;" data-i18n="myFarmLocations">My Saved Farm Locations</h4>
+          <div id="loc-saved-list" class="saved-locations-list">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: WEATHER ALERT PREFERENCES -->
+  <div id="modal-weather-preferences" class="modal-backdrop" style="display: none;">
+    <div class="modal-dialog modal-md">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h3 data-i18n="weatherPreferences">Weather Alert Preferences</h3>
+          <p>Customize alert thresholds, warning triggers, and notification options</p>
+        </div>
+        <button class="modal-close-btn" onclick="FarmerDashboard.closeWeatherPreferencesModal()">&times;</button>
+      </div>
+      <form id="form-weather-preferences" onsubmit="FarmerDashboard.saveWeatherPreferences(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Preferred Advisory Language</label>
+            <select id="pref-lang" class="form-control">
+              <option value="mr">मराठी (Marathi)</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+
+          <div class="pref-toggle-card">
+            <div class="pref-toggle-header">
+              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
+                <input type="checkbox" id="pref-rain-alert" checked>
+                <span>Rain Forecast Alerts</span>
+              </label>
+            </div>
+            <div class="pref-toggle-subgrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
+              <div>
+                <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="rainProbThresholdLabel">Rain Prob Threshold (%)</label>
+                <input type="number" id="pref-rain-prob" class="form-control form-control-sm" min="10" max="100" value="60">
+              </div>
+              <div>
+                <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="rainThreshold">Expected Rain Threshold (mm)</label>
+                <input type="number" id="pref-rain-mm" class="form-control form-control-sm" min="1" max="150" value="15">
+              </div>
+            </div>
+          </div>
+
+          <div class="pref-toggle-card" style="margin-top: 10px;">
+            <div class="pref-toggle-header">
+              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
+                <input type="checkbox" id="pref-wind-alert" checked>
+                <span>Strong Wind Warnings</span>
+              </label>
+            </div>
+            <div style="margin-top: 8px;">
+              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="windThresholdLabel">Wind Speed Threshold (km/h)</label>
+              <input type="number" id="pref-wind-kmh" class="form-control form-control-sm" min="15" max="100" value="35">
+            </div>
+          </div>
+
+          <div class="pref-toggle-card" style="margin-top: 10px;">
+            <div class="pref-toggle-header">
+              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
+                <input type="checkbox" id="pref-temp-high-alert" checked>
+                <span>High Temperature & Heat Risk</span>
+              </label>
+            </div>
+            <div style="margin-top: 8px;">
+              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="tempHighThresholdLabel">High Temp Alert Threshold (°C)</label>
+              <input type="number" id="pref-temp-high-c" class="form-control form-control-sm" min="25" max="52" value="38">
+            </div>
+          </div>
+
+          <div class="pref-toggle-card" style="margin-top: 10px;">
+            <div class="pref-toggle-header">
+              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
+                <input type="checkbox" id="pref-temp-low-alert" checked>
+                <span>Cold Wave & Frost Risk</span>
+              </label>
+            </div>
+            <div style="margin-top: 8px;">
+              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="tempLowThresholdLabel">Cold Alert Threshold (°C)</label>
+              <input type="number" id="pref-temp-low-c" class="form-control form-control-sm" min="0" max="22" value="12">
+            </div>
+          </div>
+
+          <div class="pref-toggle-card" style="margin-top: 10px;">
+            <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
+              <input type="checkbox" id="pref-severe-alert" checked>
+              <span>Severe Thunderstorm & Hail Warnings</span>
+            </label>
+          </div>
+
+          <div class="pref-toggle-card" style="margin-top: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+              <label style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #166534; cursor: pointer; margin: 0;">
+                <input type="checkbox" id="pref-browser-push" onchange="FarmerDashboard.toggleBrowserPush(this.checked)">
+                <span data-i18n="browserPushNotifications">Browser Push Notifications</span>
+              </label>
+              <span id="push-status-badge" class="badge" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 12px; background: #e2e8f0; color: #475569;" data-i18n="notificationStatusDisabled">Not Subscribed</span>
+            </div>
+            <p style="font-size: 0.76rem; color: #334155; margin: 0 0 10px 24px; line-height: 1.4;" data-i18n="enablePushDesc">
+              Receive real-time desktop/mobile push alerts for severe storm warnings
+            </p>
+            <div id="push-actions-row" style="display: flex; gap: 8px; flex-wrap: wrap; margin-left: 24px; align-items: center;">
+              <button type="button" id="btn-toggle-push-perm" class="btn btn-outline-success btn-xs" style="padding: 4px 10px; font-size: 0.78rem;" onclick="FarmerDashboard.requestPushPermissionFromUser()">
+                <i class="fas fa-bell"></i> <span id="btn-toggle-push-perm-text" data-i18n="enableNotificationsBtn">Enable Real-time Push Alerts</span>
+              </button>
+              <button type="button" id="btn-test-push" class="btn btn-outline-primary btn-xs" style="padding: 4px 10px; font-size: 0.78rem; display: none;" onclick="FarmerDashboard.sendTestPushAlert()">
+                <i class="fas fa-paper-plane"></i> <span data-i18n="sendTestNotificationBtn">Send Test Rain Alert</span>
+              </button>
+              <span id="push-device-count-badge" style="font-size: 0.72rem; color: #64748b; display: none;"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="FarmerDashboard.closeWeatherPreferencesModal()" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="savePreferences">Save Preferences</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Pre-Permission Notification Explanation -->
+  <div id="modal-push-permission-explainer" class="modal-backdrop" style="display: none; z-index: 10050;">
+    <div class="modal-dialog modal-sm" style="max-width: 420px;">
+      <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
+        <div class="modal-title" style="text-align: center; width: 100%;">
+          <div style="width: 52px; height: 52px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 22px; margin: 0 auto 10px;">
+            <i class="fas fa-cloud-sun-rain"></i>
+          </div>
+          <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--slate-800);" data-i18n="pushPrePromptTitle">Enable Smart Weather Alerts</h3>
+        </div>
+        <button class="modal-close-btn" onclick="FarmerDashboard.closePushExplainerModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="padding-top: 8px;">
+        <p style="font-size: 0.85rem; color: var(--slate-600); text-align: center; margin-bottom: 14px;" data-i18n="pushPrePromptDesc">
+          Farm Ledger automatically monitors weather forecasts for your farm. Enable push notifications to protect your crops:
+        </p>
+        <ul style="list-style: none; padding: 0; margin: 0 0 16px; font-size: 0.82rem; color: var(--slate-700); display: flex; flex-direction: column; gap: 8px;">
+          <li style="display: flex; align-items: flex-start; gap: 8px;">
+            <i class="fas fa-check-circle text-success" style="margin-top: 3px;"></i>
+            <span data-i18n="pushPrePromptBenefit1">Rain alerts & heavy downpour warnings before irrigation</span>
+          </li>
+          <li style="display: flex; align-items: flex-start; gap: 8px;">
+            <i class="fas fa-check-circle text-success" style="margin-top: 3px;"></i>
+            <span data-i18n="pushPrePromptBenefit2">Strong wind alerts to protect crops and nursery shades</span>
+          </li>
+          <li style="display: flex; align-items: flex-start; gap: 8px;">
+            <i class="fas fa-check-circle text-success" style="margin-top: 3px;"></i>
+            <span data-i18n="pushPrePromptBenefit3">Works even when browser is closed or you are logged out</span>
+          </li>
+        </ul>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <button type="button" class="btn btn-primary btn-block" onclick="FarmerDashboard.confirmEnablePushPermission()" style="padding: 10px; font-weight: 600;">
+            <i class="fas fa-bell"></i> <span data-i18n="pushPrePromptEnable">Allow Notifications</span>
+          </button>
+          <button type="button" class="btn btn-light btn-block" onclick="FarmerDashboard.closePushExplainerModal()" style="padding: 8px; font-size: 0.82rem;" data-i18n="pushPrePromptLater">
+            Maybe Later
+          </button>
+        </div>
       </div>
     </div>
   </div>
