@@ -4,6 +4,7 @@ const Payment = require('../models/Payment');
 const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
+const { getFarmerWeatherContext, formatWeatherExplanationMarathi } = require('./weatherService');
 
 /**
  * Format currency in Indian Numbering System (e.g. ₹1,25,000)
@@ -291,6 +292,35 @@ function detectIntent(rawQuery, context) {
     return { type: 'greeting' };
   }
 
+  // 1.5 Check for Weather / Meteorological / Spraying advice queries
+  const weatherTerms = [
+    'हवामान', 'अंदाज', 'पाऊस', 'पावसाची', 'पावसाचा', 'पावसाबद्दल', 'पावसाचे', 'पाऊस पडणार',
+    'तापमान', 'उष्णता', 'थंडी', 'ऊन', 'आर्द्रता', 'दमट', 'ओलावा', 'वाऱ्याचा', 'वारा', 'वादळ',
+    'फवारणी', 'फवारू', 'फवारावे', 'औषध फवारणी', 'वातावरण', 'हवामानाचा',
+    'weather', 'forecast', 'rain', 'temperature', 'humidity', 'wind', 'spray', 'spraying'
+  ];
+  const isFinancialExpenseQuery = q.includes('खर्च') || q.includes('बिल') || q.includes('रुपये गेले') || q.includes('पैसे गेले') || q.includes('विक्री') || q.includes('मजुरी') || q.includes('ताळेबंद') || q.includes('बाकी');
+
+  const hasWeatherTerm = weatherTerms.some((term) => q.includes(term));
+  if (hasWeatherTerm && !isFinancialExpenseQuery) {
+    let subIntent = 'general';
+    if (q.includes('फवारणी') || q.includes('फवारू') || q.includes('फवारावे') || q.includes('spray')) {
+      subIntent = 'spray';
+    } else if (q.includes('उद्या') || q.includes('उद्याचे') || q.includes('उद्याचा') || q.includes('tomorrow')) {
+      subIntent = 'tomorrow';
+    } else if (q.includes('पाऊस') || q.includes('पावसाची') || q.includes('पावसाचा') || q.includes('rain')) {
+      subIntent = 'rain';
+    } else if (q.includes('तापमान') || q.includes('उष्णता') || q.includes('थंडी') || q.includes('ऊन') || q.includes('temperature') || q.includes('heat') || q.includes('cold')) {
+      subIntent = 'temperature';
+    } else if (q.includes('पिक') || q.includes('पिकावर') || q.includes('पिकासाठी') || q.includes('crop')) {
+      subIntent = 'crops';
+    }
+    return {
+      type: 'weather',
+      subIntent,
+    };
+  }
+
   // 2. Extract Worker Entity (Flexible matching on first name, last name, or full name)
   let matchedWorker = null;
   if (context.workerBalances && context.workerBalances.length > 0) {
@@ -503,6 +533,15 @@ function detectIntent(rawQuery, context) {
 function generateDynamicShortcuts(context, currentIntent) {
   const shortcuts = [];
 
+  if (currentIntent === 'weather') {
+    shortcuts.push('🌧️ आज पाऊस पडणार आहे का?');
+    shortcuts.push('📅 उद्याचे हवामान कसे असेल?');
+    shortcuts.push('🌿 आज फवारणी करावी का?');
+    shortcuts.push('💰 एकूण शेती खर्च किती?');
+    shortcuts.push('👷 मजुरांची बाकी मजुरी');
+    return shortcuts;
+  }
+
   // Top dynamic suggestions based on real database entries
   if (context.workersWithPending && context.workersWithPending.length > 0) {
     const topWorker = context.workersWithPending[0];
@@ -514,7 +553,8 @@ function generateDynamicShortcuts(context, currentIntent) {
     shortcuts.push(`${topCrop} पिकाचा खर्च व नफा`);
   }
 
-  // Standard high-value financial shortcuts
+  // Standard high-value financial & weather shortcuts
+  shortcuts.push('🌦️ आजचा हवामान अंदाज');
   if (currentIntent !== 'crop_expense') {
     shortcuts.push('💰 एकूण शेती खर्च किती?');
   }
@@ -534,7 +574,19 @@ function generateDynamicShortcuts(context, currentIntent) {
 /**
  * Process any natural language Marathi query and generate database-grounded response
  */
-async function processFarmerQuery(farmerId, rawQuery, farmerUser) {
+async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg5 = {}) {
+  // Gracefully handle either (farmerId, rawQuery, farmerUser, options)
+  // or (farmerId, rawQuery, farmerUser, weatherContext, options)
+  let options = {};
+  let preloadedWeather = null;
+  if (arg4 && arg4.activeLocation) {
+    preloadedWeather = arg4;
+    options = arg5 || {};
+  } else if (arg4 && typeof arg4 === 'object') {
+    options = arg4;
+    preloadedWeather = arg4.weatherContext || null;
+  }
+
   const query = (rawQuery || '').trim();
   const context = await getFarmerDatabaseContext(farmerId);
 
@@ -552,6 +604,54 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser) {
   const shortcutNotice = `\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे शॉर्टकट आहेत. आपण कोणताही शेतीविषयक प्रश्न आपल्या स्वतःच्या भाषेत टाईप करून किंवा बोलून विचारू शकता.*`;
 
   switch (intent.type) {
+    // ----------------------------------------------------
+    // CASE 0: WEATHER FORECAST (हवामान अंदाज व शेती सल्ला)
+    // ----------------------------------------------------
+    case 'weather': {
+      let wContext = preloadedWeather || options?.weatherContext;
+      if (!wContext) {
+        try {
+          wContext = await getFarmerWeatherContext(farmerId, {
+            locationId: options?.locationId,
+            alertLocationMode: options?.alertLocationMode,
+            refresh: false,
+          });
+        } catch (err) {
+          console.warn('[MarathiAssistant] Failed to fetch weather context:', err.message);
+        }
+      }
+
+      if (wContext) {
+        reply = formatWeatherExplanationMarathi(wContext, intent.subIntent || 'general');
+
+        // Natural speech text for voice synthesis
+        const locName = wContext.activeLocation?.displayName || wContext.activeLocation?.name || farmName;
+        const cur = wContext.current || {};
+        const daily = wContext.daily || {};
+        const temp = cur.temperature !== undefined ? `${Math.round(cur.temperature)} अंश सेल्सिअस` : '';
+        const rainProb = cur.precipitationProbability !== undefined ? `${cur.precipitationProbability}%` : (daily.precipitationProbabilityMax?.[0] !== undefined ? `${daily.precipitationProbabilityMax[0]}%` : 'कमी');
+
+        if (intent.subIntent === 'spray') {
+          const wind = cur.windSpeed ? `${Math.round(cur.windSpeed)} किमी प्रति तास` : '';
+          speechText = `${locName} येथे सध्या तापमान ${temp} आणि वाऱ्याचा वेग ${wind} आहे. पावसाची शक्यता ${rainProb} आहे. कृपया हवामान पाहूनच फवारणीचा निर्णय घ्यावा.`;
+        } else if (intent.subIntent === 'tomorrow') {
+          const tomRain = daily.precipitationProbabilityMax?.[1] !== undefined ? `${daily.precipitationProbabilityMax[1]}%` : rainProb;
+          speechText = `${locName} येथे उद्या पावसाची शक्यता ${tomRain} राहण्याचा अंदाज आहे.`;
+        } else if (intent.subIntent === 'rain') {
+          speechText = `${locName} येथे पावसाची शक्यता ${rainProb} आहे.`;
+        } else if (intent.subIntent === 'temperature') {
+          speechText = `${locName} येथे सध्या तापमान ${temp} आहे.`;
+        } else {
+          speechText = `${locName} येथील हवामान अंदाज: सध्या तापमान ${temp} असून पावसाची शक्यता ${rainProb} आहे.`;
+        }
+      } else {
+        reply = `⚠️ **हवामान अंदाज मिळवण्यात अडचण:**\n\nसध्या आपल्या शेताचे हवामान अपडेट उपलब्ध होऊ शकले नाही. कृपया 'Weather Dashboard' तपासा किंवा इंटरनेट कनेक्शन व जीपीएस लोकेशन तपासून पुन्हा प्रयत्न करा.\n`;
+        speechText = 'सध्या आपल्या शेताचे हवामान अंदाज उपलब्ध होऊ शकले नाही.';
+      }
+
+      reply += shortcutNotice;
+      break;
+    }
     // ----------------------------------------------------
     // CASE 1: 360° CROP FINANCIAL LEDGER (संपूर्ण पीक हिशोब)
     // ----------------------------------------------------

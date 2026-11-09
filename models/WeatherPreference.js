@@ -1,5 +1,22 @@
 const mongoose = require('mongoose');
 
+const thresholdSubSchema = new mongoose.Schema(
+  {
+    rainAlert: { type: Boolean, default: true },
+    rainProbThreshold: { type: Number, default: 60, min: 10, max: 100 },
+    rainThresholdMm: { type: Number, default: 15, min: 1, max: 200 },
+    windAlert: { type: Boolean, default: true },
+    windThresholdKmh: { type: Number, default: 35, min: 10, max: 120 },
+    tempHighAlert: { type: Boolean, default: true },
+    tempHighThresholdC: { type: Number, default: 38, min: 25, max: 55 },
+    tempLowAlert: { type: Boolean, default: true },
+    tempLowThresholdC: { type: Number, default: 12, min: 0, max: 25 },
+    severeWeatherAlert: { type: Boolean, default: true },
+    hailAlert: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
 const weatherPreferenceSchema = new mongoose.Schema(
   {
     farmer: {
@@ -8,6 +25,12 @@ const weatherPreferenceSchema = new mongoose.Schema(
       required: [true, 'Farmer reference is required'],
       unique: true,
       index: true,
+    },
+    // Alert Location Mode: 'farm' (My Farm only), 'current' (Current GPS only), 'both' (Both Locations)
+    alertLocationMode: {
+      type: String,
+      enum: ['farm', 'current', 'both'],
+      default: 'farm',
     },
     preferredLocation: {
       type: mongoose.Schema.Types.ObjectId,
@@ -19,65 +42,91 @@ const weatherPreferenceSchema = new mongoose.Schema(
       enum: ['mr', 'en'],
       default: 'mr',
     },
-    rainAlert: {
-      type: Boolean,
-      default: true,
+    // Last saved Current Device Location GPS
+    currentLocation: {
+      latitude: { type: Number, default: null },
+      longitude: { type: Number, default: null },
+      name: { type: String, default: '' },
+      updatedAt: { type: Date, default: null },
     },
-    rainProbThreshold: {
-      type: Number,
-      default: 60, // percentage 0-100
-      min: 10,
-      max: 100,
+    // Preset modes: 'normal', 'sensitive', 'custom'
+    farmPreset: {
+      type: String,
+      enum: ['normal', 'sensitive', 'custom'],
+      default: 'normal',
     },
-    rainThresholdMm: {
-      type: Number,
-      default: 15, // mm in 24 hours
-      min: 1,
-      max: 200,
+    currentPreset: {
+      type: String,
+      enum: ['normal', 'sensitive', 'custom'],
+      default: 'normal',
     },
-    windAlert: {
-      type: Boolean,
-      default: true,
+    // Independent thresholds for Farm Location
+    farmThresholds: {
+      type: thresholdSubSchema,
+      default: () => ({}),
     },
-    windThresholdKmh: {
-      type: Number,
-      default: 35, // km/h
-      min: 15,
-      max: 120,
+    // Independent thresholds for Current Device Location
+    currentThresholds: {
+      type: thresholdSubSchema,
+      default: () => ({}),
     },
-    tempHighAlert: {
-      type: Boolean,
-      default: true,
-    },
-    tempHighThresholdC: {
-      type: Number,
-      default: 38, // °C
-      min: 25,
-      max: 55,
-    },
-    tempLowAlert: {
-      type: Boolean,
-      default: true,
-    },
-    tempLowThresholdC: {
-      type: Number,
-      default: 12, // °C
-      min: 0,
-      max: 25,
-    },
-    severeWeatherAlert: {
-      type: Boolean,
-      default: true,
-    },
+    // Notification Channels
     browserNotifications: {
       type: Boolean,
-      default: false,
+      default: true,
     },
+    emailNotifications: {
+      type: Boolean,
+      default: true,
+    },
+    smsNotifications: {
+      type: Boolean,
+      default: true,
+    },
+    // Monitoring timestamps
+    lastWeatherCheck: {
+      type: Date,
+      default: null,
+    },
+    lastFarmWeatherCheck: {
+      type: Date,
+      default: null,
+    },
+    lastCurrentWeatherCheck: {
+      type: Date,
+      default: null,
+    },
+    // Legacy top-level compatibility fields
+    rainAlert: { type: Boolean, default: true },
+    rainProbThreshold: { type: Number, default: 60 },
+    rainThresholdMm: { type: Number, default: 15 },
+    windAlert: { type: Boolean, default: true },
+    windThresholdKmh: { type: Number, default: 35 },
+    tempHighAlert: { type: Boolean, default: true },
+    tempHighThresholdC: { type: Number, default: 38 },
+    tempLowAlert: { type: Boolean, default: true },
+    tempLowThresholdC: { type: Number, default: 12 },
+    severeWeatherAlert: { type: Boolean, default: true },
   },
   {
     timestamps: true,
   }
 );
 
-module.exports = mongoose.model('WeatherPreference', weatherPreferenceSchema);
+// Pre-save hook: keep legacy top-level fields synchronized with farmThresholds
+weatherPreferenceSchema.pre('save', function () {
+  if (this.farmThresholds) {
+    this.rainAlert = this.farmThresholds.rainAlert;
+    this.rainProbThreshold = this.farmThresholds.rainProbThreshold;
+    this.rainThresholdMm = this.farmThresholds.rainThresholdMm;
+    this.windAlert = this.farmThresholds.windAlert;
+    this.windThresholdKmh = this.farmThresholds.windThresholdKmh;
+    this.tempHighAlert = this.farmThresholds.tempHighAlert;
+    this.tempHighThresholdC = this.farmThresholds.tempHighThresholdC;
+    this.tempLowAlert = this.farmThresholds.tempLowAlert;
+    this.tempLowThresholdC = this.farmThresholds.tempLowThresholdC;
+    this.severeWeatherAlert = this.farmThresholds.severeWeatherAlert;
+  }
+});
 
+module.exports = mongoose.model('WeatherPreference', weatherPreferenceSchema);

@@ -116,6 +116,24 @@ const MCP_TOOL_DEFINITIONS = [
       required: [],
     },
   },
+  {
+    name: 'get_weather_and_forecast',
+    description: 'Fetch the real-time weather and forecast data for the authenticated farmer\'s farm or current location. Returns current temperature, humidity, wind speed and direction, rain probability, expected rainfall, weather conditions, today\'s and tomorrow\'s forecast, 7-day forecast, hourly forecast, active weather alerts, and crop weather suitability. ALWAYS invoke this tool when the user asks any question about weather ("हवामान"), "हा अंदाज" (this forecast), rain ("पाऊस"), temperature ("तापमान"), wind ("वारा"), spraying conditions ("फवारणी"), storms, or crop weather impact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        locationType: {
+          type: 'string',
+          description: 'Optional: "farm" for registered farm plot, or "current" for device GPS location.',
+        },
+        timeframe: {
+          type: 'string',
+          description: 'Optional timeframe: "current", "today", "tomorrow", "week", or "all".',
+        },
+      },
+      required: [],
+    },
+  },
 ];
 
 /**
@@ -479,6 +497,15 @@ async function getFarmerProfile(farmerId) {
   };
 }
 
+async function getWeatherAndForecast(farmerId, args = {}) {
+  const { getFarmerWeatherContext } = require('./weatherService');
+  try {
+    return await getFarmerWeatherContext(farmerId, args);
+  } catch (err) {
+    return { error: `Could not retrieve weather: ${err.message}` };
+  }
+}
+
 /**
  * Dispatch tool execution by name with farmer-wise isolation
  */
@@ -508,6 +535,9 @@ async function executeTool(toolName, args, farmerId) {
     case 'get_farmer_profile':
       return await getFarmerProfile(farmerId);
 
+    case 'get_weather_and_forecast':
+      return await getWeatherAndForecast(farmerId, args);
+
     default:
       return { error: `Unknown tool name: ${toolName}` };
   }
@@ -524,4 +554,5 @@ module.exports = {
   getWorkersDirectory,
   getRecentTransactions,
   getFarmerProfile,
+  getWeatherAndForecast,
 };

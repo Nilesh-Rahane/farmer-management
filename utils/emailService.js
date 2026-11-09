@@ -503,10 +503,130 @@ const resendWelcomeEmail = async (userIdOrEmail, options = {}) => {
   return await sendWelcomeEmail(user, options);
 };
 
+/**
+ * Builds HTML template for Weather Alert Email
+ */
+const buildWeatherAlertEmailTemplate = (farmer, alertData, locationName, isMarathi = true) => {
+  const isSevere = alertData.severity === 'severe';
+  const headerColor = isSevere ? '#dc2626' : '#15803d';
+  const severityBadgeBg = isSevere ? '#fee2e2' : '#fef3c7';
+  const severityBadgeText = isSevere ? '#b91c1c' : '#92400e';
+  const severityLabel = isMarathi
+    ? (isSevere ? 'अतिदक्षतेचा इशारा (Severe Alert)' : 'हवामान इशारा (Weather Warning)')
+    : (isSevere ? 'Severe Alert' : 'Weather Warning');
+
+  const loc = locationName || (isMarathi ? 'आपले शेत' : 'Your Farm');
+  const title = isMarathi ? alertData.titleMr : alertData.titleEn;
+  const message = isMarathi ? alertData.messageMr : alertData.messageEn;
+  const precaution = isMarathi ? alertData.precautionMr : alertData.precautionEn;
+  const dateStr = new Date().toLocaleString(isMarathi ? 'mr-IN' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  return `
+    <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.06);">
+      <div style="background: ${headerColor}; padding: 22px 24px; color: #ffffff;">
+        <h2 style="margin: 0 0 6px 0; font-size: 20px; font-weight: 700;">${isMarathi ? '🌾 फार्म लेजर – हवामान इशारा' : '🌾 Farm Ledger – Weather Alert'}</h2>
+        <p style="margin: 0; font-size: 13px; opacity: 0.95;">${isMarathi ? 'स्मार्ट शेती हवामान पूर्वसूचना' : 'Smart Agricultural Weather Warning'}</p>
+      </div>
+      
+      <div style="padding: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <span style="display: inline-block; background: ${severityBadgeBg}; color: ${severityBadgeText}; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;">
+            ${severityLabel}
+          </span>
+          <span style="font-size: 12px; color: #64748b;">${dateStr}</span>
+        </div>
+
+        <div style="background: #f8fafc; border-left: 4px solid ${headerColor}; padding: 14px 16px; border-radius: 6px; margin-bottom: 18px;">
+          <h3 style="margin: 0 0 6px 0; font-size: 17px; color: #0f172a;">${title}</h3>
+          <p style="margin: 0; font-size: 13px; color: #334155; font-weight: 600;">
+            📍 ${isMarathi ? 'स्थान' : 'Location'}: ${loc}
+          </p>
+        </div>
+
+        <div style="margin-bottom: 18px;">
+          <h4 style="margin: 0 0 8px 0; font-size: 14px; color: #1e293b;">${isMarathi ? 'हवामान तपशील' : 'Weather Condition'}:</h4>
+          <p style="margin: 0; font-size: 14px; color: #475569; line-height: 1.6;">${message}</p>
+        </div>
+
+        ${precaution ? `
+        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 14px 16px; margin-bottom: 22px;">
+          <h4 style="margin: 0 0 6px 0; font-size: 13px; color: #065f46; font-weight: 700;">
+            🛡️ ${isMarathi ? 'शेतीसाठी महत्त्वाची खबरदारी' : 'Recommended Farm Precautions'}:
+          </h4>
+          <p style="margin: 0; font-size: 13px; color: #047857; line-height: 1.5;">${precaution}</p>
+        </div>
+        ` : ''}
+
+        <div style="text-align: center; margin-top: 24px; padding-top: 18px; border-top: 1px solid #f1f5f9;">
+          <a href="https://farmledger.com/#weather" style="display: inline-block; background: #15803d; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 10px 22px; border-radius: 8px;">
+            ${isMarathi ? 'तपशीलवार अंदाज पहा' : 'View Full Forecast'}
+          </a>
+        </div>
+      </div>
+      
+      <div style="background: #f8fafc; padding: 14px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0;">
+        ${isMarathi ? 'हा संदेश आपल्या शेतजमिनीच्या सुरक्षिततेसाठी स्वयंचलित प्रणालीद्वारे पाठवला आहे.' : 'Automated message dispatched by Farm Ledger for your agricultural safety.'}
+      </div>
+    </div>
+  `;
+};
+
+/**
+ * Sends a Weather Alert email to the farmer
+ */
+const sendWeatherAlertEmail = async (farmer, alertData, locationName, isMarathi = true) => {
+  const email = (farmer && farmer.email ? String(farmer.email).trim() : '');
+  if (!email) {
+    return { success: false, skipped: true, reason: 'Farmer has no email registered' };
+  }
+
+  const isSevere = alertData.severity === 'severe';
+  const subjectPrefix = isSevere
+    ? (isMarathi ? '⚠️ [अतिदक्षतेचा इशारा] ' : '⚠️ [Severe Alert] ')
+    : (isMarathi ? '🌧️ [हवामान पूर्वसूचना] ' : '🌧️ [Weather Warning] ');
+  const subject = `${subjectPrefix}${isMarathi ? alertData.titleMr : alertData.titleEn} (${locationName})`;
+
+  const smtpConfig = getSmtpConfig();
+  if (!smtpConfig.isConfigured) {
+    console.log(`[EmailService:MOCK] Weather Alert Email to ${maskEmail(email)}: "${subject}"`);
+    return {
+      success: true,
+      mock: true,
+      email: maskEmail(email),
+      subject,
+      dispatchedAt: new Date().toISOString(),
+    };
+  }
+
+  try {
+    const transporter = createTransporter();
+    const fromAddress = process.env.EMAIL_FROM || `"Farm Ledger" <${smtpConfig.user}>`;
+    const html = buildWeatherAlertEmailTemplate(farmer, alertData, locationName, isMarathi);
+
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject,
+      html,
+    });
+
+    console.log(`[EmailService] Weather alert email sent to ${maskEmail(email)} (ID: ${info.messageId})`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.warn(`[EmailService] Failed to send weather alert email to ${maskEmail(email)}:`, err.message);
+    return { success: false, error: err.message };
+  }
+};
+
 module.exports = {
   sendWelcomeEmail,
   resendWelcomeEmail,
   buildWelcomeEmailTemplate,
+  buildWeatherAlertEmailTemplate,
+  sendWeatherAlertEmail,
   createTransporter,
   verifyTransporter,
   getSmtpStatus,

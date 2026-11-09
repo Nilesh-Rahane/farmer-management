@@ -13,6 +13,7 @@ const {
   generateSmartAlerts,
   generateCropAdvisories,
   MAHARASHTRA_DISTRICTS,
+  resolveFarmerLocation,
 } = require('../utils/weatherService');
 const {
   getVapidPublicKey,
@@ -26,76 +27,6 @@ const { requireFarmer } = require('../middleware/roles');
 
 // STRICT SECURITY: Apply JWT auth and Farmer role requirement to ALL weather endpoints
 router.use(protect, requireFarmer);
-
-/**
- * Helper: Find or initialize default farm location for the authenticated farmer
- */
-async function resolveFarmerLocation(farmerUser, specificLocationId = null) {
-  const farmerId = farmerUser._id;
-
-  // 1. If a specific farm location ID was requested, verify ownership
-  if (specificLocationId) {
-    const specific = await FarmLocation.findOne({ _id: specificLocationId, farmer: farmerId });
-    if (specific) return specific;
-  }
-
-  // 2. Check for farmer's default saved farm location
-  const defaultLoc = await FarmLocation.findOne({ farmer: farmerId, isDefault: true });
-  if (defaultLoc) return defaultLoc;
-
-  // 3. Check for any saved farm location
-  const anyLoc = await FarmLocation.findOne({ farmer: farmerId }).sort({ createdAt: -1 });
-  if (anyLoc) return anyLoc;
-
-  // 4. Initialize from Farmer profile metadata (farmLocation / farmName)
-  const profileLocationStr = farmerUser.farmLocation || '';
-  const farmName = farmerUser.farmName || 'Main Farm';
-
-  let initialLat = 19.9267; // Default: Vaijapur, Chhatrapati Sambhajinagar
-  let initialLon = 74.7275;
-  let state = 'Maharashtra';
-  let district = 'Chhatrapati Sambhajinagar';
-  let taluka = 'Vaijapur';
-  let village = 'Vaijapur';
-
-  if (profileLocationStr) {
-    // Attempt to match district / taluka from user profile string
-    const lower = profileLocationStr.toLowerCase();
-    for (const dist of MAHARASHTRA_DISTRICTS) {
-      if (lower.includes(dist.name.toLowerCase())) {
-        district = dist.name;
-        state = dist.name.includes('Haryana') ? 'Haryana' : 'Maharashtra';
-        initialLat = dist.lat;
-        initialLon = dist.lon;
-        for (const tal of dist.talukas) {
-          if (lower.includes(tal.name.toLowerCase())) {
-            taluka = tal.name;
-            village = tal.name;
-            initialLat = tal.lat;
-            initialLon = tal.lon;
-            break;
-          }
-        }
-        break;
-      }
-    }
-  }
-
-  const created = await FarmLocation.create({
-    farmer: farmerId,
-    farmName,
-    state,
-    district,
-    taluka,
-    village,
-    latitude: initialLat,
-    longitude: initialLon,
-    source: 'geocoded',
-    isDefault: true,
-  });
-
-  return created;
-}
 
 /**
  * GET /api/farmer/weather
@@ -113,15 +44,6 @@ router.get('/', async (req, res, next) => {
     // Fetch real weather data from Open-Meteo
     const weatherData = await fetchWeatherData(farmLocation.latitude, farmLocation.longitude, forceRefresh);
 
-    // Generate real-time alerts based on thresholds
-    const alerts = await generateSmartAlerts(weatherData, farmerId, farmLocation._id);
-
-    // Fetch farmer's active crops
-    const crops = await Crop.find({ farmer: farmerId }).sort({ status: 1, date: -1 });
-
-    // Generate crop-specific advisories
-    const cropAdvisories = generateCropAdvisories(weatherData, crops, farmLocation);
-
     // Fetch preferences
     let preferences = await WeatherPreference.findOne({ farmer: farmerId });
     if (!preferences) {
@@ -132,14 +54,62 @@ router.get('/', async (req, res, next) => {
       });
     }
 
+    const mode = preferences.alertLocationMode || 'farm';
+    const evalFarm = mode === 'farm' || mode === 'both';
+    const evalCurrent = mode === 'current' || mode === 'both';
+
+    let allAlerts = [];
+    if (evalFarm) {
+      const farmAlerts = await generateSmartAlerts(
+        weatherData,
+        farmerId,
+        farmLocation._id,
+        'farm',
+        farmLocation.village || farmLocation.farmName || 'शेत',
+        preferences.farmThresholds
+      );
+      allAlerts.push(...farmAlerts);
+    }
+
+    if (evalCurrent && preferences.currentLocation && preferences.currentLocation.latitude && preferences.currentLocation.longitude) {
+      try {
+        const currWeatherData = await fetchWeatherData(
+          preferences.currentLocation.latitude,
+          preferences.currentLocation.longitude,
+          forceRefresh
+        );
+        const currAlerts = await generateSmartAlerts(
+          currWeatherData,
+          farmerId,
+          null,
+          'current',
+          preferences.currentLocation.name || 'Current Location',
+          preferences.currentThresholds
+        );
+        allAlerts.push(...currAlerts);
+      } catch (cErr) {
+        console.warn('[Weather Route GET /] Current location weather evaluation warning:', cErr.message);
+      }
+    }
+
     // Count unread notifications
     const unreadCount = await WeatherAlert.countDocuments({ farmer: farmerId, isRead: false });
+
+    // Fetch registered crops and generate agricultural advisories safely
+    let crops = [];
+    let cropAdvisories = [];
+    try {
+      crops = await Crop.find({ farmer: farmerId });
+      cropAdvisories = generateCropAdvisories(crops, weatherData);
+    } catch (cropErr) {
+      console.warn('[Weather Route GET /] Crop advisories generation warning:', cropErr.message);
+    }
 
     return res.json({
       success: true,
       farmLocation,
       weather: weatherData,
-      alerts,
+      alerts: allAlerts,
       cropAdvisories,
       cropsCount: crops.length,
       preferences,
@@ -387,7 +357,7 @@ router.get('/preferences', async (req, res, next) => {
 
 /**
  * PUT /api/farmer/weather/preferences
- * Update farmer's alert preferences
+ * Update farmer's alert preferences with dual location, separate thresholds, and presets
  */
 router.put('/preferences', async (req, res, next) => {
   try {
@@ -399,6 +369,15 @@ router.put('/preferences', async (req, res, next) => {
 
     const {
       preferredLanguage,
+      alertLocationMode,
+      farmPreset,
+      currentPreset,
+      farmThresholds,
+      currentThresholds,
+      browserNotifications,
+      emailNotifications,
+      smsNotifications,
+      // Legacy top-level parameter support
       rainAlert,
       rainProbThreshold,
       rainThresholdMm,
@@ -409,25 +388,182 @@ router.put('/preferences', async (req, res, next) => {
       tempLowAlert,
       tempLowThresholdC,
       severeWeatherAlert,
-      browserNotifications,
+      hailAlert,
     } = req.body;
 
-    if (preferredLanguage) pref.preferredLanguage = preferredLanguage;
-    if (rainAlert !== undefined) pref.rainAlert = !!rainAlert;
-    if (rainProbThreshold !== undefined) pref.rainProbThreshold = Number(rainProbThreshold);
-    if (rainThresholdMm !== undefined) pref.rainThresholdMm = Number(rainThresholdMm);
-    if (windAlert !== undefined) pref.windAlert = !!windAlert;
-    if (windThresholdKmh !== undefined) pref.windThresholdKmh = Number(windThresholdKmh);
-    if (tempHighAlert !== undefined) pref.tempHighAlert = !!tempHighAlert;
-    if (tempHighThresholdC !== undefined) pref.tempHighThresholdC = Number(tempHighThresholdC);
-    if (tempLowAlert !== undefined) pref.tempLowAlert = !!tempLowAlert;
-    if (tempLowThresholdC !== undefined) pref.tempLowThresholdC = Number(tempLowThresholdC);
-    if (severeWeatherAlert !== undefined) pref.severeWeatherAlert = !!severeWeatherAlert;
+    if (preferredLanguage && ['mr', 'en'].includes(preferredLanguage)) {
+      pref.preferredLanguage = preferredLanguage;
+    }
+
+    if (alertLocationMode && ['farm', 'current', 'both'].includes(alertLocationMode)) {
+      pref.alertLocationMode = alertLocationMode;
+    }
+
+    if (farmPreset && ['normal', 'sensitive', 'custom'].includes(farmPreset)) {
+      pref.farmPreset = farmPreset;
+    }
+
+    if (currentPreset && ['normal', 'sensitive', 'custom'].includes(currentPreset)) {
+      pref.currentPreset = currentPreset;
+    }
+
     if (browserNotifications !== undefined) pref.browserNotifications = !!browserNotifications;
+    if (emailNotifications !== undefined) pref.emailNotifications = !!emailNotifications;
+    if (smsNotifications !== undefined) pref.smsNotifications = !!smsNotifications;
+
+    // Helper to validate and sanitize a threshold block
+    const sanitizeThresholds = (input, current) => {
+      const target = current ? (current.toObject ? current.toObject() : { ...current }) : {};
+      if (!input || typeof input !== 'object') return target;
+
+      if (input.rainAlert !== undefined) target.rainAlert = !!input.rainAlert;
+      if (input.rainProbThreshold !== undefined) {
+        target.rainProbThreshold = Math.max(10, Math.min(100, Number(input.rainProbThreshold) || 60));
+      }
+      if (input.rainThresholdMm !== undefined) {
+        target.rainThresholdMm = Math.max(1, Math.min(200, Number(input.rainThresholdMm) || 15));
+      }
+      if (input.windAlert !== undefined) target.windAlert = !!input.windAlert;
+      if (input.windThresholdKmh !== undefined) {
+        target.windThresholdKmh = Math.max(10, Math.min(120, Number(input.windThresholdKmh) || 35));
+      }
+      if (input.tempHighAlert !== undefined) target.tempHighAlert = !!input.tempHighAlert;
+      if (input.tempHighThresholdC !== undefined) {
+        target.tempHighThresholdC = Math.max(25, Math.min(55, Number(input.tempHighThresholdC) || 38));
+      }
+      if (input.tempLowAlert !== undefined) target.tempLowAlert = !!input.tempLowAlert;
+      if (input.tempLowThresholdC !== undefined) {
+        target.tempLowThresholdC = Math.max(0, Math.min(25, Number(input.tempLowThresholdC) || 12));
+      }
+      if (input.severeWeatherAlert !== undefined) target.severeWeatherAlert = !!input.severeWeatherAlert;
+      if (input.hailAlert !== undefined) target.hailAlert = !!input.hailAlert;
+
+      return target;
+    };
+
+    if (farmThresholds) {
+      pref.farmThresholds = sanitizeThresholds(farmThresholds, pref.farmThresholds);
+    } else if (rainProbThreshold !== undefined || windThresholdKmh !== undefined) {
+      pref.farmThresholds = sanitizeThresholds(req.body, pref.farmThresholds);
+    }
+
+    if (currentThresholds) {
+      pref.currentThresholds = sanitizeThresholds(currentThresholds, pref.currentThresholds);
+    }
 
     await pref.save();
 
     return res.json({ success: true, preferences: pref });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/farmer/weather/current-location
+ * Save or refresh the farmer's current GPS coordinates & location name
+ */
+router.post('/current-location', async (req, res, next) => {
+  try {
+    const farmerId = req.user._id;
+    const { latitude, longitude, name } = req.body;
+
+    const lat = Number(latitude);
+    const lon = Number(longitude);
+
+    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid GPS coordinates provided. Latitude must be between -90 and 90, Longitude between -180 and 180.',
+      });
+    }
+
+    let locationName = name ? String(name).trim() : '';
+    if (!locationName) {
+      try {
+        const geo = await reverseGeocodeCoordinates(lat, lon);
+        locationName = [geo.village, geo.taluka, geo.district].filter(Boolean).join(', ');
+      } catch (_) {
+        locationName = `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+      }
+    }
+
+    let pref = await WeatherPreference.findOne({ farmer: farmerId });
+    if (!pref) {
+      pref = new WeatherPreference({ farmer: farmerId });
+    }
+
+    pref.currentLocation = {
+      latitude: lat,
+      longitude: lon,
+      name: locationName,
+      updatedAt: new Date(),
+    };
+
+    await pref.save();
+
+    return res.json({
+      success: true,
+      message: 'Current device location saved successfully',
+      currentLocation: pref.currentLocation,
+      preferences: pref,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/farmer/weather/reset-preferences
+ * Reset alert thresholds and presets to sensible defaults
+ */
+router.post('/reset-preferences', async (req, res, next) => {
+  try {
+    const farmerId = req.user._id;
+    let pref = await WeatherPreference.findOne({ farmer: farmerId });
+    if (!pref) {
+      pref = new WeatherPreference({ farmer: farmerId });
+    }
+
+    pref.alertLocationMode = 'farm';
+    pref.farmPreset = 'normal';
+    pref.currentPreset = 'normal';
+
+    pref.farmThresholds = {
+      rainAlert: true,
+      rainProbThreshold: 60,
+      rainThresholdMm: 15,
+      windAlert: true,
+      windThresholdKmh: 35,
+      tempHighAlert: true,
+      tempHighThresholdC: 38,
+      tempLowAlert: true,
+      tempLowThresholdC: 12,
+      severeWeatherAlert: true,
+      hailAlert: true,
+    };
+
+    pref.currentThresholds = {
+      rainAlert: true,
+      rainProbThreshold: 70,
+      rainThresholdMm: 20,
+      windAlert: true,
+      windThresholdKmh: 40,
+      tempHighAlert: true,
+      tempHighThresholdC: 40,
+      tempLowAlert: true,
+      tempLowThresholdC: 10,
+      severeWeatherAlert: true,
+      hailAlert: true,
+    };
+
+    await pref.save();
+
+    return res.json({
+      success: true,
+      message: 'Weather alert preferences reset to defaults successfully',
+      preferences: pref,
+    });
   } catch (err) {
     next(err);
   }

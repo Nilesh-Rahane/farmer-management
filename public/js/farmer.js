@@ -4832,6 +4832,68 @@ const FarmerDashboard = (() => {
   let weatherPreferences = null;
   let currentCropFilter = 'all';
 
+  // Dual Location Weather Alert State
+  let activeAlertLocationMode = 'both'; // 'farm' | 'current' | 'both'
+  let activeSettingsTab = 'farm'; // 'farm' | 'current'
+  let farmPreset = 'normal'; // 'normal' | 'sensitive' | 'custom'
+  let currentPreset = 'normal'; // 'normal' | 'sensitive' | 'custom'
+  let farmThresholds = {
+    rainAlert: true,
+    rainProbThreshold: 60,
+    rainThresholdMm: 15,
+    windAlert: true,
+    windThresholdKmh: 35,
+    tempHighAlert: true,
+    tempHighThresholdC: 38,
+    tempLowAlert: true,
+    tempLowThresholdC: 12,
+    severeWeatherAlert: true,
+    hailAlert: true,
+  };
+  let currentThresholds = {
+    rainAlert: true,
+    rainProbThreshold: 60,
+    rainThresholdMm: 15,
+    windAlert: true,
+    windThresholdKmh: 35,
+    tempHighAlert: true,
+    tempHighThresholdC: 38,
+    tempLowAlert: true,
+    tempLowThresholdC: 12,
+    severeWeatherAlert: true,
+    hailAlert: true,
+  };
+  let savedCurrentLocation = null;
+
+  const PRESET_DEFINITIONS = {
+    normal: {
+      rainAlert: true,
+      rainProbThreshold: 60,
+      rainThresholdMm: 15,
+      windAlert: true,
+      windThresholdKmh: 35,
+      tempHighAlert: true,
+      tempHighThresholdC: 38,
+      tempLowAlert: true,
+      tempLowThresholdC: 12,
+      severeWeatherAlert: true,
+      hailAlert: true,
+    },
+    sensitive: {
+      rainAlert: true,
+      rainProbThreshold: 40,
+      rainThresholdMm: 10,
+      windAlert: true,
+      windThresholdKmh: 25,
+      tempHighAlert: true,
+      tempHighThresholdC: 35,
+      tempLowAlert: true,
+      tempLowThresholdC: 15,
+      severeWeatherAlert: true,
+      hailAlert: true,
+    },
+  };
+
   const MAHARASHTRA_DISTRICTS_DATA = [
     {
       name: 'Chhatrapati Sambhajinagar',
@@ -5074,6 +5136,11 @@ const FarmerDashboard = (() => {
       }
     } catch (err) {
       console.error('[Weather Module] Load error:', err);
+      const locNameEl = document.getElementById('weather-location-name');
+      if (locNameEl && locNameEl.textContent === 'Loading location...') {
+        const isMr = window.I18n && I18n.getLanguage() === 'mr';
+        locNameEl.textContent = isMr ? 'हवामान माहिती लोड होऊ शकली नाही' : 'Location unavailable';
+      }
       const staleBanner = document.getElementById('weather-stale-banner');
       if (staleBanner) {
         staleBanner.style.display = 'flex';
@@ -5148,6 +5215,9 @@ const FarmerDashboard = (() => {
 
     // Load and populate farm locations select
     loadFarmLocationsDropdown(loc._id);
+
+    // Dual Location Monitoring Status Card
+    renderDualLocationBanner(data);
 
     // 2. Active Alerts Section
     renderActiveAlerts(alerts, isMr);
@@ -5993,6 +6063,492 @@ const FarmerDashboard = (() => {
   };
 
   /**
+   * Render Dual Location Monitoring Status Card on Farmer Weather Dashboard
+   */
+  const renderDualLocationBanner = (data) => {
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    const pref = data.preferences || weatherPreferences || {};
+    const mode = pref.alertLocationMode || activeAlertLocationMode || 'both';
+    const farmLoc = data.farmLocation || {};
+    const currLoc = pref.currentLocation || savedCurrentLocation || {};
+
+    const modeBadge = document.getElementById('dual-status-mode-badge');
+    if (modeBadge) {
+      if (mode === 'both') {
+        modeBadge.className = 'badge badge-success';
+        modeBadge.textContent = isMr ? 'दोन्ही ठिकाणे सक्रिय' : 'Both Locations Active';
+      } else if (mode === 'farm') {
+        modeBadge.className = 'badge badge-info';
+        modeBadge.textContent = isMr ? 'केवळ शेत सक्रिय' : 'Farm Location Only';
+      } else {
+        modeBadge.className = 'badge badge-primary';
+        modeBadge.textContent = isMr ? 'केवळ सध्याचे स्थान सक्रिय' : 'Current Location Only';
+      }
+    }
+
+    // Farm pill
+    const farmPill = document.getElementById('dual-status-pill-farm');
+    const farmName = document.getElementById('dual-farm-name');
+    const farmMeta = document.getElementById('dual-farm-meta');
+    const farmBadge = document.getElementById('dual-farm-preset-badge');
+    if (farmPill) {
+      farmPill.style.opacity = (mode === 'farm' || mode === 'both') ? '1' : '0.45';
+    }
+    if (farmName) {
+      const parts = [farmLoc.village, farmLoc.taluka, farmLoc.district].filter(Boolean);
+      farmName.textContent = farmLoc.farmName ? `${farmLoc.farmName} (${parts.join(', ')})` : (parts.join(', ') || 'My Farm Plot');
+    }
+    if (farmMeta) {
+      const coordsStr = farmLoc.latitude != null ? `Lat: ${Number(farmLoc.latitude).toFixed(3)}, Lon: ${Number(farmLoc.longitude).toFixed(3)}` : 'Coordinates unset';
+      farmMeta.textContent = `Active • ${coordsStr}`;
+    }
+    if (farmBadge) {
+      const p = pref.farmPreset || farmPreset || 'normal';
+      farmBadge.textContent = p.charAt(0).toUpperCase() + p.slice(1);
+      farmBadge.className = p === 'sensitive' ? 'badge badge-warning' : (p === 'custom' ? 'badge badge-primary' : 'badge badge-success');
+    }
+
+    // Current pill
+    const currPill = document.getElementById('dual-status-pill-current');
+    const currName = document.getElementById('dual-current-name');
+    const currMeta = document.getElementById('dual-current-meta');
+    const currBadge = document.getElementById('dual-current-preset-badge');
+    if (currPill) {
+      currPill.style.opacity = (mode === 'current' || mode === 'both') ? '1' : '0.45';
+    }
+    if (currLoc && currLoc.latitude != null) {
+      if (currName) currName.textContent = currLoc.name || (isMr ? 'सध्याचे स्थान' : 'Current Location');
+      if (currMeta) {
+        const d = currLoc.updatedAt ? new Date(currLoc.updatedAt) : null;
+        const timeStr = d ? d.toLocaleTimeString(isMr ? 'mr-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Saved';
+        currMeta.textContent = `Lat: ${Number(currLoc.latitude).toFixed(3)}, Lon: ${Number(currLoc.longitude).toFixed(3)} • ${timeStr}`;
+      }
+    } else {
+      if (currName) currName.textContent = isMr ? 'स्थान सेव्ह केलेले नाही' : 'Location Not Saved Yet';
+      if (currMeta) currMeta.textContent = isMr ? 'GPS स्थान सेव्ह करण्यासाठी बटण दाबा' : 'Click arrow to save current GPS';
+    }
+    if (currBadge) {
+      const p = pref.currentPreset || currentPreset || 'normal';
+      currBadge.textContent = p.charAt(0).toUpperCase() + p.slice(1);
+      currBadge.className = p === 'sensitive' ? 'badge badge-warning' : (p === 'custom' ? 'badge badge-primary' : 'badge badge-success');
+    }
+  };
+
+  /**
+   * Update modal and dashboard current location displays
+   */
+  const updateCurrentLocationDisplay = (loc) => {
+    if (!loc) return;
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    const modalName = document.getElementById('modal-current-loc-name');
+    const modalCoords = document.getElementById('modal-current-loc-coords');
+    if (modalName) modalName.textContent = loc.name || (isMr ? 'सध्याचे ठिकाण' : 'Current Location');
+    if (modalCoords && loc.latitude != null && loc.longitude != null) {
+      const d = loc.updatedAt ? new Date(loc.updatedAt) : new Date();
+      const timeStr = d.toLocaleTimeString(isMr ? 'mr-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' });
+      modalCoords.textContent = `Lat: ${Number(loc.latitude).toFixed(4)}, Lon: ${Number(loc.longitude).toFixed(4)} • Updated: ${timeStr}`;
+    }
+
+    const dualName = document.getElementById('dual-current-name');
+    const dualMeta = document.getElementById('dual-current-meta');
+    if (dualName) dualName.textContent = loc.name || (isMr ? 'सध्याचे स्थान' : 'Current Location');
+    if (dualMeta && loc.latitude != null && loc.longitude != null) {
+      const d = loc.updatedAt ? new Date(loc.updatedAt) : new Date();
+      const timeStr = d.toLocaleTimeString(isMr ? 'mr-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit' });
+      dualMeta.textContent = `Lat: ${Number(loc.latitude).toFixed(3)}, Lon: ${Number(loc.longitude).toFixed(3)} • ${timeStr}`;
+    }
+  };
+
+  /**
+   * Set Alert Location Mode ('farm', 'current', 'both')
+   */
+  const setAlertLocationMode = (mode) => {
+    if (!['farm', 'current', 'both'].includes(mode)) mode = 'both';
+    activeAlertLocationMode = mode;
+
+    const hiddenInput = document.getElementById('pref-alert-location-mode');
+    if (hiddenInput) hiddenInput.value = mode;
+
+    ['farm', 'current', 'both'].forEach((m) => {
+      const card = document.getElementById(`mode-card-${m}`);
+      if (card) {
+        if (m === mode) card.classList.add('active');
+        else card.classList.remove('active');
+      }
+    });
+
+    const locBox = document.getElementById('modal-current-loc-box');
+    if (locBox) {
+      locBox.style.display = (mode === 'current' || mode === 'both') ? 'flex' : 'none';
+    }
+
+    const tabsWrap = document.getElementById('dual-settings-tabs-wrap');
+    if (tabsWrap) {
+      tabsWrap.style.display = (mode === 'both') ? 'flex' : 'none';
+    }
+
+    if (mode === 'farm') {
+      setActiveSettingsTab('farm');
+    } else if (mode === 'current') {
+      setActiveSettingsTab('current');
+    } else {
+      setActiveSettingsTab(activeSettingsTab || 'farm');
+    }
+  };
+
+  /**
+   * Set Active Settings Tab ('farm' or 'current') in 'Both' mode
+   */
+  const setActiveSettingsTab = (tab) => {
+    if (!['farm', 'current'].includes(tab)) tab = 'farm';
+    activeSettingsTab = tab;
+
+    const btnFarm = document.getElementById('tab-btn-farm-settings');
+    const btnCurr = document.getElementById('tab-btn-current-settings');
+    if (btnFarm) btnFarm.classList.toggle('active', tab === 'farm');
+    if (btnCurr) btnCurr.classList.toggle('active', tab === 'current');
+
+    const indicator = document.getElementById('active-tab-indicator-badge');
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    if (indicator) {
+      if (tab === 'farm') {
+        indicator.className = 'badge badge-success';
+        indicator.textContent = isMr ? 'बदल करत आहे: शेत' : 'Editing: Farm';
+      } else {
+        indicator.className = 'badge badge-info';
+        indicator.textContent = isMr ? 'बदल करत आहे: सध्याचे ठिकाण' : 'Editing: Current Location';
+      }
+    }
+
+    renderActiveTabThresholds();
+  };
+
+  /**
+   * Render Active Tab's Threshold Values to Sliders, Inputs and Displays
+   */
+  const renderActiveTabThresholds = () => {
+    const t = activeSettingsTab === 'farm' ? farmThresholds : currentThresholds;
+    const currentActivePreset = activeSettingsTab === 'farm' ? farmPreset : currentPreset;
+
+    ['normal', 'sensitive', 'custom'].forEach((p) => {
+      const btn = document.getElementById(`preset-btn-${p}`);
+      if (btn) btn.classList.toggle('active', p === currentActivePreset);
+    });
+
+    // Rain Alert & Prob
+    const rainAlertSwitch = document.getElementById('pref-rain-alert');
+    if (rainAlertSwitch) rainAlertSwitch.checked = t.rainAlert !== false;
+    const rainProb = document.getElementById('pref-rain-prob');
+    const rainProbSlider = document.getElementById('pref-rain-prob-slider');
+    const rainProbDisplay = document.getElementById('pref-rain-prob-display');
+    const rainProbVal = t.rainProbThreshold ?? 60;
+    if (rainProb) rainProb.value = rainProbVal;
+    if (rainProbSlider) rainProbSlider.value = rainProbVal;
+    if (rainProbDisplay) rainProbDisplay.innerHTML = `${rainProbVal}<span class="slider-display-unit">%</span>`;
+
+    // Rain mm
+    const rainMm = document.getElementById('pref-rain-mm');
+    const rainMmSlider = document.getElementById('pref-rain-mm-slider');
+    const rainMmDisplay = document.getElementById('pref-rain-mm-display');
+    const rainMmVal = t.rainThresholdMm ?? 15;
+    if (rainMm) rainMm.value = rainMmVal;
+    if (rainMmSlider) rainMmSlider.value = rainMmVal;
+    if (rainMmDisplay) rainMmDisplay.innerHTML = `${rainMmVal}<span class="slider-display-unit">mm</span>`;
+
+    // Wind
+    const windAlertSwitch = document.getElementById('pref-wind-alert');
+    if (windAlertSwitch) windAlertSwitch.checked = t.windAlert !== false;
+    const windKmh = document.getElementById('pref-wind-kmh');
+    const windKmhSlider = document.getElementById('pref-wind-kmh-slider');
+    const windKmhDisplay = document.getElementById('pref-wind-kmh-display');
+    const windKmhVal = t.windThresholdKmh ?? 35;
+    if (windKmh) windKmh.value = windKmhVal;
+    if (windKmhSlider) windKmhSlider.value = windKmhVal;
+    if (windKmhDisplay) windKmhDisplay.innerHTML = `${windKmhVal}<span class="slider-display-unit">km/h</span>`;
+
+    // Temp High
+    const tempHighAlertSwitch = document.getElementById('pref-temp-high-alert');
+    if (tempHighAlertSwitch) tempHighAlertSwitch.checked = t.tempHighAlert !== false;
+    const tempHighC = document.getElementById('pref-temp-high-c');
+    const tempHighSlider = document.getElementById('pref-temp-high-slider');
+    const tempHighDisplay = document.getElementById('pref-temp-high-display');
+    const tempHighVal = t.tempHighThresholdC ?? 38;
+    if (tempHighC) tempHighC.value = tempHighVal;
+    if (tempHighSlider) tempHighSlider.value = tempHighVal;
+    if (tempHighDisplay) tempHighDisplay.innerHTML = `${tempHighVal}<span class="slider-display-unit">°C</span>`;
+
+    // Temp Low
+    const tempLowAlertSwitch = document.getElementById('pref-temp-low-alert');
+    if (tempLowAlertSwitch) tempLowAlertSwitch.checked = t.tempLowAlert !== false;
+    const tempLowC = document.getElementById('pref-temp-low-c');
+    const tempLowSlider = document.getElementById('pref-temp-low-slider');
+    const tempLowDisplay = document.getElementById('pref-temp-low-display');
+    const tempLowVal = t.tempLowThresholdC ?? 12;
+    if (tempLowC) tempLowC.value = tempLowVal;
+    if (tempLowSlider) tempLowSlider.value = tempLowVal;
+    if (tempLowDisplay) tempLowDisplay.innerHTML = `${tempLowVal}<span class="slider-display-unit">°C</span>`;
+
+    // Severe Storm & Hail
+    const severeSwitch = document.getElementById('pref-severe-alert');
+    if (severeSwitch) severeSwitch.checked = t.severeWeatherAlert !== false;
+    const hailSwitch = document.getElementById('pref-hail-alert');
+    if (hailSwitch) hailSwitch.checked = t.hailAlert !== false;
+
+    // Disabled card styling
+    updateCardDisabledState('card-pref-rain', t.rainAlert !== false);
+    updateCardDisabledState('card-pref-wind', t.windAlert !== false);
+    updateCardDisabledState('card-pref-temp-high', t.tempHighAlert !== false);
+    updateCardDisabledState('card-pref-temp-low', t.tempLowAlert !== false);
+  };
+
+  const updateCardDisabledState = (cardId, isEnabled) => {
+    const card = document.getElementById(cardId);
+    if (card) {
+      if (isEnabled) card.classList.remove('is-disabled');
+      else card.classList.add('is-disabled');
+    }
+  };
+
+  /**
+   * Apply sensitivity preset ('normal', 'sensitive', 'custom') to active tab
+   */
+  const applyPreset = (presetName) => {
+    if (!['normal', 'sensitive', 'custom'].includes(presetName)) return;
+
+    if (activeSettingsTab === 'farm') {
+      farmPreset = presetName;
+      if (presetName !== 'custom') {
+        farmThresholds = { ...PRESET_DEFINITIONS[presetName] };
+      }
+    } else {
+      currentPreset = presetName;
+      if (presetName !== 'custom') {
+        currentThresholds = { ...PRESET_DEFINITIONS[presetName] };
+      }
+    }
+    renderActiveTabThresholds();
+  };
+
+  /**
+   * Range Slider input handler
+   */
+  const onSliderChange = (param, value) => {
+    const num = Number(value);
+    const targetObj = activeSettingsTab === 'farm' ? farmThresholds : currentThresholds;
+    targetObj[param] = num;
+
+    if (activeSettingsTab === 'farm') farmPreset = 'custom';
+    else currentPreset = 'custom';
+
+    if (param === 'rainProbThreshold') {
+      const slider = document.getElementById('pref-rain-prob-slider');
+      if (slider) slider.value = num;
+      const el = document.getElementById('pref-rain-prob');
+      if (el) el.value = num;
+      const d = document.getElementById('pref-rain-prob-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">%</span>`;
+    } else if (param === 'rainThresholdMm') {
+      const slider = document.getElementById('pref-rain-mm-slider');
+      if (slider) slider.value = num;
+      const el = document.getElementById('pref-rain-mm');
+      if (el) el.value = num;
+      const d = document.getElementById('pref-rain-mm-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">mm</span>`;
+    } else if (param === 'windThresholdKmh') {
+      const slider = document.getElementById('pref-wind-kmh-slider');
+      if (slider) slider.value = num;
+      const el = document.getElementById('pref-wind-kmh');
+      if (el) el.value = num;
+      const d = document.getElementById('pref-wind-kmh-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">km/h</span>`;
+    } else if (param === 'tempHighThresholdC') {
+      const slider = document.getElementById('pref-temp-high-slider');
+      if (slider) slider.value = num;
+      const el = document.getElementById('pref-temp-high-c');
+      if (el) el.value = num;
+      const d = document.getElementById('pref-temp-high-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">°C</span>`;
+    } else if (param === 'tempLowThresholdC') {
+      const slider = document.getElementById('pref-temp-low-slider');
+      if (slider) slider.value = num;
+      const el = document.getElementById('pref-temp-low-c');
+      if (el) el.value = num;
+      const d = document.getElementById('pref-temp-low-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">°C</span>`;
+    }
+
+    ['normal', 'sensitive', 'custom'].forEach((p) => {
+      const btn = document.getElementById(`preset-btn-${p}`);
+      if (btn) btn.classList.toggle('active', p === 'custom');
+    });
+  };
+
+  /**
+   * Manual number input handler
+   */
+  const onManualNumberChange = (param, value) => {
+    let num = Number(value);
+    if (isNaN(num)) return;
+    const targetObj = activeSettingsTab === 'farm' ? farmThresholds : currentThresholds;
+    targetObj[param] = num;
+
+    if (activeSettingsTab === 'farm') farmPreset = 'custom';
+    else currentPreset = 'custom';
+
+    if (param === 'rainProbThreshold') {
+      const el = document.getElementById('pref-rain-prob-slider');
+      if (el) el.value = num;
+      const inp = document.getElementById('pref-rain-prob');
+      if (inp) inp.value = num;
+      const d = document.getElementById('pref-rain-prob-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">%</span>`;
+    } else if (param === 'rainThresholdMm') {
+      const el = document.getElementById('pref-rain-mm-slider');
+      if (el) el.value = num;
+      const inp = document.getElementById('pref-rain-mm');
+      if (inp) inp.value = num;
+      const d = document.getElementById('pref-rain-mm-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">mm</span>`;
+    } else if (param === 'windThresholdKmh') {
+      const el = document.getElementById('pref-wind-kmh-slider');
+      if (el) el.value = num;
+      const inp = document.getElementById('pref-wind-kmh');
+      if (inp) inp.value = num;
+      const d = document.getElementById('pref-wind-kmh-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">km/h</span>`;
+    } else if (param === 'tempHighThresholdC') {
+      const el = document.getElementById('pref-temp-high-slider');
+      if (el) el.value = num;
+      const inp = document.getElementById('pref-temp-high-c');
+      if (inp) inp.value = num;
+      const d = document.getElementById('pref-temp-high-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">°C</span>`;
+    } else if (param === 'tempLowThresholdC') {
+      const el = document.getElementById('pref-temp-low-slider');
+      if (el) el.value = num;
+      const inp = document.getElementById('pref-temp-low-c');
+      if (inp) inp.value = num;
+      const d = document.getElementById('pref-temp-low-display');
+      if (d) d.innerHTML = `${num}<span class="slider-display-unit">°C</span>`;
+    }
+
+    ['normal', 'sensitive', 'custom'].forEach((p) => {
+      const btn = document.getElementById(`preset-btn-${p}`);
+      if (btn) btn.classList.toggle('active', p === 'custom');
+    });
+  };
+
+  /**
+   * Toggle ON/OFF Switch handler
+   */
+  const onToggleSwitch = (param, checked) => {
+    const targetObj = activeSettingsTab === 'farm' ? farmThresholds : currentThresholds;
+    targetObj[param] = Boolean(checked);
+
+    if (activeSettingsTab === 'farm') farmPreset = 'custom';
+    else currentPreset = 'custom';
+
+    if (param === 'rainAlert') updateCardDisabledState('card-pref-rain', checked);
+    if (param === 'windAlert') updateCardDisabledState('card-pref-wind', checked);
+    if (param === 'tempHighAlert') updateCardDisabledState('card-pref-temp-high', checked);
+    if (param === 'tempLowAlert') updateCardDisabledState('card-pref-temp-low', checked);
+
+    ['normal', 'sensitive', 'custom'].forEach((p) => {
+      const btn = document.getElementById(`preset-btn-${p}`);
+      if (btn) btn.classList.toggle('active', p === 'custom');
+    });
+  };
+
+  /**
+   * Toggle Collapsible Advanced Settings section
+   */
+  const toggleAdvancedSettings = () => {
+    const btn = document.getElementById('btn-toggle-advanced');
+    const container = document.getElementById('advanced-settings-container');
+    const chevron = document.getElementById('advanced-chevron');
+    if (btn && container) {
+      btn.classList.toggle('open');
+      container.classList.toggle('open');
+      if (chevron) chevron.classList.toggle('rotate');
+    }
+  };
+
+  /**
+   * Refresh Current Location via Browser GPS Geolocation API
+   */
+  const refreshCurrentLocation = async (skipModal = false) => {
+    const refreshBtn = document.getElementById('btn-modal-refresh-gps');
+    const refreshIcon = document.getElementById('icon-modal-refresh-gps');
+    if (refreshIcon) refreshIcon.classList.add('spin-anim');
+    if (refreshBtn) refreshBtn.disabled = true;
+
+    if (!navigator.geolocation) {
+      alert(window.I18n ? I18n.t('notificationStatusUnsupported', 'GPS Geolocation is not supported by your browser') : 'GPS Geolocation is not supported by your browser');
+      if (refreshIcon) refreshIcon.classList.remove('spin-anim');
+      if (refreshBtn) refreshBtn.disabled = false;
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          let resolvedName = `Current Location (${lat.toFixed(3)}, ${lon.toFixed(3)})`;
+
+          try {
+            const geoRes = await API.farmer.reverseGeocodeWeather(lat, lon);
+            if (geoRes && geoRes.success && geoRes.location) {
+              const parts = [geoRes.location.name, geoRes.location.district, geoRes.location.state].filter(Boolean);
+              if (parts.length > 0) resolvedName = parts.join(', ');
+            }
+          } catch (geoErr) {
+            console.warn('Reverse geocoding warning:', geoErr);
+          }
+
+          const saveRes = await API.farmer.saveCurrentLocation({
+            latitude: lat,
+            longitude: lon,
+            name: resolvedName,
+          });
+
+          if (saveRes && saveRes.success) {
+            savedCurrentLocation = {
+              latitude: lat,
+              longitude: lon,
+              name: resolvedName,
+              updatedAt: new Date(),
+            };
+
+            updateCurrentLocationDisplay(savedCurrentLocation);
+            if (window.App) {
+              App.showToast(window.I18n ? I18n.t('locationRefreshedSuccess', 'Current GPS location updated and saved!') : 'Current GPS location updated and saved!', 'success');
+            }
+          }
+        } catch (saveErr) {
+          console.error('Failed to save current location:', saveErr);
+          alert(saveErr.message || 'Failed to update current location on server');
+        } finally {
+          if (refreshIcon) refreshIcon.classList.remove('spin-anim');
+          if (refreshBtn) refreshBtn.disabled = false;
+        }
+      },
+      (err) => {
+        if (refreshIcon) refreshIcon.classList.remove('spin-anim');
+        if (refreshBtn) refreshBtn.disabled = false;
+        console.warn('Geolocation error:', err);
+        let msg = 'Could not retrieve GPS location.';
+        if (err.code === 1) msg = 'Location permission was denied. Please allow location access in your browser settings.';
+        else if (err.code === 2) msg = 'Location coordinates unavailable. Ensure device GPS is enabled.';
+        else if (err.code === 3) msg = 'Location request timed out. Please try again.';
+        if (window.App) App.showToast(msg, 'warning');
+        else alert(msg);
+      },
+      { timeout: 12000, enableHighAccuracy: true }
+    );
+  };
+
+  /**
    * Weather Preferences Modal
    */
   const openWeatherPreferencesModal = async () => {
@@ -6017,36 +6573,67 @@ const FarmerDashboard = (() => {
     try {
       const res = await API.farmer.getWeatherPreferences();
       const p = (res && res.preferences) || {};
+      weatherPreferences = p;
 
       const langSelect = document.getElementById('pref-lang');
-      const rainAlert = document.getElementById('pref-rain-alert');
-      const rainProb = document.getElementById('pref-rain-prob');
-      const rainMm = document.getElementById('pref-rain-mm');
-      const windAlert = document.getElementById('pref-wind-alert');
-      const windKmh = document.getElementById('pref-wind-kmh');
-      const tempHighAlert = document.getElementById('pref-temp-high-alert');
-      const tempHighC = document.getElementById('pref-temp-high-c');
-      const tempLowAlert = document.getElementById('pref-temp-low-alert');
-      const tempLowC = document.getElementById('pref-temp-low-c');
-      const severeAlert = document.getElementById('pref-severe-alert');
-      const browserPush = document.getElementById('pref-browser-push');
-
       if (langSelect) langSelect.value = p.preferredLanguage || (window.I18n ? I18n.getLanguage() : 'mr');
-      if (rainAlert) rainAlert.checked = p.rainAlert !== false;
-      if (rainProb) rainProb.value = p.rainProbThreshold ?? 60;
-      if (rainMm) rainMm.value = p.rainThresholdMm ?? 15;
-      if (windAlert) windAlert.checked = p.windAlert !== false;
-      if (windKmh) windKmh.value = p.windThresholdKmh ?? 35;
-      if (tempHighAlert) tempHighAlert.checked = p.tempHighAlert !== false;
-      if (tempHighC) tempHighC.value = p.tempHighThresholdC ?? 38;
-      if (tempLowAlert) tempLowAlert.checked = p.tempLowAlert !== false;
-      if (tempLowC) tempLowC.value = p.tempLowThresholdC ?? 12;
-      if (severeAlert) severeAlert.checked = p.severeWeatherAlert !== false;
+
+      activeAlertLocationMode = p.alertLocationMode || 'both';
+      farmPreset = p.farmPreset || 'normal';
+      currentPreset = p.currentPreset || 'normal';
+
+      // Initialize farmThresholds (support fallback to root fields)
+      farmThresholds = {
+        rainAlert: p.farmThresholds?.rainAlert ?? (p.rainAlert !== false),
+        rainProbThreshold: p.farmThresholds?.rainProbThreshold ?? (p.rainProbThreshold ?? 60),
+        rainThresholdMm: p.farmThresholds?.rainThresholdMm ?? (p.rainThresholdMm ?? 15),
+        windAlert: p.farmThresholds?.windAlert ?? (p.windAlert !== false),
+        windThresholdKmh: p.farmThresholds?.windThresholdKmh ?? (p.windThresholdKmh ?? 35),
+        tempHighAlert: p.farmThresholds?.tempHighAlert ?? (p.tempHighAlert !== false),
+        tempHighThresholdC: p.farmThresholds?.tempHighThresholdC ?? (p.tempHighThresholdC ?? 38),
+        tempLowAlert: p.farmThresholds?.tempLowAlert ?? (p.tempLowAlert !== false),
+        tempLowThresholdC: p.farmThresholds?.tempLowThresholdC ?? (p.tempLowThresholdC ?? 12),
+        severeWeatherAlert: p.farmThresholds?.severeWeatherAlert ?? (p.severeWeatherAlert !== false),
+        hailAlert: p.farmThresholds?.hailAlert ?? true,
+      };
+
+      // Initialize currentThresholds (support fallback to root fields)
+      currentThresholds = {
+        rainAlert: p.currentThresholds?.rainAlert ?? (p.rainAlert !== false),
+        rainProbThreshold: p.currentThresholds?.rainProbThreshold ?? (p.rainProbThreshold ?? 60),
+        rainThresholdMm: p.currentThresholds?.rainThresholdMm ?? (p.rainThresholdMm ?? 15),
+        windAlert: p.currentThresholds?.windAlert ?? (p.windAlert !== false),
+        windThresholdKmh: p.currentThresholds?.windThresholdKmh ?? (p.windThresholdKmh ?? 35),
+        tempHighAlert: p.currentThresholds?.tempHighAlert ?? (p.tempHighAlert !== false),
+        tempHighThresholdC: p.currentThresholds?.tempHighThresholdC ?? (p.tempHighThresholdC ?? 38),
+        tempLowAlert: p.currentThresholds?.tempLowAlert ?? (p.tempLowAlert !== false),
+        tempLowThresholdC: p.currentThresholds?.tempLowThresholdC ?? (p.tempLowThresholdC ?? 12),
+        severeWeatherAlert: p.currentThresholds?.severeWeatherAlert ?? (p.severeWeatherAlert !== false),
+        hailAlert: p.currentThresholds?.hailAlert ?? true,
+      };
+
+      if (p.currentLocation) {
+        savedCurrentLocation = p.currentLocation;
+        updateCurrentLocationDisplay(savedCurrentLocation);
+      }
+
+      const emailCheck = document.getElementById('pref-email-notifications');
+      if (emailCheck) emailCheck.checked = p.emailNotifications !== false;
+
+      const smsCheck = document.getElementById('pref-sms-notifications');
+      if (smsCheck) smsCheck.checked = p.smsNotifications !== false;
+
+      const browserPush = document.getElementById('pref-browser-push');
       if (browserPush && p.browserNotifications !== undefined) {
         browserPush.checked = p.browserNotifications === true;
       }
+
+      setAlertLocationMode(activeAlertLocationMode);
+      setActiveSettingsTab('farm');
     } catch (e) {
       console.warn('Could not load preferences from backend, using defaults:', e);
+      setAlertLocationMode('both');
+      setActiveSettingsTab('farm');
     }
   };
 
@@ -6083,27 +6670,68 @@ const FarmerDashboard = (() => {
     try {
       const payload = {
         preferredLanguage: document.getElementById('pref-lang')?.value || 'mr',
-        rainAlert: document.getElementById('pref-rain-alert')?.checked,
-        rainProbThreshold: Number(document.getElementById('pref-rain-prob')?.value),
-        rainThresholdMm: Number(document.getElementById('pref-rain-mm')?.value),
-        windAlert: document.getElementById('pref-wind-alert')?.checked,
-        windThresholdKmh: Number(document.getElementById('pref-wind-kmh')?.value),
-        tempHighAlert: document.getElementById('pref-temp-high-alert')?.checked,
-        tempHighThresholdC: Number(document.getElementById('pref-temp-high-c')?.value),
-        tempLowAlert: document.getElementById('pref-temp-low-alert')?.checked,
-        tempLowThresholdC: Number(document.getElementById('pref-temp-low-c')?.value),
-        severeWeatherAlert: document.getElementById('pref-severe-alert')?.checked,
-        browserNotifications: document.getElementById('pref-browser-push')?.checked,
+        alertLocationMode: activeAlertLocationMode,
+        farmPreset,
+        currentPreset,
+        farmThresholds,
+        currentThresholds,
+        // Legacy compatibility sync
+        rainAlert: farmThresholds.rainAlert,
+        rainProbThreshold: farmThresholds.rainProbThreshold,
+        rainThresholdMm: farmThresholds.rainThresholdMm,
+        windAlert: farmThresholds.windAlert,
+        windThresholdKmh: farmThresholds.windThresholdKmh,
+        tempHighAlert: farmThresholds.tempHighAlert,
+        tempHighThresholdC: farmThresholds.tempHighThresholdC,
+        tempLowAlert: farmThresholds.tempLowAlert,
+        tempLowThresholdC: farmThresholds.tempLowThresholdC,
+        severeWeatherAlert: farmThresholds.severeWeatherAlert,
+        hailAlert: farmThresholds.hailAlert,
+        emailNotifications: document.getElementById('pref-email-notifications')?.checked ?? true,
+        smsNotifications: document.getElementById('pref-sms-notifications')?.checked ?? true,
+        browserNotifications: document.getElementById('pref-browser-push')?.checked ?? false,
       };
 
       const res = await API.farmer.updateWeatherPreferences(payload);
-      if (res.success) {
+      if (res && res.success) {
+        weatherPreferences = res.preferences;
         closeWeatherPreferencesModal();
         await loadWeather(true);
         if (window.App) App.showToast('Weather alert preferences updated!', 'success');
+      } else {
+        throw new Error(res?.message || 'Failed to update alert preferences');
       }
     } catch (e) {
       alert(e.message || 'Failed to update alert preferences');
+    }
+  };
+
+  /**
+   * Reset Weather Preferences to Normal Defaults
+   */
+  const resetWeatherPreferences = async () => {
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+    const confirmMsg = window.I18n ? I18n.t('resetPreferencesConfirm', 'Are you sure you want to reset all weather alert thresholds to standard defaults?') : 'Are you sure you want to reset all weather alert thresholds to standard defaults?';
+    if (!confirm(confirmMsg)) return;
+
+    try {
+      const res = await API.farmer.resetWeatherPreferences();
+      if (res && res.success) {
+        weatherPreferences = res.preferences;
+        farmPreset = 'normal';
+        currentPreset = 'normal';
+        farmThresholds = { ...PRESET_DEFINITIONS.normal };
+        currentThresholds = { ...PRESET_DEFINITIONS.normal };
+        setAlertLocationMode(res.preferences?.alertLocationMode || 'both');
+        renderActiveTabThresholds();
+        if (window.App) {
+          App.showToast(window.I18n ? I18n.t('resetPreferencesSuccess', 'Weather alert settings reset to defaults!') : 'Weather alert settings reset to defaults!', 'success');
+        }
+      } else {
+        throw new Error(res?.message || 'Failed to reset preferences');
+      }
+    } catch (e) {
+      alert(e.message || 'Failed to reset alert preferences');
     }
   };
 
@@ -6535,6 +7163,8 @@ const FarmerDashboard = (() => {
     handleCropDoctorLanguageSwitch,
     // Weather Module
     loadWeather,
+    getSelectedLocationId: () => selectedLocationId,
+    getActiveAlertLocationMode: () => activeAlertLocationMode,
     detectDeviceLocation,
     openLocationModal,
     closeLocationModal,
@@ -6549,6 +7179,15 @@ const FarmerDashboard = (() => {
     closeWeatherPreferencesModal,
     openNotificationCenter,
     saveWeatherPreferences,
+    resetWeatherPreferences,
+    setAlertLocationMode,
+    setActiveSettingsTab,
+    applyPreset,
+    onSliderChange,
+    onManualNumberChange,
+    onToggleSwitch,
+    toggleAdvancedSettings,
+    refreshCurrentLocation,
     toggleBrowserPush,
     requestPushPermissionFromUser,
     confirmEnablePushPermission,

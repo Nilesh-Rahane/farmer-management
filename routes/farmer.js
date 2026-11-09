@@ -3877,7 +3877,7 @@ const { getFarmerDatabaseContext } = require('../utils/marathiAssistant');
 // POST /api/farmer/assistant/query - Process natural language Marathi voice/text question
 router.post('/assistant/query', async (req, res) => {
   try {
-    const { query } = req.body;
+    const { query, locationId, alertLocationMode } = req.body;
     const farmerId = req.user._id;
 
     if (!query || typeof query !== 'string') {
@@ -3887,7 +3887,10 @@ router.post('/assistant/query', async (req, res) => {
       });
     }
 
-    const result = await processAssistantQuery(farmerId, query, req.user);
+    const result = await processAssistantQuery(farmerId, query, req.user, {
+      locationId,
+      alertLocationMode,
+    });
 
     res.json({
       success: true,

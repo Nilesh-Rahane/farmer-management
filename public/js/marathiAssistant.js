@@ -527,15 +527,16 @@ const MarathiAssistant = (() => {
     const farmerName = user?.name || 'शेतकरी मित्र';
     const farmName = user?.farmName || 'आपले शेत';
 
-    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे हिशोब, पिकांचा खर्च, मजुरी, उत्पन्न, नफा-तोटा आणि **पीक डॉक्टर (Crop Doctor)** सल्ला मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न आपल्या नेहमीच्या भाषेत टाईप करून किंवा माइकवर बोलून विचारू शकता (उदा. *"माझे किती पैसे खर्च झाले?"*, *"कामगारांचे काही देणे राहिले का?"*, *"सोयाबीन/ऊस कीड व्यवस्थापन"*).\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे ऐच्छिक शॉर्टकट आहेत.*`;
-    const speech = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला खर्च, मजुरी, उत्पन्न किंवा पीक डॉक्टरबद्दल विचारू शकता.`;
+    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे हिशोब, पिकांचा खर्च, मजुरी, उत्पन्न, **हवामान अंदाज (Weather Forecast)** आणि **पीक डॉक्टर (Crop Doctor)** सल्ला मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न आपल्या नेहमीच्या भाषेत टाईप करून किंवा माइकवर बोलून विचारू शकता (उदा. *"मला हा आलेला हवामान अंदाज समजून सांग"*, *"आज पाऊस पडणार आहे का?"*, *"आज फवारणी करावी का?"*, *"माझे किती पैसे खर्च झाले?"*).\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे ऐच्छिक शॉर्टकट आहेत.*`;
+    const speech = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला हवामान अंदाज, फवारणी सल्ला, खर्च, मजुरी किंवा उत्पन्नाबद्दल विचारू शकता.`;
 
     const initialChips = [
+      '🌦️ आजचा हवामान अंदाज सांगा',
+      '🌧️ आज पाऊस पडणार आहे का?',
+      '🌿 आज फवारणी करावी का?',
       '💰 एकूण खर्च किती?',
       '👷 मजुरांची बाकी मजुरी',
       '🌾 शेतमाल विक्री उत्पन्न',
-      '🌱 पीक डॉक्टर (Crop Doctor) सल्ला',
-      '📊 एकूण ताळेबंद व शिल्लक',
     ];
 
     showBotMessage(greetingText, speech, initialChips);
@@ -607,7 +608,18 @@ const MarathiAssistant = (() => {
         return;
       }
 
-      const response = await API.farmer.askAssistant(query);
+      let locationId = null;
+      let alertLocationMode = null;
+      if (window.FarmerDashboard) {
+        if (typeof window.FarmerDashboard.getSelectedLocationId === 'function') {
+          locationId = window.FarmerDashboard.getSelectedLocationId();
+        }
+        if (typeof window.FarmerDashboard.getActiveAlertLocationMode === 'function') {
+          alertLocationMode = window.FarmerDashboard.getActiveAlertLocationMode();
+        }
+      }
+
+      const response = await API.farmer.askAssistant(query, { locationId, alertLocationMode });
 
       removeTypingIndicator();
 

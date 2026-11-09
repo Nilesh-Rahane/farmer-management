@@ -255,10 +255,10 @@ const API = (() => {
           body: JSON.stringify(data),
         }),
       // Marathi AI Farmer Assistant
-      askAssistant: (query) =>
+      askAssistant: (query, extra = {}) =>
         request('/api/farmer/assistant/query', {
           method: 'POST',
-          body: JSON.stringify({ query }),
+          body: JSON.stringify({ query, ...extra }),
         }),
       getAssistantContext: () => request('/api/farmer/assistant/context'),
       // Offline Sync endpoints
@@ -321,6 +321,15 @@ const API = (() => {
         request('/api/farmer/weather/preferences', {
           method: 'PUT',
           body: JSON.stringify(data),
+        }),
+      saveCurrentLocation: (coords) =>
+        request('/api/farmer/weather/current-location', {
+          method: 'POST',
+          body: JSON.stringify(coords),
+        }),
+      resetWeatherPreferences: () =>
+        request('/api/farmer/weather/reset-preferences', {
+          method: 'POST',
         }),
       getWeatherAlerts: () => request('/api/farmer/weather/alerts'),
       getWeatherNotifications: () => request('/api/farmer/weather/notifications'),

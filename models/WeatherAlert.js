@@ -13,6 +13,17 @@ const weatherAlertSchema = new mongoose.Schema(
       ref: 'FarmLocation',
       default: null,
     },
+    // Location category: 'farm' (My Farm) or 'current' (Current GPS Location)
+    locationType: {
+      type: String,
+      enum: ['farm', 'current'],
+      default: 'farm',
+      index: true,
+    },
+    locationName: {
+      type: String,
+      default: '',
+    },
     alertKey: {
       type: String,
       required: true,
@@ -20,7 +31,7 @@ const weatherAlertSchema = new mongoose.Schema(
     },
     alertType: {
       type: String,
-      enum: ['rain', 'heavy_rain', 'strong_wind', 'high_temp', 'cold_wave', 'severe', 'crop_advisory'],
+      enum: ['rain', 'heavy_rain', 'strong_wind', 'high_temp', 'cold_wave', 'severe', 'hail', 'crop_advisory'],
       required: true,
     },
     severity: {
@@ -91,15 +102,18 @@ const weatherAlertSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    channelStatus: {
+      pushSent: { type: Boolean, default: false },
+      emailSent: { type: Boolean, default: false },
+      smsSent: { type: Boolean, default: false },
+      dispatchedAt: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,
   }
 );
 
-weatherAlertSchema.index({ farmer: 1, createdAt: -1 });
-weatherAlertSchema.index({ farmer: 1, isRead: 1 });
-weatherAlertSchema.index({ farmer: 1, alertKey: 1 });
+weatherAlertSchema.index({ farmer: 1, locationType: 1, createdAt: -1 });
 
 module.exports = mongoose.model('WeatherAlert', weatherAlertSchema);
-

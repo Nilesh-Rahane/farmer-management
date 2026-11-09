@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const WeatherCache = require('../models/WeatherCache');
 const WeatherAlert = require('../models/WeatherAlert');
 const WeatherPreference = require('../models/WeatherPreference');
@@ -647,51 +648,78 @@ async function reverseGeocodeCoordinates(latitude, longitude) {
  * Generate Smart Weather Alerts based on real meteorological measurements & farmer thresholds
  * Prevents duplicate alerts and guarantees data source attribution.
  */
-async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null) {
+/**
+ * Generate Smart Weather Alerts based on real meteorological measurements & farmer thresholds.
+ * Supports independent thresholds for Farm Location and Current Device Location.
+ * Prevents duplicate alerts and guarantees data source attribution.
+ */
+async function generateSmartAlerts(
+  weatherData,
+  farmerId,
+  farmLocationId = null,
+  locationType = 'farm',
+  locationName = '',
+  customThresholds = null
+) {
   if (!weatherData || !weatherData.current || !weatherData.daily) {
     return [];
   }
 
-  // Load farmer preferences
+  // Load farmer preferences and pick the correct threshold set
   let pref = await WeatherPreference.findOne({ farmer: farmerId });
-  if (!pref) {
-    pref = {
-      rainAlert: true,
-      rainProbThreshold: 60,
-      rainThresholdMm: 15,
-      windAlert: true,
-      windThresholdKmh: 35,
-      tempHighAlert: true,
-      tempHighThresholdC: 38,
-      tempLowAlert: true,
-      tempLowThresholdC: 12,
-      severeWeatherAlert: true,
-    };
+  let thresholds = customThresholds;
+
+  if (!thresholds) {
+    if (pref) {
+      thresholds = locationType === 'current'
+        ? (pref.currentThresholds || pref)
+        : (pref.farmThresholds || pref);
+    } else {
+      thresholds = {
+        rainAlert: true,
+        rainProbThreshold: 60,
+        rainThresholdMm: 15,
+        windAlert: true,
+        windThresholdKmh: 35,
+        tempHighAlert: true,
+        tempHighThresholdC: 38,
+        tempLowAlert: true,
+        tempLowThresholdC: 12,
+        severeWeatherAlert: true,
+        hailAlert: true,
+      };
+    }
   }
+
+  const locLabelMr = locationType === 'current'
+    ? (locationName ? `[सध्याचे ठिकाण – ${locationName}]` : '[सध्याचे ठिकाण]')
+    : (locationName ? `[माझे शेत – ${locationName}]` : '[माझे शेत]');
+  const locLabelEn = locationType === 'current'
+    ? (locationName ? `[Current Location – ${locationName}]` : '[Current Location]')
+    : (locationName ? `[My Farm – ${locationName}]` : '[My Farm]');
 
   const generatedAlerts = [];
   const today = weatherData.daily[0];
   const tomorrow = weatherData.daily[1] || today;
   const current = weatherData.current;
 
-  const dateKey = today.date; // e.g. "2026-11-07"
-  const locationLabel = weatherData.coordinates ? `${weatherData.coordinates.latitude}, ${weatherData.coordinates.longitude}` : 'Farm';
+  const dateKey = today.date; // e.g. "2026-11-09"
 
   // 1. Heavy Rainfall / Rain Alert
   const maxRainProb = Math.max(today.rainProbabilityPercent, tomorrow.rainProbabilityPercent);
   const maxRainMm = Math.max(today.precipitationExpectedMm, tomorrow.precipitationExpectedMm);
 
-  if (pref.rainAlert && (maxRainProb >= pref.rainProbThreshold || maxRainMm >= pref.rainThresholdMm)) {
+  if (thresholds.rainAlert && (maxRainProb >= thresholds.rainProbThreshold || maxRainMm >= thresholds.rainThresholdMm)) {
     const isSevere = maxRainMm >= 35 || today.weatherCode === 65 || today.weatherCode === 82;
     const rainType = isSevere ? 'heavy_rain' : 'rain';
-    const alertKey = `${farmerId}_${farmLocationId || 'default'}_${rainType}_${dateKey}`;
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_${rainType}_${dateKey}`;
 
     const titleEn = isSevere
-      ? `Heavy Rainfall Warning (${maxRainMm} mm expected)`
-      : `Rain Forecast (${maxRainProb}% Probability, ${maxRainMm} mm)`;
+      ? `${locLabelEn} Heavy Rainfall Warning (${maxRainMm} mm expected)`
+      : `${locLabelEn} Rain Forecast (${maxRainProb}% Probability, ${maxRainMm} mm)`;
     const titleMr = isSevere
-      ? `मुसळधार पावसाचा इशारा (${maxRainMm} मिमी पाऊस अपेक्षित)`
-      : `पावसाचा अंदाज (${maxRainProb}% शक्यता, ${maxRainMm} मिमी)`;
+      ? `${locLabelMr} मुसळधार पावसाचा इशारा (${maxRainMm} मिमी पाऊस अपेक्षित)`
+      : `${locLabelMr} पावसाचा अंदाज (${maxRainProb}% शक्यता, ${maxRainMm} मिमी)`;
 
     const messageEn = `Meteorological models forecast ${maxRainMm} mm rainfall with a peak probability of ${maxRainProb}% over the next 24-48 hours.`;
     const messageMr = `हवामान मॉडेलनुसार पुढील २४-४८ तासांत ${maxRainProb}% शक्यतेसह ${maxRainMm} मिमी पावसाची शक्यता आहे.`;
@@ -705,6 +733,8 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       alertKey,
       alertType: rainType,
       severity: isSevere ? 'severe' : 'warning',
+      locationType,
+      locationName,
       titleEn,
       titleMr,
       messageEn,
@@ -727,12 +757,12 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
   const maxWindSpeed = Math.max(current.windSpeedKmh, today.maxWindSpeedKmh, tomorrow.maxWindSpeedKmh);
   const maxGusts = Math.max(current.windGustsKmh, today.maxWindGustsKmh || 0);
 
-  if (pref.windAlert && (maxWindSpeed >= pref.windThresholdKmh || maxGusts >= 45)) {
+  if (thresholds.windAlert && (maxWindSpeed >= thresholds.windThresholdKmh || maxGusts >= 45)) {
     const isSevere = maxWindSpeed >= 50 || maxGusts >= 60;
-    const alertKey = `${farmerId}_${farmLocationId || 'default'}_strong_wind_${dateKey}`;
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_strong_wind_${dateKey}`;
 
-    const titleEn = `Strong Wind Alert (${maxWindSpeed} km/h, Gusts up to ${maxGusts} km/h)`;
-    const titleMr = `जोरदार वादळी वाऱ्याचा इशारा (${maxWindSpeed} किमी/तास, झोके ${maxGusts} किमी/तास)`;
+    const titleEn = `${locLabelEn} Strong Wind Alert (${maxWindSpeed} km/h, Gusts up to ${maxGusts} km/h)`;
+    const titleMr = `${locLabelMr} जोरदार वादळी वाऱ्याचा इशारा (${maxWindSpeed} किमी/तास, झोके ${maxGusts} किमी/तास)`;
 
     const messageEn = `Sustained high winds (${maxWindSpeed} km/h) from ${today.windDirectionEn || 'variable'} directions detected.`;
     const messageMr = `${today.windDirectionMr || 'दिशा बदलणारे'} वाऱ्याचे जोरदार प्रवाह (${maxWindSpeed} किमी/तास) वाहण्याची शक्यता आहे.`;
@@ -746,6 +776,8 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       alertKey,
       alertType: 'strong_wind',
       severity: isSevere ? 'severe' : 'warning',
+      locationType,
+      locationName,
       titleEn,
       titleMr,
       messageEn,
@@ -766,12 +798,12 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
 
   // 3. High Temperature / Heat Stress Warning
   const maxTemp = Math.max(today.maxTempC, tomorrow.maxTempC);
-  if (pref.tempHighAlert && maxTemp >= pref.tempHighThresholdC) {
+  if (thresholds.tempHighAlert && maxTemp >= thresholds.tempHighThresholdC) {
     const isSevere = maxTemp >= 41;
-    const alertKey = `${farmerId}_${farmLocationId || 'default'}_high_temp_${dateKey}`;
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_high_temp_${dateKey}`;
 
-    const titleEn = `High Temperature & Heat Risk (${maxTemp}°C)`;
-    const titleMr = `उष्णतेची लाट व उच्च तापमानाचा इशारा (${maxTemp}°C)`;
+    const titleEn = `${locLabelEn} High Temperature & Heat Risk (${maxTemp}°C)`;
+    const titleMr = `${locLabelMr} उष्णतेची लाट व उच्च तापमानाचा इशारा (${maxTemp}°C)`;
 
     const messageEn = `Maximum temperature is forecast to reach ${maxTemp}°C. High heat conditions can induce soil moisture evaporation and crop stress.`;
     const messageMr = `कमाल तापमान ${maxTemp}°C पर्यंत जाण्याची शक्यता आहे. तीव्र उन्हामुळे जमिनीतील ओलावा लवकर उडून पिकांवर पाण्याचा ताण पडू शकतो.`;
@@ -785,6 +817,8 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       alertKey,
       alertType: 'high_temp',
       severity: isSevere ? 'severe' : 'warning',
+      locationType,
+      locationName,
       titleEn,
       titleMr,
       messageEn,
@@ -804,12 +838,12 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
 
   // 4. Cold Wave / Frost Risk Warning
   const minTemp = Math.min(today.minTempC, tomorrow.minTempC);
-  if (pref.tempLowAlert && minTemp <= pref.tempLowThresholdC) {
+  if (thresholds.tempLowAlert && minTemp <= thresholds.tempLowThresholdC) {
     const isSevere = minTemp <= 7;
-    const alertKey = `${farmerId}_${farmLocationId || 'default'}_cold_wave_${dateKey}`;
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_cold_wave_${dateKey}`;
 
-    const titleEn = `Cold Wave & Low Temperature Warning (${minTemp}°C)`;
-    const titleMr = `थंडीची लाट व कमी तापमानाचा इशारा (${minTemp}°C)`;
+    const titleEn = `${locLabelEn} Cold Wave & Low Temperature Warning (${minTemp}°C)`;
+    const titleMr = `${locLabelMr} थंडीची लाट व कमी तापमानाचा इशारा (${minTemp}°C)`;
 
     const messageEn = `Night temperatures are expected to drop to ${minTemp}°C, creating chill stress for sensitive young seedlings and fruit orchards.`;
     const messageMr = `रात्रीचे तापमान ${minTemp}°C पर्यंत घसरण्याची शक्यता असून लहान रोपे आणि फळबागांवर थंडीचा परिणाम होऊ शकतो.`;
@@ -823,6 +857,8 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       alertKey,
       alertType: 'cold_wave',
       severity: isSevere ? 'severe' : 'informational',
+      locationType,
+      locationName,
       titleEn,
       titleMr,
       messageEn,
@@ -839,17 +875,51 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
     });
   }
 
-  // 5. Thunderstorm / Severe Weather from WMO Codes (95, 96, 99)
-  if (pref.severeWeatherAlert && [95, 96, 99].includes(today.weatherCode)) {
-    const isHail = [96, 99].includes(today.weatherCode);
-    const alertKey = `${farmerId}_${farmLocationId || 'default'}_severe_storm_${dateKey}`;
+  // 5. Hailstorm Specific Alert (WMO Codes 96, 99)
+  const isHail = [96, 99].includes(today.weatherCode);
+  if (thresholds.hailAlert && isHail) {
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_hail_${dateKey}`;
 
-    const titleEn = isHail
-      ? 'Thunderstorm with Hail Warning (IMD / Met Criteria)'
-      : 'Thunderstorm & Lightning Warning';
-    const titleMr = isHail
-      ? 'गारपिटीसह वादळी पावसाचा इशारा'
-      : 'विजांच्या कडकडाटासह वादळी पावसाचा इशारा';
+    const titleEn = `${locLabelEn} Hailstorm Warning (IMD / Met Criteria)`;
+    const titleMr = `${locLabelMr} गारपिटीचा गंभीर इशारा (हवामान निकष)`;
+
+    const messageEn = 'Severe convective clouds with verified hailstone potential detected in meteorological models.';
+    const messageMr = 'हवामान मॉडेलनुसार गारपिटीसह तीव्र वादळी पावसाची शक्यता निर्माण झाली आहे.';
+
+    const precautionEn =
+      'Safeguard sensitive fruit orchards (grapes, pomegranate) using anti-hail nets. Keep livestock inside secure shelters. Delay outdoor operations.';
+    const precautionMr =
+      'द्राक्ष, डाळिंब या फळबागांचे गारपीटविरोधी जाळ्यांनी (Anti-hail nets) संरक्षण करा. जनावरांना पक्क्या गोठ्यात ठेवा.';
+
+    generatedAlerts.push({
+      alertKey,
+      alertType: 'hail',
+      severity: 'severe',
+      locationType,
+      locationName,
+      titleEn,
+      titleMr,
+      messageEn,
+      messageMr,
+      precautionEn,
+      precautionMr,
+      measurements: {
+        weatherCode: today.weatherCode,
+        hailRisk: true,
+      },
+      source: 'Open-Meteo & IMD Severe Weather Alert System',
+      expectedPeriodEn: 'Next 12-24 Hours',
+      expectedPeriodMr: 'पुढील १२-२४ तास',
+      expiryTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+  }
+
+  // 6. Severe Thunderstorm & Lightning Warning (WMO Code 95 or unhandled 96/99)
+  if (thresholds.severeWeatherAlert && [95, 96, 99].includes(today.weatherCode) && !thresholds.hailAlert) {
+    const alertKey = `${farmerId}_${locationType}_${farmLocationId || 'loc'}_severe_storm_${dateKey}`;
+
+    const titleEn = `${locLabelEn} Thunderstorm & Lightning Warning`;
+    const titleMr = `${locLabelMr} विजांच्या कडकडाटासह वादळी पावसाचा इशारा`;
 
     const messageEn =
       'Convective storm cells detected in meteorological models with risk of lightning strikes and strong convective gusts.';
@@ -865,6 +935,8 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       alertKey,
       alertType: 'severe',
       severity: 'severe',
+      locationType,
+      locationName,
       titleEn,
       titleMr,
       messageEn,
@@ -873,7 +945,6 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       precautionMr,
       measurements: {
         weatherCode: today.weatherCode,
-        hailRisk: isHail,
       },
       source: 'Open-Meteo & IMD Severe Weather Alert System',
       expectedPeriodEn: 'Next 12-24 Hours',
@@ -882,7 +953,7 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
     });
   }
 
-  // 6. Save or update generated alerts in MongoDB (prevent duplicate inserts for the same day)
+  // 7. Save or update generated alerts in MongoDB (prevent duplicate inserts for the same day/event)
   const savedAlerts = [];
   for (const item of generatedAlerts) {
     try {
@@ -892,15 +963,19 @@ async function generateSmartAlerts(weatherData, farmerId, farmLocationId = null)
       });
 
       if (existing) {
-        // Update measurements and expiry without marking as unread if already read
+        // Update measurements, location and expiry without unmarking read status
         existing.measurements = item.measurements;
         existing.expiryTime = item.expiryTime;
+        existing.locationType = item.locationType;
+        existing.locationName = item.locationName;
         await existing.save();
         savedAlerts.push(existing);
       } else {
         const created = await WeatherAlert.create({
           farmer: farmerId,
-          farmLocation: farmLocationId || null,
+          farmLocation: (farmLocationId && mongoose.Types.ObjectId.isValid(farmLocationId)) ? farmLocationId : null,
+          locationType: item.locationType,
+          locationName: item.locationName,
           alertKey: item.alertKey,
           alertType: item.alertType,
           severity: item.severity,
@@ -1300,6 +1375,330 @@ function generateCropAdvisories(weatherData, crops = [], farmerLocation = null) 
   return advisories;
 }
 
+/**
+ * Helper: Find or initialize default farm location for an authenticated farmer
+ */
+async function resolveFarmerLocation(farmerUser, specificLocationId = null) {
+  const farmerId = farmerUser._id;
+
+  // 1. If a specific farm location ID was requested, verify ownership
+  if (specificLocationId && mongoose.Types.ObjectId.isValid(specificLocationId)) {
+    const specific = await FarmLocation.findOne({ _id: specificLocationId, farmer: farmerId });
+    if (specific) return specific;
+  }
+
+  // 2. Check for farmer's default saved farm location
+  const defaultLoc = await FarmLocation.findOne({ farmer: farmerId, isDefault: true });
+  if (defaultLoc) return defaultLoc;
+
+  // 3. Check for any saved farm location
+  const anyLoc = await FarmLocation.findOne({ farmer: farmerId }).sort({ createdAt: -1 });
+  if (anyLoc) return anyLoc;
+
+  // 4. Initialize from Farmer profile metadata (farmLocation / farmName)
+  const profileLocationStr = farmerUser.farmLocation || '';
+  const farmName = farmerUser.farmName || 'Main Farm';
+
+  let initialLat = 19.9267; // Default: Vaijapur, Chhatrapati Sambhajinagar
+  let initialLon = 74.7275;
+  let state = 'Maharashtra';
+  let district = 'Chhatrapati Sambhajinagar';
+  let taluka = 'Vaijapur';
+  let village = 'Vaijapur';
+
+  if (profileLocationStr) {
+    const lower = profileLocationStr.toLowerCase();
+    for (const dist of MAHARASHTRA_DISTRICTS) {
+      if (lower.includes(dist.name.toLowerCase())) {
+        district = dist.name;
+        state = dist.name.includes('Haryana') ? 'Haryana' : 'Maharashtra';
+        initialLat = dist.lat;
+        initialLon = dist.lon;
+        for (const tal of dist.talukas) {
+          if (lower.includes(tal.name.toLowerCase())) {
+            taluka = tal.name;
+            village = tal.name;
+            initialLat = tal.lat;
+            initialLon = tal.lon;
+            break;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  const created = await FarmLocation.create({
+    farmer: farmerId,
+    farmName,
+    state,
+    district,
+    taluka,
+    village,
+    latitude: initialLat,
+    longitude: initialLon,
+    source: 'geocoded',
+    isDefault: true,
+  });
+
+  return created;
+}
+
+/**
+ * Retrieve comprehensive, real-time weather context for an authenticated farmer.
+ * Integrates live forecast, preferences, active alerts, and registered crops.
+ */
+async function getFarmerWeatherContext(farmerId, options = {}) {
+  const User = require('../models/User');
+  const FarmLocation = require('../models/FarmLocation');
+  const WeatherPreference = require('../models/WeatherPreference');
+  const WeatherAlert = require('../models/WeatherAlert');
+  const Crop = require('../models/Crop');
+
+  const farmer = await User.findById(farmerId);
+  if (!farmer) throw new Error('Farmer not found');
+
+  const pref = await WeatherPreference.findOne({ farmer: farmerId });
+  const alertMode = options.alertLocationMode || pref?.alertLocationMode || 'both';
+
+  let locationType = options.locationType || (alertMode === 'current' ? 'current' : 'farm');
+  let lat, lon, locName, farmLocationDoc = null;
+
+  if (locationType === 'current' && pref?.currentLocation?.latitude != null && pref?.currentLocation?.longitude != null) {
+    lat = pref.currentLocation.latitude;
+    lon = pref.currentLocation.longitude;
+    locName = pref.currentLocation.name || 'Current Device Location';
+  } else {
+    locationType = 'farm';
+    farmLocationDoc = await resolveFarmerLocation(farmer, options.locationId || options.farmLocationId);
+    lat = farmLocationDoc.latitude;
+    lon = farmLocationDoc.longitude;
+    const parts = [farmLocationDoc.village, farmLocationDoc.taluka, farmLocationDoc.district].filter(Boolean);
+    locName = farmLocationDoc.farmName ? `${farmLocationDoc.farmName} (${parts.join(', ')})` : (parts.join(', ') || 'माझे शेत');
+  }
+
+  // Fetch real weather data from Open-Meteo via caching layer
+  const weatherRes = await fetchWeatherData(lat, lon, false);
+  const current = weatherRes.current || {};
+  const daily = weatherRes.daily || [];
+  const hourly = weatherRes.hourly || [];
+  const today = daily[0] || {};
+  const tomorrow = daily[1] || {};
+
+  // Fetch active alerts for this farmer
+  const activeAlerts = await WeatherAlert.find({
+    farmer: farmerId,
+    expiryTime: { $gte: new Date() },
+  }).sort({ severity: -1, createdAt: -1 }).limit(5);
+
+  // Fetch active crops
+  const activeCrops = await Crop.find({
+    farmer: farmerId,
+    status: { $ne: 'harvested' },
+  }).select('cropName variety acreage sowingDate').limit(10);
+
+  const rainProbToday = today.rainProbabilityPercent ?? (current.precipitation ? 80 : 0);
+  const rainMmToday = today.precipitationExpectedMm ?? today.precipitationSumMm ?? 0;
+  const tempCurrent = current.temperature != null ? Math.round(current.temperature) : (today.tempMaxC ? Math.round(today.tempMaxC) : 32);
+  const tempMax = today.tempMaxC != null ? Math.round(today.tempMaxC) : 34;
+  const tempMin = today.tempMinC != null ? Math.round(today.tempMinC) : 20;
+  const humidity = current.relativeHumidity ?? 65;
+  const windSpeed = current.windSpeedKmh != null ? Math.round(current.windSpeedKmh) : (today.windSpeedMaxKmh ? Math.round(today.windSpeedMaxKmh) : 15);
+  const windDir = current.windDirectionCompass || 'नैऋत्य';
+  const weatherDescMr = current.weatherDescriptionMr || today.weatherDescriptionMr || 'अंशतः ढगाळ';
+  const weatherDescEn = current.weatherDescriptionEn || today.weatherDescriptionEn || 'Partly cloudy';
+
+  const rainProbTomorrow = tomorrow.rainProbabilityPercent ?? 0;
+  const rainMmTomorrow = tomorrow.precipitationExpectedMm ?? tomorrow.precipitationSumMm ?? 0;
+  const tempMaxTomorrow = tomorrow.tempMaxC != null ? Math.round(tomorrow.tempMaxC) : null;
+  const tempMinTomorrow = tomorrow.tempMinC != null ? Math.round(tomorrow.tempMinC) : null;
+  const weatherDescTomorrowMr = tomorrow.weatherDescriptionMr || 'हवामान अनुकूल';
+
+  return {
+    success: true,
+    location: {
+      name: locName,
+      type: locationType,
+      latitude: lat,
+      longitude: lon,
+      farmId: farmLocationDoc?._id || null,
+    },
+    activeLocation: {
+      name: locName,
+      displayName: locName,
+      type: locationType,
+      latitude: lat,
+      longitude: lon,
+      farmId: farmLocationDoc?._id || null,
+    },
+    lastUpdated: weatherRes.lastUpdated || new Date(),
+    isCached: weatherRes.isCached || false,
+    isStale: weatherRes.isStale || false,
+    current: {
+      temperature: tempCurrent,
+      temperatureC: tempCurrent,
+      apparentTemperatureC: current.apparentTemperature,
+      humidityPercent: humidity,
+      windSpeed: windSpeed,
+      windSpeedKmh: windSpeed,
+      windDirection: windDir,
+      precipitationProbability: rainProbToday,
+      conditionMr: weatherDescMr,
+      conditionEn: weatherDescEn,
+      isDay: current.isDay,
+    },
+    today: {
+      date: today.date || new Date().toISOString().split('T')[0],
+      tempMaxC: tempMax,
+      tempMinC: tempMin,
+      rainProbabilityPercent: rainProbToday,
+      precipitationExpectedMm: rainMmToday,
+      windSpeedMaxKmh: today.windSpeedMaxKmh,
+      uvIndexMax: today.uvIndexMax,
+      conditionMr: today.weatherDescriptionMr || weatherDescMr,
+      conditionEn: today.weatherDescriptionEn || weatherDescEn,
+      sunrise: today.sunrise,
+      sunset: today.sunset,
+    },
+    tomorrow: {
+      date: tomorrow.date,
+      tempMaxC: tempMaxTomorrow,
+      tempMinC: tempMinTomorrow,
+      rainProbabilityPercent: rainProbTomorrow,
+      precipitationExpectedMm: rainMmTomorrow,
+      windSpeedMaxKmh: tomorrow.windSpeedMaxKmh,
+      conditionMr: weatherDescTomorrowMr,
+    },
+    hourlyUpcoming: (hourly || []).slice(0, 12).map((h) => ({
+      time: h.time,
+      tempC: h.temperature_2m,
+      rainProb: h.precipitation_probability,
+      rainMm: h.precipitation,
+      windKmh: h.wind_speed_10m,
+    })),
+    dailyForecast: (daily || []).slice(0, 7).map((d) => ({
+      date: d.date,
+      tempMaxC: d.tempMaxC,
+      tempMinC: d.tempMinC,
+      rainProb: d.rainProbabilityPercent,
+      rainMm: d.precipitationExpectedMm,
+      conditionMr: d.weatherDescriptionMr,
+    })),
+    activeAlerts: activeAlerts.map((a) => ({
+      titleMr: a.titleMr,
+      titleEn: a.titleEn,
+      severity: a.severity,
+      messageMr: a.messageMr,
+      precautionMr: a.precautionMr,
+      locationName: a.locationName,
+    })),
+    registeredCrops: activeCrops.map((c) => ({
+      name: c.cropName,
+      variety: c.variety,
+      acreage: c.acreage,
+    })),
+  };
+}
+
+/**
+ * Format human-friendly Marathi agricultural weather explanation
+ */
+function formatWeatherExplanationMarathi(wContext, queryIntent = 'general') {
+  if (!wContext || !wContext.location) {
+    return 'सध्या हवामान माहिती उपलब्ध नाही. कृपया इंटरनेट तपासा.';
+  }
+
+  const loc = wContext.location.name || 'आपले शेत';
+  const c = wContext.current || {};
+  const t = wContext.today || {};
+  const tm = wContext.tomorrow || {};
+
+  const rainProb = t.rainProbabilityPercent ?? 0;
+  const rainMm = t.precipitationExpectedMm ?? 0;
+  const temp = c.temperatureC ?? t.tempMaxC ?? 32;
+  const tempMax = t.tempMaxC ?? temp;
+  const tempMin = t.tempMinC ?? 20;
+  const humidity = c.humidityPercent ?? 65;
+  const wind = c.windSpeedKmh ?? 15;
+  const crops = (wContext.registeredCrops || []).map((cr) => cr.name).filter(Boolean);
+
+  // Spraying advice
+  const sprayFeasible = rainProb < 40 && wind < 18;
+  const sprayReason = !sprayFeasible
+    ? (rainProb >= 40 ? 'पावसाची शक्यता असल्याने फवारणीचे औषध वाहून जाण्याचा धोका आहे.' : 'वाऱ्याचा वेग जास्त असल्याने फवारा उडून औषध वाया जाऊ शकते.')
+    : 'वातावरण शांत असून पाऊस व वाऱ्याचा अडथळा नाही.';
+
+  if (queryIntent === 'spray') {
+    return `🌿 **${loc} — आज फवारणी करावी का? कृषी सल्ला:**\n\n` +
+      `${sprayFeasible ? '✅ **आज फवारणीसाठी हवामान सर्वसाधारणपणे अनुकूल आहे:**' : '⚠️ **आज फवारणी करणे टाळावे किंवा काळजीपूर्वक विचार करावा:**'}\n\n` +
+      `• **वाऱ्याचा वेग:** ${wind} km/h (${wind > 15 ? '⚠️ वारा जास्त आहे' : '✅ वारा शांत आहे'})\n` +
+      `• **पावसाची शक्यता:** ${rainProb}% (${rainProb > 40 ? '⚠️ पावसाची शक्यता आहे' : '✅ पावसाचा धोका कमी आहे'})\n` +
+      `• **आर्द्रता:** ${humidity}%\n` +
+      `• **तापमान:** ${temp}°C\n\n` +
+      `🌱 **महत्त्वाच्या सूचना:**\n` +
+      `१. दुपारी ११ ते ४ या कडक उन्हाच्या वेळेत फवारणी पूर्णपणे टाळा.\n` +
+      `२. फवारणी सकाळी लवकर (७ ते १०) किंवा संध्याकाळी थंड वेळेत (४ ते ६) करावी.\n` +
+      `३. फवारणी द्रावणात चांगल्या दर्जाचे स्टिकर/स्प्रेडर वापरावे.\n\n` +
+      `⚠️ *टीप: कीटकनाशक वापरण्यापूर्वी स्थानिक कृषी विज्ञान केंद्र (KVK) चा अधिकृत सल्ला घ्या.*`;
+  }
+
+  if (queryIntent === 'rain') {
+    return `🌧️ **${loc} — आज पावसाचा अंदाज:**\n\n` +
+      `• **पावसाची शक्यता:** ${rainProb}%\n` +
+      `• **अपेक्षित पाऊस:** ${rainMm} मिमी\n` +
+      `• **हवामानाची स्थिती:** ${t.conditionMr || c.conditionMr || 'ढगाळ'}\n\n` +
+      `${rainProb >= 60 ? `⚠️ **जोरदार पावसाची शक्यता (${rainProb}%):** शेतात पाणी साचणार नाही यासाठी चर मोकळे ठेवा आणि काढणी केलेला माल सुरक्षित शेडमध्ये ठेवा.` : (rainProb >= 35 ? `⛅ **हलक्या ते मध्यम पावसाची शक्यता (${rainProb}%):** फवारणी किंवा सिंचनाचे काम करताना स्थानिक ढगांची स्थिती तपासा.` : `☀️ **पाऊस पडण्याची शक्यता कमी (${rainProb}%):** हवामान मुख्यतः कोरडे राहू शकते, शेतीची दैनंदिन कामे चालू ठेवता येतील.`)}\n\n` +
+      `💡 *टीप: ${rainProb}% शक्यता म्हणजे त्या संपूर्ण भागात पाऊस पडण्याची शक्यता ${rainProb}% आहे. याचा अर्थ शेताच्या ${rainProb}% क्षेत्रावर पाऊस असा नाही.*`;
+  }
+
+  if (queryIntent === 'tomorrow') {
+    return `📅 **${loc} — उद्याचा हवामान अंदाज (${tm.date || 'उद्या'}):**\n\n` +
+      `• **हवामानाची स्थिती:** ${tm.conditionMr || 'हवामान अनुकूल'}\n` +
+      `• **तापमान:** किमान ${tm.tempMinC ?? '--'}°C ते कमाल ${tm.tempMaxC ?? '--'}°C\n` +
+      `• **पावसाची शक्यता:** ${tm.rainProbabilityPercent ?? 0}%\n` +
+      `• **अपेक्षित पाऊस:** ${tm.precipitationExpectedMm ?? 0} मिमी\n` +
+      `• **वाऱ्याचा वेग:** ${tm.windSpeedMaxKmh ?? '--'} km/h\n\n` +
+      `🌱 **उद्यासाठी शेती सल्ला:**\n` +
+      `${(tm.rainProbabilityPercent ?? 0) >= 50 ? 'पावसाचा अंदाज लक्षात घेऊन खते किंवा फवारणीचे नियोजन पुढे ढकलावे.' : 'उद्याचे हवामान शेतीकामांसाठी अनुकूल राहण्याचा अंदाज आहे.'}\n\n` +
+      `💡 *टीप: प्रत्यक्ष शेतातील हवामान परिस्थिती व स्थानिक कृषी सल्ला तपासा.*`;
+  }
+
+  if (queryIntent === 'temperature') {
+    return `🌡️ **${loc} — आजचे तापमान तपशील:**\n\n` +
+      `• **सध्याचे तापमान:** ${temp}°C\n` +
+      `• **कमाल तापमान (दिवसा):** ${tempMax}°C\n` +
+      `• **किमान तापमान (रात्री):** ${tempMin}°C\n` +
+      `• **हवेतील आर्द्रता:** ${humidity}%\n\n` +
+      `🌱 **पिकांसाठी स्थिती:**\n` +
+      `${tempMax >= 38 ? '🔥 कडक उन्हामुळे बाष्पीभवन वेगाने होते. पिकांना हलके व नियमित पाणी द्यावे आणि ओलावा टिकवण्यासाठी आच्छादन वापरावे.' : 'सध्याचे तापमान पिकांच्या सामान्य वाढीसाठी योग्य आहे.'}\n\n` +
+      `💡 *टीप: तापमानानुसार सिंचनाची वेळ सकाळी किंवा संध्याकाळी ठेवावी.*`;
+  }
+
+  if (queryIntent === 'crops') {
+    return `🌾 **${loc} — पिकांवर हवामानाचा संभाव्य परिणाम:**\n\n` +
+      `सध्याचे हवामान: तापमान ${temp}°C, पाऊस शक्यता ${rainProb}%, आर्द्रता ${humidity}%, वारा ${wind} km/h.\n` +
+      `${crops.length > 0 ? `तुमची नोंदणीकृत पिके: **${crops.join(', ')}**\n\n` : '\n'}` +
+      `🌱 **संभाव्य परिणाम व घ्यावयाची काळजी:**\n` +
+      `• **आर्द्रता (${humidity}%):** ${humidity >= 70 ? 'हवेत ओलावा जास्त असल्याने बुरशीजन्य रोगांचा प्रादुर्भाव होऊ शकतो; पानांवर लक्ष ठेवा.' : 'आर्द्रता सामान्य असल्याने बुरशीचा धोका मर्यादित आहे.'}\n` +
+      `• **पाऊस (${rainProb}%):** ${rainProb >= 50 ? 'पाऊस झाल्यास शेतात पाणी साचणार नाही याची खबरदारी घ्या.' : 'जमिनीतील ओलावा तपासूनच सिंचन द्या.'}\n` +
+      `• **वारा (${wind} km/h):** ${wind >= 25 ? 'वाऱ्याचा वेग जास्त असल्याने उंच पिकांची आधार बांधणी तपासा.' : 'वारा मर्यादित असल्याने पिकांना धोका नाही.'}\n\n` +
+      `⚠️ *टीप: हे सामान्य हवामानशास्त्रीय मार्गदर्शन आहे. प्रत्यक्ष कृषी निर्णयांसाठी कृषी विज्ञान केंद्र (KVK) चा सल्ला घ्या.*`;
+  }
+
+  // Default: General explanation matching Section 3 of prompt
+  return `नक्की! तुमच्या **${loc}** ठिकाणचा सध्याचा हवामान अंदाज सोप्या भाषेत समजावून सांगतो:\n\n` +
+    `🌧️ **पावसाची शक्यता: ${rainProb}%**\n` +
+    `${rainProb >= 50 ? `याचा अर्थ त्या ठिकाणी पाऊस पडण्याची शक्यता जास्त आहे. याचा अर्थ ${rainProb}% शेतावर पाऊस पडेल असा नाही, तर अनुकूल वातावरणामुळे पावसाची शक्यता ${rainProb}% आहे.` : `आज पाऊस पडण्याची शक्यता कमी (${rainProb}%) आहे.`}\n\n` +
+    `🌡️ **तापमान: ${temp}°C** (कमाल ${tempMax}°C / किमान ${tempMin}°C)\n` +
+    `${tempMax >= 36 ? `आज वातावरण उष्ण राहण्याची शक्यता आहे.` : `आज हवामान पिकांसाठी सर्वसाधारणपणे अनुकूल आहे.`}\n\n` +
+    `💧 **आर्द्रता: ${humidity}%**\n` +
+    `${humidity >= 70 ? `हवेत ओलावा जास्त आहे.` : `हवेत ओलावा मध्यम आहे.`}\n\n` +
+    `🌬️ **वाऱ्याचा वेग: ${wind} km/h (${c.windDirection || 'नैऋत्य'})**\n` +
+    `${wind >= 25 ? `वारा वेगाने वाहण्याची शक्यता आहे.` : (wind >= 15 ? `वारा मध्यम वेगाने वाहण्याची शक्यता आहे.` : `वारा शांत व मंद गतीने वाहत आहे.`)}\n\n` +
+    `🌱 **शेतीसाठी सूचना:**\n` +
+    `${sprayReason} पावसाचा अंदाज लक्षात घेऊन फवारणी किंवा सिंचनाचे नियोजन करा. प्रत्यक्ष परिस्थिती आणि अधिकृत कृषी सल्लाही तपासा.`;
+}
+
 module.exports = {
   WMO_CODES,
   MAHARASHTRA_DISTRICTS,
@@ -1309,4 +1708,7 @@ module.exports = {
   generateSmartAlerts,
   generateCropAdvisories,
   getCompassDirection,
+  resolveFarmerLocation,
+  getFarmerWeatherContext,
+  formatWeatherExplanationMarathi,
 };

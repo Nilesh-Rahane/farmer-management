@@ -5135,6 +5135,579 @@ textarea.form-control {
   }
 }
 
+/* ==========================================================================
+   ADVANCED DUAL LOCATION WEATHER ALERTS & SIMPLE FARMER UI STYLES
+   ========================================================================== */
+
+/* Dual Location Dashboard Status Card */
+.weather-dual-location-status-card {
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: linear-gradient(135deg, rgba(240, 253, 244, 0.85) 0%, rgba(255, 255, 255, 0.95) 100%);
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.dual-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dual-status-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  color: var(--slate-900);
+}
+
+.dual-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.dual-status-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--slate-200);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  position: relative;
+}
+
+.dual-pill-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--slate-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+.dual-pill-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dual-pill-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--slate-500);
+}
+
+.dual-pill-val {
+  font-size: 0.92rem;
+  color: var(--slate-800);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dual-pill-meta {
+  font-size: 0.72rem;
+  color: var(--slate-400);
+}
+
+.dual-pill-refresh-btn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  border: 1px solid var(--slate-200);
+  cursor: pointer;
+  background: var(--slate-50);
+  transition: all 0.2s ease;
+}
+
+.dual-pill-refresh-btn:hover {
+  background: var(--primary-50);
+  color: var(--primary-700);
+  border-color: var(--primary-200);
+}
+
+/* Modal Location Mode Selector Cards */
+.location-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.location-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 14px 10px;
+  background: #ffffff;
+  border: 2px solid var(--slate-200);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+  position: relative;
+}
+
+.location-mode-card:hover {
+  border-color: var(--primary-400);
+  background: var(--primary-50);
+  transform: translateY(-2px);
+}
+
+.location-mode-card.active {
+  border-color: var(--primary-600);
+  background: rgba(220, 252, 231, 0.45);
+  box-shadow: 0 0 0 1px var(--primary-600);
+}
+
+.mode-card-icon {
+  font-size: 1.6rem;
+  margin-bottom: 8px;
+  color: var(--slate-600);
+  transition: color 0.2s ease;
+}
+
+.location-mode-card.active .mode-card-icon {
+  color: var(--primary-600);
+}
+
+.mode-card-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--slate-900);
+  margin-bottom: 3px;
+}
+
+.mode-card-desc {
+  font-size: 0.72rem;
+  color: var(--slate-500);
+  line-height: 1.25;
+}
+
+.mode-card-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary-600);
+  color: #ffffff;
+  font-size: 10px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.location-mode-card.active .mode-card-badge {
+  display: flex;
+}
+
+/* Current Location Info Banner inside Modal */
+.current-loc-modal-card {
+  background: #f8fafc;
+  border: 1px dashed var(--slate-300);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.current-loc-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.current-loc-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--slate-800);
+}
+
+.current-loc-sub {
+  font-size: 0.75rem;
+  color: var(--slate-500);
+}
+
+/* Segmented Control for Dual Settings in 'Both' Mode */
+.dual-settings-segmented-bar {
+  display: flex;
+  background: var(--slate-100);
+  padding: 4px;
+  border-radius: 9999px;
+  margin-bottom: 16px;
+  border: 1px solid var(--slate-200);
+}
+
+.segmented-tab-btn {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--slate-600);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.segmented-tab-btn.active {
+  background: #ffffff;
+  color: var(--primary-700);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  font-weight: 700;
+}
+
+/* Preset Options Bar */
+.preset-selector-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.preset-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--slate-200);
+  background: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--slate-700);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.preset-pill-btn:hover {
+  border-color: var(--slate-400);
+  background: var(--slate-50);
+}
+
+.preset-pill-btn.active {
+  border-color: var(--primary-600);
+  background: var(--primary-50);
+  color: var(--primary-700);
+  font-weight: 700;
+}
+
+.preset-pill-btn.active::before {
+  content: '✓ ';
+  font-weight: bold;
+}
+
+/* Large Farmer Friendly Slider Cards */
+.farmer-slider-card {
+  background: #ffffff;
+  border: 1.5px solid var(--slate-200);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.farmer-slider-card:hover {
+  border-color: var(--slate-300);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.farmer-slider-card.is-disabled {
+  opacity: 0.6;
+  background: var(--slate-50);
+}
+
+.slider-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.slider-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider-card-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.slider-card-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--slate-900);
+  display: flex;
+  flex-direction: column;
+}
+
+.slider-card-subdesc {
+  font-size: 0.74rem;
+  color: var(--slate-500);
+  font-weight: normal;
+  margin-top: 1px;
+}
+
+.slider-card-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 10px;
+  margin-bottom: 6px;
+}
+
+.slider-display-large {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--primary-700);
+}
+
+.slider-display-unit {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--slate-500);
+  margin-left: 4px;
+}
+
+.slider-manual-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slider-manual-input {
+  width: 70px;
+  height: 32px;
+  padding: 4px 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: right;
+  border-radius: 6px;
+  border: 1px solid var(--slate-300);
+}
+
+/* Custom Large Range Slider */
+.farmer-range-input {
+  width: 100%;
+  height: 10px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(to right, var(--primary-500), #e2e8f0);
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  margin: 8px 0;
+}
+
+.farmer-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--primary-600);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.farmer-range-input::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  background: var(--primary-50);
+}
+
+.farmer-range-input::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--primary-600);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.slider-bounds-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--slate-400);
+}
+
+/* Modern iOS-Style Large Switch */
+.farmer-switch {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.farmer-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.farmer-switch-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #cbd5e1;
+  transition: 0.25s;
+  border-radius: 34px;
+}
+
+.farmer-switch-slider:before {
+  position: absolute;
+  content: "";
+  height: 22px;
+  width: 22px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.25s;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.farmer-switch input:checked + .farmer-switch-slider {
+  background-color: var(--primary-600);
+}
+
+.farmer-switch input:checked + .farmer-switch-slider:before {
+  transform: translateX(22px);
+}
+
+/* Collapsible Advanced Section */
+.advanced-settings-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--slate-700);
+  cursor: pointer;
+  margin-top: 14px;
+  margin-bottom: 12px;
+  transition: all 0.2s ease;
+}
+
+.advanced-settings-toggle-btn:hover {
+  background: var(--slate-100);
+}
+
+.advanced-settings-toggle-btn i.chevron-icon {
+  transition: transform 0.2s ease;
+}
+
+.advanced-settings-toggle-btn.open i.chevron-icon {
+  transform: rotate(180deg);
+}
+
+.advanced-settings-body {
+  display: none;
+  padding: 14px;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+}
+
+.advanced-settings-body.open {
+  display: block;
+}
+
+/* Channels Box */
+.channel-switches-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.channel-switch-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+}
+
+.channel-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--slate-800);
+}
+
+@media (max-width: 640px) {
+  .location-mode-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .location-mode-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .mode-card-icon {
+    margin-bottom: 0;
+  }
+}
+
+
 
 
 

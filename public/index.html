@@ -1971,6 +1971,52 @@
             </div>
           </div>
 
+          <!-- Dual Location Monitoring Status Card -->
+          <div id="weather-dual-status-card" class="weather-dual-location-status-card" style="margin-top: 14px;">
+            <div class="dual-status-header">
+              <div class="dual-status-title-row">
+                <i class="fas fa-satellite-dish text-primary" style="font-size: 1.2rem;"></i>
+                <strong><span data-i18n="dualLocationMonitoring">Dual Location Monitoring</span>:</strong>
+                <span id="dual-status-mode-badge" class="badge badge-success">Both Locations Active</span>
+              </div>
+              <button type="button" class="btn btn-xs btn-outline-primary" onclick="FarmerDashboard.openWeatherPreferencesModal()">
+                <i class="fas fa-sliders"></i> <span data-i18n="configureAlerts">Alert Settings</span>
+              </button>
+            </div>
+            <div class="dual-status-grid">
+              <!-- Farm Location Status Pill -->
+              <div class="dual-status-pill" id="dual-status-pill-farm">
+                <div class="dual-pill-icon" style="color: #16a34a; background: #dcfce7;">
+                  <i class="fas fa-house-chimney-window"></i>
+                </div>
+                <div class="dual-pill-text">
+                  <div class="dual-pill-label" data-i18n="farmLocationAlerts">Farm Location Alerts</div>
+                  <div class="dual-pill-val" id="dual-farm-name">My Farm Plot</div>
+                  <div class="dual-pill-meta" id="dual-farm-meta">Active Monitoring • Lat: --, Lon: --</div>
+                </div>
+                <span class="badge badge-success" id="dual-farm-preset-badge" style="font-size: 0.72rem;">Normal</span>
+              </div>
+
+              <!-- Current Location Status Pill -->
+              <div class="dual-status-pill" id="dual-status-pill-current">
+                <div class="dual-pill-icon" style="color: #0284c7; background: #e0f2fe;">
+                  <i class="fas fa-location-crosshairs"></i>
+                </div>
+                <div class="dual-pill-text">
+                  <div class="dual-pill-label" data-i18n="currentLocationAlerts">Current Location Alerts</div>
+                  <div class="dual-pill-val" id="dual-current-name">Not Saved Yet</div>
+                  <div class="dual-pill-meta" id="dual-current-meta">Updated: Never</div>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+                  <span class="badge badge-secondary" id="dual-current-preset-badge" style="font-size: 0.72rem;">Normal</span>
+                  <button type="button" class="dual-pill-refresh-btn" onclick="FarmerDashboard.refreshCurrentLocation(true)" title="Refresh Current Location" data-i18n-title="refreshCurrentLocation">
+                    <i class="fas fa-location-arrow"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Offline / Stale Data Alert Banner (hidden by default) -->
           <div id="weather-stale-banner" class="alert alert-warning" style="display: none; margin-top: 14px; margin-bottom: 14px; border-radius: var(--radius-md);">
             <i class="fas fa-triangle-exclamation"></i>
@@ -4404,119 +4450,343 @@
     </div>
   </div>
 
-  <!-- MODAL: WEATHER ALERT PREFERENCES -->
+  <!-- MODAL: WEATHER ALERT PREFERENCES (Simple Farmer-Friendly Redesign) -->
   <div id="modal-weather-preferences" class="modal-backdrop" style="display: none;">
-    <div class="modal-dialog modal-md">
+    <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div class="modal-title">
           <h3 data-i18n="weatherPreferences">Weather Alert Preferences</h3>
-          <p>Customize alert thresholds, warning triggers, and notification options</p>
+          <p data-i18n="weatherPreferencesSubtitle">Customize alert thresholds, warning triggers, and notification options</p>
         </div>
-        <button class="modal-close-btn" onclick="FarmerDashboard.closeWeatherPreferencesModal()">&times;</button>
+        <button type="button" class="modal-close-btn" onclick="FarmerDashboard.closeWeatherPreferencesModal()">&times;</button>
       </div>
       <form id="form-weather-preferences" onsubmit="FarmerDashboard.saveWeatherPreferences(event)">
-        <div class="modal-body">
-          <div class="form-group">
-            <label class="form-label">Preferred Advisory Language</label>
-            <select id="pref-lang" class="form-control">
+        <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+          <!-- Preferred Language -->
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" style="font-weight: 600;" data-i18n="preferredAdvisoryLanguage">Preferred Advisory Language</label>
+            <select id="pref-lang" class="form-control form-control-sm">
               <option value="mr">मराठी (Marathi)</option>
               <option value="en">English</option>
             </select>
           </div>
 
-          <div class="pref-toggle-card">
-            <div class="pref-toggle-header">
-              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
-                <input type="checkbox" id="pref-rain-alert" checked>
-                <span>Rain Forecast Alerts</span>
-              </label>
-            </div>
-            <div class="pref-toggle-subgrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
-              <div>
-                <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="rainProbThresholdLabel">Rain Prob Threshold (%)</label>
-                <input type="number" id="pref-rain-prob" class="form-control form-control-sm" min="10" max="100" value="60">
+          <!-- Section 1: Location Selection Mode -->
+          <div style="margin-bottom: 12px;">
+            <label class="form-label" style="font-weight: 700; margin-bottom: 6px;" data-i18n="alertLocationModeTitle">Alert Location</label>
+            <input type="hidden" id="pref-alert-location-mode" value="both">
+            <div class="location-mode-grid">
+              <div class="location-mode-card" id="mode-card-farm" onclick="FarmerDashboard.setAlertLocationMode('farm')">
+                <div class="mode-card-badge"><i class="fas fa-check"></i></div>
+                <div class="mode-card-icon"><i class="fas fa-tractor"></i></div>
+                <div class="mode-card-title" data-i18n="myFarmOption">My Farm</div>
+                <div class="mode-card-desc" data-i18n="myFarmDesc">Alerts only for registered farm</div>
               </div>
-              <div>
-                <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="rainThreshold">Expected Rain Threshold (mm)</label>
-                <input type="number" id="pref-rain-mm" class="form-control form-control-sm" min="1" max="150" value="15">
+              <div class="location-mode-card" id="mode-card-current" onclick="FarmerDashboard.setAlertLocationMode('current')">
+                <div class="mode-card-badge"><i class="fas fa-check"></i></div>
+                <div class="mode-card-icon"><i class="fas fa-location-crosshairs"></i></div>
+                <div class="mode-card-title" data-i18n="myCurrentLocationOption">Current Location</div>
+                <div class="mode-card-desc" data-i18n="myCurrentLocationDesc">Alerts for wherever you are now</div>
+              </div>
+              <div class="location-mode-card active" id="mode-card-both" onclick="FarmerDashboard.setAlertLocationMode('both')">
+                <div class="mode-card-badge"><i class="fas fa-check"></i></div>
+                <div class="mode-card-icon"><i class="fas fa-arrows-split-up-and-left"></i></div>
+                <div class="mode-card-title" data-i18n="bothLocationsOption">Both Locations</div>
+                <div class="mode-card-desc" data-i18n="bothLocationsDesc">Independent alerts for farm & current</div>
               </div>
             </div>
           </div>
 
-          <div class="pref-toggle-card" style="margin-top: 10px;">
-            <div class="pref-toggle-header">
-              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
-                <input type="checkbox" id="pref-wind-alert" checked>
-                <span>Strong Wind Warnings</span>
-              </label>
+          <!-- Current Location Info Card (Visible in 'current' and 'both' modes) -->
+          <div id="modal-current-loc-box" class="current-loc-modal-card" style="display: flex;">
+            <div class="current-loc-details">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <i class="fas fa-location-dot text-primary"></i>
+                <span class="current-loc-name" id="modal-current-loc-name">Not Detected</span>
+              </div>
+              <span class="current-loc-sub" id="modal-current-loc-coords">Lat: --, Lon: -- • Updated: Never</span>
+              <span class="text-muted" style="font-size: 0.72rem; margin-top: 2px;" data-i18n="backgroundGpsNote">Background weather monitoring checks your last saved location coordinates.</span>
             </div>
-            <div style="margin-top: 8px;">
-              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="windThresholdLabel">Wind Speed Threshold (km/h)</label>
-              <input type="number" id="pref-wind-kmh" class="form-control form-control-sm" min="15" max="100" value="35">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-modal-refresh-gps" onclick="FarmerDashboard.refreshCurrentLocation()">
+              <i class="fas fa-location-arrow" id="icon-modal-refresh-gps"></i> <span data-i18n="refreshLocationBtn">Refresh Current Location</span>
+            </button>
+          </div>
+
+          <!-- Segmented Tab Bar for 'Both' Mode (Toggle between Farm and Current thresholds) -->
+          <div id="dual-settings-tabs-wrap" class="dual-settings-segmented-bar" style="display: flex;">
+            <button type="button" class="segmented-tab-btn active" id="tab-btn-farm-settings" onclick="FarmerDashboard.setActiveSettingsTab('farm')">
+              <i class="fas fa-house-chimney-window text-success"></i> <span data-i18n="farmThresholdsTab">🏡 My Farm Settings</span>
+            </button>
+            <button type="button" class="segmented-tab-btn" id="tab-btn-current-settings" onclick="FarmerDashboard.setActiveSettingsTab('current')">
+              <i class="fas fa-location-crosshairs text-primary"></i> <span data-i18n="currentThresholdsTab">📍 Current Location Settings</span>
+            </button>
+          </div>
+
+          <!-- Presets Bar (Normal, Sensitive, Custom) -->
+          <div style="background: #ffffff; border: 1px solid var(--slate-200); border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 0.84rem; font-weight: 700; color: var(--slate-700);" data-i18n="presetModesLabel">Alert Sensitivity Presets:</span>
+                <span id="active-tab-indicator-badge" class="badge badge-success" style="font-size: 0.72rem;">Editing: Farm</span>
+              </div>
+              <div class="preset-selector-row" style="margin-bottom: 0;">
+                <button type="button" class="preset-pill-btn active" id="preset-btn-normal" onclick="FarmerDashboard.applyPreset('normal')">
+                  <span data-i18n="presetNormal">Normal</span>
+                </button>
+                <button type="button" class="preset-pill-btn" id="preset-btn-sensitive" onclick="FarmerDashboard.applyPreset('sensitive')">
+                  <span data-i18n="presetSensitive">Sensitive (Early Alert)</span>
+                </button>
+                <button type="button" class="preset-pill-btn" id="preset-btn-custom" onclick="FarmerDashboard.applyPreset('custom')">
+                  <span data-i18n="presetCustom">Custom</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="pref-toggle-card" style="margin-top: 10px;">
-            <div class="pref-toggle-header">
-              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
-                <input type="checkbox" id="pref-temp-high-alert" checked>
-                <span>High Temperature & Heat Risk</span>
+          <!-- SLIDER CARD 1: Rain Probability -->
+          <div class="farmer-slider-card" id="card-pref-rain">
+            <div class="slider-card-top-row">
+              <div class="slider-card-title-group">
+                <div class="slider-card-icon" style="background: #e0f2fe; color: #0284c7;">
+                  <i class="fas fa-cloud-showers-heavy"></i>
+                </div>
+                <div class="slider-card-name">
+                  <span data-i18n="rainForecastAlertsTitle">Rain Forecast Alert</span>
+                  <span class="slider-card-subdesc" data-i18n="rainForecastAlertsDesc">Alert when chance of rainfall exceeds threshold</span>
+                </div>
+              </div>
+              <label class="farmer-switch">
+                <input type="checkbox" id="pref-rain-alert" checked onchange="FarmerDashboard.onToggleSwitch('rainAlert', this.checked)">
+                <span class="farmer-switch-slider"></span>
               </label>
             </div>
-            <div style="margin-top: 8px;">
-              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="tempHighThresholdLabel">High Temp Alert Threshold (°C)</label>
-              <input type="number" id="pref-temp-high-c" class="form-control form-control-sm" min="25" max="52" value="38">
+            <div class="slider-card-value-row">
+              <span class="slider-display-large" id="pref-rain-prob-display">60<span class="slider-display-unit">%</span></span>
+              <div class="slider-manual-input-wrap">
+                <input type="number" id="pref-rain-prob" class="slider-manual-input" min="10" max="100" value="60" oninput="FarmerDashboard.onManualNumberChange('rainProbThreshold', this.value)">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--slate-500);">%</span>
+              </div>
+            </div>
+            <input type="range" id="pref-rain-prob-slider" class="farmer-range-input" min="10" max="100" step="5" value="60" oninput="FarmerDashboard.onSliderChange('rainProbThreshold', this.value)">
+            <div class="slider-bounds-row">
+              <span>10% (Low)</span>
+              <span>100% (Certain Rain)</span>
             </div>
           </div>
 
-          <div class="pref-toggle-card" style="margin-top: 10px;">
-            <div class="pref-toggle-header">
-              <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
-                <input type="checkbox" id="pref-temp-low-alert" checked>
-                <span>Cold Wave & Frost Risk</span>
+          <!-- SLIDER CARD 2: Strong Wind Speed -->
+          <div class="farmer-slider-card" id="card-pref-wind">
+            <div class="slider-card-top-row">
+              <div class="slider-card-title-group">
+                <div class="slider-card-icon" style="background: #f1f5f9; color: #475569;">
+                  <i class="fas fa-wind"></i>
+                </div>
+                <div class="slider-card-name">
+                  <span data-i18n="windWarningsTitle">Strong Wind Warning</span>
+                  <span class="slider-card-subdesc" data-i18n="windWarningsDesc">Protect standing crops and spraying operations from high wind</span>
+                </div>
+              </div>
+              <label class="farmer-switch">
+                <input type="checkbox" id="pref-wind-alert" checked onchange="FarmerDashboard.onToggleSwitch('windAlert', this.checked)">
+                <span class="farmer-switch-slider"></span>
               </label>
             </div>
-            <div style="margin-top: 8px;">
-              <label style="font-size: 0.76rem; color: var(--slate-600);" data-i18n="tempLowThresholdLabel">Cold Alert Threshold (°C)</label>
-              <input type="number" id="pref-temp-low-c" class="form-control form-control-sm" min="0" max="22" value="12">
+            <div class="slider-card-value-row">
+              <span class="slider-display-large" id="pref-wind-kmh-display">35<span class="slider-display-unit">km/h</span></span>
+              <div class="slider-manual-input-wrap">
+                <input type="number" id="pref-wind-kmh" class="slider-manual-input" min="15" max="100" value="35" oninput="FarmerDashboard.onManualNumberChange('windThresholdKmh', this.value)">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--slate-500);">km/h</span>
+              </div>
+            </div>
+            <input type="range" id="pref-wind-kmh-slider" class="farmer-range-input" min="15" max="100" step="1" value="35" oninput="FarmerDashboard.onSliderChange('windThresholdKmh', this.value)">
+            <div class="slider-bounds-row">
+              <span>15 km/h (Breeze)</span>
+              <span>100 km/h (Gale)</span>
             </div>
           </div>
 
-          <div class="pref-toggle-card" style="margin-top: 10px;">
-            <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--slate-800); cursor: pointer;">
-              <input type="checkbox" id="pref-severe-alert" checked>
-              <span>Severe Thunderstorm & Hail Warnings</span>
-            </label>
+          <!-- SLIDER CARD 3: High Temperature & Heat Risk -->
+          <div class="farmer-slider-card" id="card-pref-temp-high">
+            <div class="slider-card-top-row">
+              <div class="slider-card-title-group">
+                <div class="slider-card-icon" style="background: #fef2f2; color: #dc2626;">
+                  <i class="fas fa-temperature-arrow-up"></i>
+                </div>
+                <div class="slider-card-name">
+                  <span data-i18n="heatRiskTitle">High Temperature & Heat Risk</span>
+                  <span class="slider-card-subdesc" data-i18n="heatRiskDesc">Alert for heat stress on seedlings and moisture loss</span>
+                </div>
+              </div>
+              <label class="farmer-switch">
+                <input type="checkbox" id="pref-temp-high-alert" checked onchange="FarmerDashboard.onToggleSwitch('tempHighAlert', this.checked)">
+                <span class="farmer-switch-slider"></span>
+              </label>
+            </div>
+            <div class="slider-card-value-row">
+              <span class="slider-display-large" id="pref-temp-high-display">38<span class="slider-display-unit">°C</span></span>
+              <div class="slider-manual-input-wrap">
+                <input type="number" id="pref-temp-high-c" class="slider-manual-input" min="25" max="52" value="38" oninput="FarmerDashboard.onManualNumberChange('tempHighThresholdC', this.value)">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--slate-500);">°C</span>
+              </div>
+            </div>
+            <input type="range" id="pref-temp-high-slider" class="farmer-range-input" min="25" max="52" step="1" value="38" oninput="FarmerDashboard.onSliderChange('tempHighThresholdC', this.value)">
+            <div class="slider-bounds-row">
+              <span>25°C (Warm)</span>
+              <span>52°C (Extreme Heat)</span>
+            </div>
           </div>
 
-          <div class="pref-toggle-card" style="margin-top: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-              <label style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #166534; cursor: pointer; margin: 0;">
-                <input type="checkbox" id="pref-browser-push" onchange="FarmerDashboard.toggleBrowserPush(this.checked)">
-                <span data-i18n="browserPushNotifications">Browser Push Notifications</span>
-              </label>
-              <span id="push-status-badge" class="badge" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 12px; background: #e2e8f0; color: #475569;" data-i18n="notificationStatusDisabled">Not Subscribed</span>
+          <!-- Collapsible Advanced Settings -->
+          <button type="button" class="advanced-settings-toggle-btn" id="btn-toggle-advanced" onclick="FarmerDashboard.toggleAdvancedSettings()">
+            <span><i class="fas fa-sliders-simple" style="margin-right: 6px;"></i> <span data-i18n="advancedSettingsTitle">Advanced Settings & Notifications</span></span>
+            <i class="fas fa-chevron-down chevron-icon" id="advanced-chevron"></i>
+          </button>
+
+          <div class="advanced-settings-body" id="advanced-settings-container">
+            <!-- ADVANCED SLIDER 4: Expected Rainfall Amount (mm) -->
+            <div class="farmer-slider-card" id="card-pref-rain-mm" style="margin-bottom: 12px; background: #ffffff;">
+              <div class="slider-card-top-row">
+                <div class="slider-card-title-group">
+                  <div class="slider-card-icon" style="background: #eff6ff; color: #2563eb;">
+                    <i class="fas fa-cloud-rain"></i>
+                  </div>
+                  <div class="slider-card-name">
+                    <span data-i18n="rainfallAmountTitle">Expected Rainfall Amount</span>
+                    <span class="slider-card-subdesc" data-i18n="rainfallAmountDesc">Minimum rainfall quantity to trigger warning</span>
+                  </div>
+                </div>
+              </div>
+              <div class="slider-card-value-row">
+                <span class="slider-display-large" id="pref-rain-mm-display">15<span class="slider-display-unit">mm</span></span>
+                <div class="slider-manual-input-wrap">
+                  <input type="number" id="pref-rain-mm" class="slider-manual-input" min="1" max="150" value="15" oninput="FarmerDashboard.onManualNumberChange('rainThresholdMm', this.value)">
+                  <span style="font-size: 0.8rem; font-weight: 600; color: var(--slate-500);">mm</span>
+                </div>
+              </div>
+              <input type="range" id="pref-rain-mm-slider" class="farmer-range-input" min="1" max="150" step="1" value="15" oninput="FarmerDashboard.onSliderChange('rainThresholdMm', this.value)">
+              <div class="slider-bounds-row">
+                <span>1 mm (Drizzle)</span>
+                <span>150 mm (Heavy Downpour)</span>
+              </div>
             </div>
-            <p style="font-size: 0.76rem; color: #334155; margin: 0 0 10px 24px; line-height: 1.4;" data-i18n="enablePushDesc">
-              Receive real-time desktop/mobile push alerts for severe storm warnings
-            </p>
-            <div id="push-actions-row" style="display: flex; gap: 8px; flex-wrap: wrap; margin-left: 24px; align-items: center;">
-              <button type="button" id="btn-toggle-push-perm" class="btn btn-outline-success btn-xs" style="padding: 4px 10px; font-size: 0.78rem;" onclick="FarmerDashboard.requestPushPermissionFromUser()">
-                <i class="fas fa-bell"></i> <span id="btn-toggle-push-perm-text" data-i18n="enableNotificationsBtn">Enable Real-time Push Alerts</span>
-              </button>
-              <button type="button" id="btn-test-push" class="btn btn-outline-primary btn-xs" style="padding: 4px 10px; font-size: 0.78rem; display: none;" onclick="FarmerDashboard.sendTestPushAlert()">
-                <i class="fas fa-paper-plane" id="btn-test-push-icon"></i> <span id="btn-test-push-text" data-i18n="sendTestNotificationBtn">Send Test Rain Alert</span>
-              </button>
-              <span id="push-device-count-badge" style="font-size: 0.72rem; color: #64748b; display: none;"></span>
+
+            <!-- ADVANCED SLIDER 5: Cold Wave & Frost Risk (°C) -->
+            <div class="farmer-slider-card" id="card-pref-temp-low" style="margin-bottom: 12px; background: #ffffff;">
+              <div class="slider-card-top-row">
+                <div class="slider-card-title-group">
+                  <div class="slider-card-icon" style="background: #f0fdfa; color: #0d9488;">
+                    <i class="fas fa-temperature-arrow-down"></i>
+                  </div>
+                  <div class="slider-card-name">
+                    <span data-i18n="coldWaveTitle">Cold Wave & Frost Risk</span>
+                    <span class="slider-card-subdesc" data-i18n="coldWaveDesc">Trigger warning when nighttime temperature drops below threshold</span>
+                  </div>
+                </div>
+                <label class="farmer-switch">
+                  <input type="checkbox" id="pref-temp-low-alert" checked onchange="FarmerDashboard.onToggleSwitch('tempLowAlert', this.checked)">
+                  <span class="farmer-switch-slider"></span>
+                </label>
+              </div>
+              <div class="slider-card-value-row">
+                <span class="slider-display-large" id="pref-temp-low-display">12<span class="slider-display-unit">°C</span></span>
+                <div class="slider-manual-input-wrap">
+                  <input type="number" id="pref-temp-low-c" class="slider-manual-input" min="0" max="25" value="12" oninput="FarmerDashboard.onManualNumberChange('tempLowThresholdC', this.value)">
+                  <span style="font-size: 0.8rem; font-weight: 600; color: var(--slate-500);">°C</span>
+                </div>
+              </div>
+              <input type="range" id="pref-temp-low-slider" class="farmer-range-input" min="0" max="25" step="1" value="12" oninput="FarmerDashboard.onSliderChange('tempLowThresholdC', this.value)">
+              <div class="slider-bounds-row">
+                <span>0°C (Frost)</span>
+                <span>25°C (Mild Cool)</span>
+              </div>
             </div>
-            <!-- Inline feedback for Send Test Push — always inside the modal so it's visible even when modal is open -->
-            <div id="test-push-feedback" style="display: none; margin-left: 24px; margin-top: 8px; padding: 8px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; align-items: center; gap: 8px;"></div>
+
+            <!-- Severe Storm & Hailstorm Card -->
+            <div style="background: #ffffff; border: 1.5px solid var(--slate-200); border-radius: var(--radius-lg); padding: 12px 16px; margin-bottom: 12px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--slate-100);">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-bolt-lightning text-warning" style="font-size: 1.1rem;"></i>
+                  <span style="font-size: 0.88rem; font-weight: 700;" data-i18n="severeThunderstormAlert">Severe Thunderstorm Warnings</span>
+                </div>
+                <label class="farmer-switch">
+                  <input type="checkbox" id="pref-severe-alert" checked onchange="FarmerDashboard.onToggleSwitch('severeWeatherAlert', this.checked)">
+                  <span class="farmer-switch-slider"></span>
+                </label>
+              </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-cloud-meatball text-info" style="font-size: 1.1rem;"></i>
+                  <span style="font-size: 0.88rem; font-weight: 700;" data-i18n="hailstormAlert">Hailstorm Warnings</span>
+                </div>
+                <label class="farmer-switch">
+                  <input type="checkbox" id="pref-hail-alert" checked onchange="FarmerDashboard.onToggleSwitch('hailAlert', this.checked)">
+                  <span class="farmer-switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Multi-Channel Delivery Options -->
+            <div style="font-size: 0.85rem; font-weight: 700; color: var(--slate-800); margin-top: 14px; margin-bottom: 8px;" data-i18n="alertDeliveryChannelsTitle">
+              Notification Channels
+            </div>
+            <div class="channel-switches-grid">
+              <div class="channel-switch-card">
+                <div class="channel-info">
+                  <i class="fas fa-envelope text-primary"></i>
+                  <span data-i18n="emailAlertsLabel">Email Alerts</span>
+                </div>
+                <label class="farmer-switch">
+                  <input type="checkbox" id="pref-email-notifications" checked>
+                  <span class="farmer-switch-slider"></span>
+                </label>
+              </div>
+              <div class="channel-switch-card">
+                <div class="channel-info">
+                  <i class="fas fa-comment-sms text-success"></i>
+                  <span data-i18n="smsAlertsLabel">SMS (Severe Storms)</span>
+                </div>
+                <label class="farmer-switch">
+                  <input type="checkbox" id="pref-sms-notifications" checked>
+                  <span class="farmer-switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Browser Push Section (Preserves existing IDs & Test Button) -->
+            <div class="pref-toggle-card" style="margin-top: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <label style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: #166534; cursor: pointer; margin: 0;">
+                  <input type="checkbox" id="pref-browser-push" onchange="FarmerDashboard.toggleBrowserPush(this.checked)">
+                  <span data-i18n="browserPushNotifications">Browser Push Notifications</span>
+                </label>
+                <span id="push-status-badge" class="badge" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 12px; background: #e2e8f0; color: #475569;" data-i18n="notificationStatusDisabled">Not Subscribed</span>
+              </div>
+              <p style="font-size: 0.76rem; color: #334155; margin: 0 0 10px 24px; line-height: 1.4;" data-i18n="enablePushDesc">
+                Receive real-time desktop/mobile push alerts for severe storm warnings
+              </p>
+              <div id="push-actions-row" style="display: flex; gap: 8px; flex-wrap: wrap; margin-left: 24px; align-items: center;">
+                <button type="button" id="btn-toggle-push-perm" class="btn btn-outline-success btn-xs" style="padding: 4px 10px; font-size: 0.78rem;" onclick="FarmerDashboard.requestPushPermissionFromUser()">
+                  <i class="fas fa-bell"></i> <span id="btn-toggle-push-perm-text" data-i18n="enableNotificationsBtn">Enable Real-time Push Alerts</span>
+                </button>
+                <button type="button" id="btn-test-push" class="btn btn-outline-primary btn-xs" style="padding: 4px 10px; font-size: 0.78rem; display: none;" onclick="FarmerDashboard.sendTestPushAlert()">
+                  <i class="fas fa-paper-plane" id="btn-test-push-icon"></i> <span id="btn-test-push-text" data-i18n="sendTestNotificationBtn">Send Test Rain Alert</span>
+                </button>
+                <span id="push-device-count-badge" style="font-size: 0.72rem; color: #64748b; display: none;"></span>
+              </div>
+              <!-- Inline feedback for Send Test Push — always inside the modal so it's visible even when modal is open -->
+              <div id="test-push-feedback" style="display: none; margin-left: 24px; margin-top: 8px; padding: 8px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; align-items: center; gap: 8px;"></div>
+            </div>
           </div>
         </div>
 
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" onclick="FarmerDashboard.closeWeatherPreferencesModal()" data-i18n="cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" data-i18n="savePreferences">Save Preferences</button>
+        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+          <button type="button" class="btn btn-outline-danger btn-sm" onclick="FarmerDashboard.resetWeatherPreferences()" data-i18n="resetToDefaultsBtn">
+            <i class="fas fa-rotate-left"></i> <span>Reset to Defaults</span>
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" onclick="FarmerDashboard.closeWeatherPreferencesModal()" data-i18n="cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-i18n="savePreferences">Save Preferences</button>
+          </div>
         </div>
       </form>
     </div>
