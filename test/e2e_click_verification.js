@@ -141,11 +141,23 @@ async function runE2E() {
     await cdp.send('Page.enable');
     console.log('✓ Connected to Page via CDP WebSocket\n');
 
-    // 3. Inject Farmer Authentication into localStorage
+    // 3. Wait for page to fully load, then inject Farmer Authentication into localStorage
+    console.log('Waiting for page to load before injecting auth...');
+    await sleep(1500);
+
+    // Navigate to the app (already navigated by Chrome launch URL) and ensure page is ready
+    try {
+      await cdp.eval(`document.readyState`);
+    } catch (_) {
+      await sleep(500);
+    }
+
     console.log('Injecting farmer authentication session into localStorage...');
+    // Normalize farmerPayload: ensure _id field is present (API may return 'id' not '_id')
+    const normalizedPayload = { ...farmerPayload, _id: farmerPayload._id || farmerPayload.id };
     await cdp.eval(`
       localStorage.setItem('farm_ledger_token', ${JSON.stringify(token)});
-      localStorage.setItem('farm_ledger_user', ${JSON.stringify(JSON.stringify(farmerPayload))});
+      localStorage.setItem('farm_ledger_user', ${JSON.stringify(JSON.stringify(normalizedPayload))});
     `);
 
     // Reload page to enter Farmer Portal

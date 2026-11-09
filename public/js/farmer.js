@@ -6261,9 +6261,14 @@ const FarmerDashboard = (() => {
 
     if (Notification.permission === 'denied') {
       const isMr = window.I18n && I18n.getLanguage() === 'mr';
-      alert(isMr
+      const msg = isMr
         ? 'ब्राउझरने नोटिफिकेशन्स ब्लॉक केले आहेत. कृपया ब्राउझर सेटिंग्जमधून परवानगी सुरू करा.'
-        : 'Notifications are blocked in your browser site permissions. Please allow them in your browser settings.');
+        : 'Notifications are blocked in your browser site permissions. Please allow them in your browser settings.';
+      if (window.App && typeof App.showToast === 'function') {
+        App.showToast(msg, 'warning', 7000);
+      } else {
+        alert(msg);
+      }
       return;
     }
 
@@ -6343,7 +6348,12 @@ const FarmerDashboard = (() => {
       }
     } catch (err) {
       console.error('Failed to subscribe to push:', err);
-      alert(err.message || 'Failed to enable notifications');
+      const errMsg = err.message || 'Failed to enable notifications';
+      if (window.App && typeof App.showToast === 'function') {
+        App.showToast(errMsg, 'error', 6000);
+      } else {
+        alert(errMsg);
+      }
       await syncPushSubscriptionUI();
     }
   };
@@ -6382,21 +6392,92 @@ const FarmerDashboard = (() => {
 
   const sendTestPushAlert = async () => {
     const btn = document.getElementById('btn-test-push');
-    if (btn) btn.disabled = true;
+    const btnIcon = document.getElementById('btn-test-push-icon');
+    const btnText = document.getElementById('btn-test-push-text');
+    const feedback = document.getElementById('test-push-feedback');
+    const isMr = window.I18n && I18n.getLanguage() === 'mr';
+
+    // --- Show "Sending..." state ---
+    if (btn) {
+      btn.disabled = true;
+      btn.style.opacity = '0.75';
+    }
+    if (btnIcon) btnIcon.className = 'fas fa-spinner fa-spin';
+    if (btnText) btnText.textContent = isMr ? 'पाठवत आहे...' : 'Sending...';
+    if (feedback) {
+      feedback.style.display = 'none';
+    }
+
+    console.log('[TestPush] Send Test Rain Alert clicked – calling /api/farmer/weather/send-test-push');
+
     try {
       const res = await API.farmer.sendTestPush();
-      const isMr = window.I18n && I18n.getLanguage() === 'mr';
-      if (res.success) {
-        if (window.App) {
-          App.showToast(isMr ? 'चाचणी पाऊस इशारा पाठवला! नोटिफिकेशन ट्रे तपासा.' : 'Test rain alert sent! Check your notification tray.', 'success');
+
+      console.log('[TestPush] API response:', res);
+
+      if (res && res.success) {
+        // --- Success feedback inside modal ---
+        if (feedback) {
+          feedback.style.display = 'flex';
+          feedback.style.background = '#dcfce7';
+          feedback.style.color = '#15803d';
+          feedback.style.border = '1px solid #bbf7d0';
+          feedback.innerHTML = `<i class="fas fa-circle-check"></i> ${
+            isMr
+              ? 'चाचणी पाऊस इशारा पाठवला! नोटिफिकेशन ट्रे किंवा डिव्हाइस तपासा.'
+              : 'Test rain alert dispatched! Check your notification tray or device.'
+          }`;
+          // Auto-hide after 6 seconds
+          setTimeout(() => { if (feedback) feedback.style.display = 'none'; }, 6000);
+        }
+        // Also show global toast (outside modal stacking context) with high z-index
+        if (window.App && typeof App.showToast === 'function') {
+          App.showToast(
+            isMr
+              ? 'चाचणी पाऊस इशारा पाठवला! नोटिफिकेशन ट्रे तपासा.'
+              : 'Test rain alert sent! Check your notification tray.',
+            'success',
+            5000
+          );
         }
       } else {
-        alert(res.message || 'Could not dispatch test notification');
+        // --- Failure feedback inside modal ---
+        const msg = (res && res.message) || (isMr ? 'चाचणी नोटिफिकेशन पाठवता आले नाही.' : 'Could not dispatch test notification.');
+        if (feedback) {
+          feedback.style.display = 'flex';
+          feedback.style.background = '#fef3c7';
+          feedback.style.color = '#92400e';
+          feedback.style.border = '1px solid #fde68a';
+          feedback.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${msg}`;
+          setTimeout(() => { if (feedback) feedback.style.display = 'none'; }, 8000);
+        }
+        if (window.App && typeof App.showToast === 'function') {
+          App.showToast(msg, 'warning', 6000);
+        }
       }
     } catch (err) {
-      alert(err.message || 'Error sending test push');
+      console.error('[TestPush] Error:', err);
+      const errMsg = err.message || (isMr ? 'चाचणी पुश पाठवताना त्रुटी आली.' : 'Error sending test push notification.');
+      // --- Error feedback inside modal ---
+      if (feedback) {
+        feedback.style.display = 'flex';
+        feedback.style.background = '#fee2e2';
+        feedback.style.color = '#b91c1c';
+        feedback.style.border = '1px solid #fca5a5';
+        feedback.innerHTML = `<i class="fas fa-circle-xmark"></i> ${errMsg}`;
+        setTimeout(() => { if (feedback) feedback.style.display = 'none'; }, 8000);
+      }
+      if (window.App && typeof App.showToast === 'function') {
+        App.showToast(errMsg, 'error', 6000);
+      }
     } finally {
-      if (btn) btn.disabled = false;
+      // --- Restore button state ---
+      if (btn) {
+        btn.disabled = false;
+        btn.style.opacity = '';
+      }
+      if (btnIcon) btnIcon.className = 'fas fa-paper-plane';
+      if (btnText) btnText.textContent = isMr ? 'चाचणी पाऊस इशारा पाठवा' : 'Send Test Rain Alert';
     }
   };
 

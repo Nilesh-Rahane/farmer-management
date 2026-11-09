@@ -4505,10 +4505,12 @@
                 <i class="fas fa-bell"></i> <span id="btn-toggle-push-perm-text" data-i18n="enableNotificationsBtn">Enable Real-time Push Alerts</span>
               </button>
               <button type="button" id="btn-test-push" class="btn btn-outline-primary btn-xs" style="padding: 4px 10px; font-size: 0.78rem; display: none;" onclick="FarmerDashboard.sendTestPushAlert()">
-                <i class="fas fa-paper-plane"></i> <span data-i18n="sendTestNotificationBtn">Send Test Rain Alert</span>
+                <i class="fas fa-paper-plane" id="btn-test-push-icon"></i> <span id="btn-test-push-text" data-i18n="sendTestNotificationBtn">Send Test Rain Alert</span>
               </button>
               <span id="push-device-count-badge" style="font-size: 0.72rem; color: #64748b; display: none;"></span>
             </div>
+            <!-- Inline feedback for Send Test Push — always inside the modal so it's visible even when modal is open -->
+            <div id="test-push-feedback" style="display: none; margin-left: 24px; margin-top: 8px; padding: 8px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; align-items: center; gap: 8px;"></div>
           </div>
         </div>
 
