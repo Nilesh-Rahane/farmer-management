@@ -90,6 +90,9 @@ function getAllowedOrigins() {
   if (process.env.VERCEL_URL) {
     origins.add(`https://${process.env.VERCEL_URL.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`);
   }
+  if (process.env.VERCEL_BRANCH_URL) {
+    origins.add(`https://${process.env.VERCEL_BRANCH_URL.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`);
+  }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
     origins.add(
       `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
@@ -101,6 +104,7 @@ function getAllowedOrigins() {
 
 function getCorsOptions() {
   const isProd = process.env.NODE_ENV === 'production';
+  const hasExplicitOrigins = Boolean((process.env.ALLOWED_ORIGINS || '').trim());
   const allowedOrigins = getAllowedOrigins();
 
   return {
@@ -113,13 +117,13 @@ function getCorsOptions() {
         return callback(null, true);
       }
 
-      // Allow localhost / 127.0.0.1 in development & local testing
-      if (!isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
+      // Allow Vercel preview, branch, and production *.vercel.app domains unless ALLOWED_ORIGINS explicitly locks them down
+      if ((process.env.VERCEL === '1' || !hasExplicitOrigins) && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)) {
         return callback(null, true);
       }
 
-      // Allow Vercel preview/production subdomains if explicitly matching *.vercel.app only when ALLOWED_ORIGINS not pinned
-      if (isProd && allowedOrigins.size === 0 && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)) {
+      // Allow localhost / 127.0.0.1 for local testing (unless running hosted Vercel with explicit ALLOWED_ORIGINS)
+      if ((!isProd || (!hasExplicitOrigins && process.env.VERCEL !== '1')) && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
         return callback(null, true);
       }
 
@@ -130,7 +134,7 @@ function getCorsOptions() {
       return callback(new Error('CORS policy: Origin not allowed'), false);
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farmer-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farmer-Id', 'Accept'],
     credentials: true,
     maxAge: 86400,
   };

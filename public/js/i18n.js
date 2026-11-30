@@ -284,6 +284,25 @@ const I18n = (() => {
       harvestTaskLabel: 'Harvest',
       sowingTaskLabel: 'Sowing',
 
+      // Voice-Based Farm Manager
+      voiceMgrTitle: 'Voice-Based Farm Manager',
+      voiceMgrSub: 'Speak in Marathi to log expenses, sales, wages, or attendance',
+      voiceMgrBtnShort: 'Voice Farm Manager',
+      voiceMgrStartListening: 'Start Listening',
+      voiceMgrStopListening: 'Stop Listening',
+      voiceMgrListeningNow: 'Listening in Marathi... Speak clearly',
+      voiceMgrClear: 'Clear',
+      voiceMgrRetry: 'Retry',
+      voiceMgrAnalyzeBtn: 'Review Entry',
+      voiceMgrInputLabel: 'Recognized Voice / Typed Command',
+      voiceMgrInputPlaceholder: 'e.g. "आज 5 हजार रुपयांचे खत घेतले." or type your entry...',
+      voiceMgrConfirmTitle: 'Review Your Entry',
+      voiceMgrConfirmSaveBtn: 'Confirm & Save',
+      voiceMgrEditDetailsBtn: 'Edit Details',
+      voiceMgrCancelBtn: 'Cancel',
+      voiceMgrSaveSuccess: 'Your entry has been saved successfully!',
+      voiceMgrUnsupportedNotice: 'Voice recognition is not supported in this browser. Please type your command below.',
+
       // Visual Operations
       opIrrigationTitle: 'Drip & Sprinkler Irrigation',
       opIrrigationDesc: 'Track water utility, pump fuel & field hydration schedules',
@@ -1259,6 +1278,25 @@ const I18n = (() => {
       expenseSuffix: 'खर्च',
       harvestTaskLabel: 'काढणी',
       sowingTaskLabel: 'पेरणी',
+
+      // Voice-Based Farm Manager
+      voiceMgrTitle: 'आवाजावर चालणारा शेती व्यवस्थापक',
+      voiceMgrSub: 'खर्च, पीक विक्री, मजुरी किंवा हजेरीसाठी मराठीत बोला',
+      voiceMgrBtnShort: 'आवाज शेती व्यवस्थापक',
+      voiceMgrStartListening: 'ऐकायला सुरुवात करा',
+      voiceMgrStopListening: 'ऐकणे थांबवा',
+      voiceMgrListeningNow: 'ऐकत आहे... कृपया मराठीत स्पष्ट बोला',
+      voiceMgrClear: 'साफ करा',
+      voiceMgrRetry: 'पुन्हा बोला',
+      voiceMgrAnalyzeBtn: 'नोंद तपासा',
+      voiceMgrInputLabel: 'ओळखलेला मजकूर / टाइप करा',
+      voiceMgrInputPlaceholder: 'उदा. "आज 5 हजार रुपयांचे खत घेतले." किंवा टाइप करा...',
+      voiceMgrConfirmTitle: 'तुमची नोंद तपासा',
+      voiceMgrConfirmSaveBtn: 'पुष्टी करा व जतन करा',
+      voiceMgrEditDetailsBtn: 'तपशील बदला',
+      voiceMgrCancelBtn: 'रद्द करा',
+      voiceMgrSaveSuccess: 'तुमची नोंद यशस्वीरित्या जतन केली गेली!',
+      voiceMgrUnsupportedNotice: 'या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही. कृपया खाली तुमचा व्यवहार टाइप करा.',
 
       // Visual Operations
       opIrrigationTitle: 'ठिबक व तुषार सिंचन',

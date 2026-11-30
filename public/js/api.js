@@ -2,7 +2,16 @@
  * Farm Ledger - Centralized API Service Client
  */
 const API = (() => {
-  const BASE_URL = '';
+  // Always use relative same-origin paths on Express/Vercel; only fall back to :5000 when opened via file:// or Live Server (:5500-5502)
+  const BASE_URL = (() => {
+    if (typeof window === 'undefined') return '';
+    const { protocol, hostname, port } = window.location;
+    if (protocol === 'file:') return 'http://localhost:5000';
+    if ((hostname === 'localhost' || hostname === '127.0.0.1') && ['5500', '5501', '5502'].includes(port)) {
+      return `http://${hostname}:5000`;
+    }
+    return '';
+  })();
   const TOKEN_KEY = 'farm_ledger_token';
   const USER_KEY = 'farm_ledger_user';
   const ROLE_KEY = 'farm_ledger_user_role';
@@ -93,13 +102,33 @@ const API = (() => {
       headers['X-Farmer-Id'] = activeFarmerId;
     }
 
+    let timeoutId = null;
+    let controller = null;
+    if (!options.signal && options.timeoutMs > 0 && typeof AbortController !== 'undefined') {
+      controller = new AbortController();
+      timeoutId = setTimeout(() => controller.abort(), options.timeoutMs);
+    }
+
     try {
-      const response = await fetch(`${BASE_URL}${endpoint}`, {
+      const fetchOptions = {
         ...options,
         headers,
-      });
+      };
+      if (controller) fetchOptions.signal = controller.signal;
+      delete fetchOptions.timeoutMs;
 
-      const data = await response.json().catch(() => ({}));
+      const response = await fetch(`${BASE_URL}${endpoint}`, fetchOptions);
+
+      const rawText = await response.text();
+      let data = {};
+      let parseFailed = false;
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch (_) {
+          parseFailed = true;
+        }
+      }
 
       if (!response.ok) {
         if (
@@ -116,16 +145,29 @@ const API = (() => {
         const error = new Error(data.message || `Request failed with status ${response.status}`);
         error.status = response.status;
         error.data = data;
+        if (parseFailed) error.isInvalidResponse = true;
         throw error;
+      }
+
+      if (parseFailed) {
+        const invalidErr = new Error('Invalid JSON response from server');
+        invalidErr.status = response.status || 502;
+        invalidErr.isInvalidResponse = true;
+        throw invalidErr;
       }
 
       return data;
     } catch (err) {
-      if (!err.status) {
+      if (err && err.name === 'AbortError') {
+        err.isTimeout = true;
+        err.isNetworkError = true;
+      } else if (err && !err.status) {
         err.isNetworkError = true;
       }
       console.error(`API Error [${endpoint}]:`, err);
       throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   };
 
@@ -208,6 +250,12 @@ const API = (() => {
     // Farmer-specific endpoints
     farmer: {
       getDashboard: (range = '') => request(`/api/farmer/dashboard-summary${range ? `?range=${encodeURIComponent(range)}` : ''}`),
+      parseVoiceCommand: (data) =>
+        request('/api/farmer/voice-manager/parse', {
+          method: 'POST',
+          body: JSON.stringify(data),
+          timeoutMs: 15000,
+        }),
       uploadProfilePhoto: (formData) => request('/api/farmer/profile-photo', {
         method: 'POST',
         body: formData,

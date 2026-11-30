@@ -503,6 +503,9 @@ const App = (() => {
       if (typeof FarmerDashboard !== 'undefined' && typeof FarmerDashboard.resetOverviewSessionState === 'function') {
         FarmerDashboard.resetOverviewSessionState();
       }
+      if (typeof VoiceManager !== 'undefined' && typeof VoiceManager.resetState === 'function') {
+        VoiceManager.resetState();
+      }
       dismissGoogleWelcome();
       activeGoogleWelcomeUser = null;
       document.documentElement.classList.remove('is-authenticated');

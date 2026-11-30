@@ -2250,7 +2250,7 @@ router.get('/payments', async (req, res) => {
 // POST /api/farmer/payments - Record new payment disbursement
 router.post('/payments', async (req, res) => {
   try {
-    const { workerId, amount, date, paymentMode, referenceNumber, notes } = req.body;
+    const { workerId, amount, date, paymentMode, referenceNumber, notes, clientTxId } = req.body;
 
     if (!workerId || !amount) {
       return res.status(400).json({
@@ -2264,6 +2264,23 @@ router.post('/payments', async (req, res) => {
         success: false,
         message: 'Payment amount must be greater than zero',
       });
+    }
+
+    // Idempotency Check: if clientTxId exists and is already stored, return existing record cleanly
+    if (clientTxId && String(clientTxId).trim()) {
+      const cleanTxId = String(clientTxId).trim();
+      const existingByTx = await Payment.findOne({ farmer: req.user._id, clientTxId: cleanTxId }).populate(
+        'worker',
+        'name email phone specialization'
+      );
+      if (existingByTx) {
+        return res.status(200).json({
+          success: true,
+          message: 'Payment already recorded (idempotent duplicate prevented)',
+          payment: existingByTx,
+          idempotent: true,
+        });
+      }
     }
 
     const worker = await User.findById(workerId);
@@ -2297,6 +2314,7 @@ router.post('/payments', async (req, res) => {
       paymentMode: paymentMode || 'cash',
       referenceNumber: referenceNumber ? referenceNumber.trim() : '',
       notes: notes ? notes.trim() : '',
+      clientTxId: clientTxId && String(clientTxId).trim() ? String(clientTxId).trim() : undefined,
     });
 
     const populated = await Payment.findById(payment._id).populate(
@@ -4163,6 +4181,61 @@ router.get('/assistant/context', async (req, res) => {
       success: false,
       message: 'डेटाबेस माहिती लोड करता आली नाही.',
       error: error.message,
+    });
+  }
+});
+
+// ==========================================
+// 11. VOICE-BASED FARM MANAGER (PARSE & VALIDATE ONLY - NO AUTO SAVE)
+// ==========================================
+const crypto = require('crypto');
+const { extractVoiceTransaction } = require('../utils/voiceManagerAi');
+
+router.post('/voice-manager/parse', async (req, res) => {
+  try {
+    const rawTranscript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim() : '';
+    const lang = req.body?.lang === 'en' ? 'en' : 'mr';
+    const clientDate = typeof req.body?.clientDate === 'string' ? req.body.clientDate.trim() : null;
+
+    if (!rawTranscript) {
+      return res.status(400).json({
+        success: false,
+        message: 'कृपया मराठीत व्यवहार बोला किंवा टाइप करा.',
+      });
+    }
+
+    if (rawTranscript.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'मजकूर खूप मोठा आहे (कमाल 500 अक्षरे). कृपया थोडक्यात सांगा.',
+      });
+    }
+
+    const result = await extractVoiceTransaction({
+      transcript: rawTranscript,
+      farmerId: req.user._id,
+      lang,
+      referenceDate: clientDate,
+    });
+
+    const clientTxId = `voice_${req.user._id}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+    return res.json({
+      success: true,
+      extracted: result.extracted,
+      clientTxId,
+      aiMeta: result.aiMeta,
+    });
+  } catch (error) {
+    console.error('[Voice Farm Manager parse error]', {
+      farmerId: req.user?._id?.toString(),
+      message: error.message,
+      stack: error.stack,
+    });
+    return res.status(500).json({
+      success: false,
+      code: 'VOICE_PARSE_FAILED',
+      message: 'माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.',
     });
   }
 });

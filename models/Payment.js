@@ -40,6 +40,11 @@ const paymentSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    clientTxId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -48,5 +53,6 @@ const paymentSchema = new mongoose.Schema(
 
 paymentSchema.index({ farmer: 1, date: -1 });
 paymentSchema.index({ worker: 1, date: -1 });
+paymentSchema.index({ farmer: 1, clientTxId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Payment', paymentSchema);
