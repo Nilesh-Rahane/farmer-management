@@ -40,6 +40,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    avatarFileId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
+    avatarPosition: {
+      type: String,
+      enum: ['center', 'center 20%', 'center 75%', 'top', 'bottom'],
+      default: 'center',
+    },
     authProvider: {
       type: String,
       enum: ['local', 'google'],
@@ -52,6 +61,14 @@ const userSchema = new mongoose.Schema(
         message: '{VALUE} is not a valid role',
       },
       default: 'farmer',
+    },
+    roles: {
+      type: [String],
+      enum: {
+        values: ['farmer', 'worker'],
+        message: '{VALUE} is not a valid role',
+      },
+      default: undefined,
     },
     phone: {
       type: String,
@@ -124,6 +141,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -132,13 +157,17 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ farmerId: 1, role: 1, isArchived: 1 });
 
-// Hash password before saving if modified
+// Hash password before saving if modified, and revoke older tokens on password change
 userSchema.pre('save', async function () {
   if (!this.isModified('password') || !this.password) {
     return;
   }
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
+  if (!this.isNew) {
+    this.passwordChangedAt = new Date();
+    this.tokenVersion = (this.tokenVersion || 0) + 1;
+  }
 });
 
 // Compare password method
@@ -149,10 +178,23 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
 
+// Return normalized effective roles for single-role or dual-role accounts
+userSchema.methods.getEffectiveRoles = function () {
+  if (Array.isArray(this.roles) && this.roles.length > 0) {
+    const valid = [...new Set(this.roles.filter((r) => r === 'farmer' || r === 'worker'))];
+    if (valid.length > 0) return valid;
+  }
+  if (this.role === 'farmer' || this.role === 'worker') {
+    return [this.role];
+  }
+  return [];
+};
+
 // Remove sensitive fields when converting to JSON
 userSchema.methods.toJSON = function () {
   const obj = this.toObject();
   delete obj.password;
+  delete obj.avatarFileId;
   delete obj.__v;
   return obj;
 };

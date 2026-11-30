@@ -21,10 +21,18 @@ const {
   findReceiptFile,
   openDownloadStream,
   deleteReceiptFile,
+  uploadProfilePhotoToGridFS,
+  findProfilePhotoFile,
+  openProfilePhotoStream,
+  deleteProfilePhotoFile,
   BUCKET_NAME,
 } = require('../utils/gridfs');
 const { protect } = require('../middleware/auth');
 const { requireFarmer } = require('../middleware/roles');
+const { escapeRegex, validateFileMagicBytes } = require('../middleware/security');
+const AuditLog = require('../models/AuditLog');
+const { logAuditEvent } = require('../utils/auditLogger');
+const { exportFarmerBackup } = require('../utils/backupDatabase');
 
 // Backward compatibility: ensure legacy local upload directory exists
 const uploadDir = path.join(__dirname, '..', 'uploads', 'receipts');
@@ -52,6 +60,9 @@ const receiptUpload = multer({
 
 // Apply protection & Farmer role check to all routes in this router
 router.use(protect, requireFarmer);
+
+const hasWorkerRole = (u) =>
+  Boolean(u && ((Array.isArray(u.roles) && u.roles.includes('worker')) || u.role === 'worker'));
 
 // ==========================================
 // SMART WEATHER & CROP ADVISORY SUB-ROUTER
@@ -176,68 +187,179 @@ router.get('/dashboard-summary', async (req, res) => {
       { $sort: { totalRevenue: -1 } },
     ]);
 
-    // 10. Monthly Financial Trend (Last 6 Months)
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-    sixMonthsAgo.setDate(1);
-    sixMonthsAgo.setHours(0, 0, 0, 0);
+    // 10. Monthly / Period Income vs Expense Trend (supports range=today|this_month|last_month|this_year)
+    const allowedRanges = new Set(['today', 'this_month', 'last_month', 'this_year']);
+    const activeRange = allowedRanges.has(String(req.query.range || '').trim())
+      ? String(req.query.range).trim()
+      : 'this_year';
 
-    const monthlySales = await CropSale.aggregate([
-      { $match: { farmer: farmerId, saleDate: { $gte: sixMonthsAgo } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$saleDate' } },
-          revenue: { $sum: '$totalRevenue' },
-        },
-      },
-    ]);
+    const MR_MONTHS = [
+      'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+      'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर',
+    ];
+    const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const monthlyExpenses = await CropExpense.aggregate([
-      { $match: { farmer: farmerId, date: { $gte: sixMonthsAgo } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$date' } },
-          expense: { $sum: '$amount' },
-        },
-      },
-    ]);
+    const now = new Date();
+    const curYear = now.getUTCFullYear();
+    const curMonth = now.getUTCMonth();
 
-    const monthlyWages = await Attendance.aggregate([
-      { $match: { farmer: farmerId, date: { $gte: sixMonthsAgo } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$date' } },
-          wages: { $sum: '$dailyWage' },
-        },
-      },
-    ]);
+    let rangeStart;
+    let rangeEnd;
+    const buckets = [];
+    const bucketByKey = {};
 
-    // Generate month keys
-    const monthsMap = {};
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - i);
-      const key = d.toISOString().slice(0, 7); // YYYY-MM
-      const label = d.toLocaleString('default', { month: 'short', year: '2-digit' });
-      monthsMap[key] = { key, label, revenue: 0, expenses: 0, profit: 0 };
+    if (activeRange === 'today') {
+      const todayKey = now.toISOString().slice(0, 10);
+      rangeStart = new Date(`${todayKey}T00:00:00.000Z`);
+      rangeEnd = new Date(`${todayKey}T23:59:59.999Z`);
+      const entry = {
+        key: todayKey,
+        label: 'आज',
+        labelMr: 'आज',
+        labelEn: 'Today',
+        revenue: 0,
+        expenses: 0,
+        profit: 0,
+      };
+      buckets.push(entry);
+      bucketByKey[todayKey] = entry;
+    } else if (activeRange === 'this_month' || activeRange === 'last_month') {
+      const targetYear = activeRange === 'last_month' && curMonth === 0 ? curYear - 1 : curYear;
+      const targetMonth = activeRange === 'last_month' ? (curMonth === 0 ? 11 : curMonth - 1) : curMonth;
+      rangeStart = new Date(Date.UTC(targetYear, targetMonth, 1, 0, 0, 0, 0));
+      rangeEnd = new Date(Date.UTC(targetYear, targetMonth + 1, 0, 23, 59, 59, 999));
+
+      const weekLabelsMr = ['आठवडा १', 'आठवडा २', 'आठवडा ३', 'आठवडा ४'];
+      const weekLabelsEn = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+      for (let w = 1; w <= 4; w++) {
+        const key = `W${w}`;
+        const entry = {
+          key,
+          label: weekLabelsMr[w - 1],
+          labelMr: weekLabelsMr[w - 1],
+          labelEn: weekLabelsEn[w - 1],
+          revenue: 0,
+          expenses: 0,
+          profit: 0,
+        };
+        buckets.push(entry);
+        bucketByKey[key] = entry;
+      }
+    } else {
+      // 'this_year': Cover current calendar year up to current month (and guarantee at least trailing 6 months if early in year)
+      const trailingStart = new Date(Date.UTC(curYear, curMonth - 5, 1, 0, 0, 0, 0));
+      const janStart = new Date(Date.UTC(curYear, 0, 1, 0, 0, 0, 0));
+      rangeStart = trailingStart < janStart ? trailingStart : janStart;
+      rangeEnd = new Date(Date.UTC(curYear, curMonth + 1, 0, 23, 59, 59, 999));
+
+      const iter = new Date(rangeStart);
+      while (iter <= rangeEnd) {
+        const y = iter.getUTCFullYear();
+        const m = iter.getUTCMonth();
+        const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+        const entry = {
+          key,
+          monthIndex: m,
+          year: y,
+          label: `${EN_MONTHS[m]} ${String(y).slice(-2)}`,
+          labelMr: MR_MONTHS[m],
+          labelEn: EN_MONTHS[m],
+          revenue: 0,
+          expenses: 0,
+          profit: 0,
+        };
+        buckets.push(entry);
+        bucketByKey[key] = entry;
+        iter.setUTCMonth(m + 1, 1);
+      }
     }
 
-    monthlySales.forEach((item) => {
-      if (monthsMap[item._id]) monthsMap[item._id].revenue = item.revenue;
+    const resolveBucketKey = (dateVal) => {
+      if (!dateVal) return null;
+      const d = new Date(dateVal);
+      if (Number.isNaN(d.getTime())) return null;
+      if (activeRange === 'today') {
+        return d.toISOString().slice(0, 10);
+      }
+      if (activeRange === 'this_month' || activeRange === 'last_month') {
+        const day = d.getUTCDate();
+        const weekNum = Math.min(4, Math.floor((day - 1) / 7) + 1);
+        return `W${weekNum}`;
+      }
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    };
+
+    const [rangeSalesDocs, rangeExpenseDocs, rangeWageDocs] = await Promise.all([
+      CropSale.find(
+        { farmer: farmerId, saleDate: { $gte: rangeStart, $lte: rangeEnd } },
+        { totalRevenue: 1, saleDate: 1 }
+      ).lean(),
+      CropExpense.find(
+        { farmer: farmerId, date: { $gte: rangeStart, $lte: rangeEnd } },
+        { amount: 1, date: 1 }
+      ).lean(),
+      Attendance.find(
+        { farmer: farmerId, date: { $gte: rangeStart, $lte: rangeEnd } },
+        { dailyWage: 1, date: 1 }
+      ).lean(),
+    ]);
+
+    rangeSalesDocs.forEach((doc) => {
+      const k = resolveBucketKey(doc.saleDate);
+      if (k && bucketByKey[k]) bucketByKey[k].revenue += Number(doc.totalRevenue) || 0;
+    });
+    rangeExpenseDocs.forEach((doc) => {
+      const k = resolveBucketKey(doc.date);
+      if (k && bucketByKey[k]) bucketByKey[k].expenses += Number(doc.amount) || 0;
+    });
+    rangeWageDocs.forEach((doc) => {
+      const k = resolveBucketKey(doc.date);
+      if (k && bucketByKey[k]) bucketByKey[k].expenses += Number(doc.dailyWage) || 0;
     });
 
-    monthlyExpenses.forEach((item) => {
-      if (monthsMap[item._id]) monthsMap[item._id].expenses += item.expense;
-    });
-
-    monthlyWages.forEach((item) => {
-      if (monthsMap[item._id]) monthsMap[item._id].expenses += item.wages;
-    });
-
-    const monthlyTrends = Object.values(monthsMap).map((m) => ({
-      ...m,
-      profit: m.revenue - m.expenses,
+    let monthlyTrends = buckets.map((b) => ({
+      ...b,
+      profit: b.revenue - b.expenses,
     }));
+
+    // For 'this_year', show all active months from first non-zero month onward (keeping at least trailing 6 months)
+    if (activeRange === 'this_year' && monthlyTrends.length > 6) {
+      const firstActiveIdx = monthlyTrends.findIndex((b) => b.revenue > 0 || b.expenses > 0);
+      const minStartIdx = monthlyTrends.length - 6;
+      const startIdx = firstActiveIdx === -1 ? minStartIdx : Math.min(firstActiveIdx, minStartIdx);
+      monthlyTrends = monthlyTrends.slice(Math.max(0, startIdx));
+    }
+
+    // Compute accurate current vs previous month income delta for dashboard insight message
+    const curMonthStart = new Date(Date.UTC(curYear, curMonth, 1, 0, 0, 0, 0));
+    const curMonthEnd = new Date(Date.UTC(curYear, curMonth + 1, 0, 23, 59, 59, 999));
+    const prevMonthStart = new Date(Date.UTC(curYear, curMonth - 1, 1, 0, 0, 0, 0));
+    const prevMonthEnd = new Date(Date.UTC(curYear, curMonth, 0, 23, 59, 59, 999));
+
+    const [curMonthIncomeAgg, prevMonthIncomeAgg] = await Promise.all([
+      CropSale.aggregate([
+        { $match: { farmer: farmerId, saleDate: { $gte: curMonthStart, $lte: curMonthEnd } } },
+        { $group: { _id: null, total: { $sum: '$totalRevenue' } } },
+      ]),
+      CropSale.aggregate([
+        { $match: { farmer: farmerId, saleDate: { $gte: prevMonthStart, $lte: prevMonthEnd } } },
+        { $group: { _id: null, total: { $sum: '$totalRevenue' } } },
+      ]),
+    ]);
+
+    const currentMonthIncome = curMonthIncomeAgg[0]?.total || 0;
+    const previousMonthIncome = prevMonthIncomeAgg[0]?.total || 0;
+    const rangeTotalIncome = monthlyTrends.reduce((sum, item) => sum + (item.revenue || 0), 0);
+    const rangeTotalExpense = monthlyTrends.reduce((sum, item) => sum + (item.expenses || 0), 0);
+
+    const chartMeta = {
+      range: activeRange,
+      totalIncome: rangeTotalIncome,
+      totalExpense: rangeTotalExpense,
+      currentMonthIncome,
+      previousMonthIncome,
+      incomeDelta: currentMonthIncome - previousMonthIncome,
+    };
 
     // 11. Recent Activity Feed (Latest 6 items across sales, expenses, payments)
     const recentSales = await CropSale.find({ farmer: farmerId })
@@ -258,6 +380,10 @@ router.get('/dashboard-summary', async (req, res) => {
       ...recentSales.map((s) => ({
         type: 'sale',
         title: `Crop Sale: ${s.cropName}`,
+        cropName: s.cropName || '',
+        quantity: s.quantity || 0,
+        unit: s.unit || 'quintal',
+        buyerName: s.buyerName || '',
         amount: s.totalRevenue,
         date: s.saleDate,
         details: `${s.quantity} ${s.unit} to ${s.buyerName || 'Buyer'}`,
@@ -266,6 +392,9 @@ router.get('/dashboard-summary', async (req, res) => {
       ...recentExpenses.map((e) => ({
         type: 'expense',
         title: `Expense: ${e.category.toUpperCase()}`,
+        category: e.category || 'other',
+        cropName: e.cropName || '',
+        description: e.description || e.vendor || '',
         amount: e.amount,
         date: e.date,
         details: `${e.cropName} - ${e.description || e.vendor || 'Farm input'}`,
@@ -274,6 +403,9 @@ router.get('/dashboard-summary', async (req, res) => {
       ...recentPayments.map((p) => ({
         type: 'payment',
         title: `Wage Payout: ${p.worker ? p.worker.name : 'Worker'}`,
+        workerName: p.worker ? p.worker.name : 'Worker',
+        paymentMode: p.paymentMode || 'cash',
+        referenceNumber: p.referenceNumber || '',
         amount: p.amount,
         date: p.date,
         details: `Paid via ${p.paymentMode.toUpperCase()}${p.referenceNumber ? ` (${p.referenceNumber})` : ''}`,
@@ -283,12 +415,61 @@ router.get('/dashboard-summary', async (req, res) => {
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .slice(0, 8);
 
+    // 12. My Farm Compact Overview (strictly scoped to authenticated farmer)
+    const farmerCrops = await Crop.find({ farmer: farmerId })
+      .sort({ expectedHarvestDate: 1, date: -1 })
+      .lean();
+
+    const activeStatuses = new Set(['sown', 'growing', 'harvesting']);
+    const activeCropRecords = farmerCrops.filter((c) => activeStatuses.has(c.status));
+    const activeCropNames = [...new Set(activeCropRecords.map((c) => c.cropName).filter(Boolean))];
+    const cropsAreaTotal = activeCropRecords.reduce((sum, c) => sum + (Number(c.areaAcres) || 0), 0);
+    const profileArea = Number(req.user.farmSizeAcres) || 0;
+    const farmSizeAcres =
+      profileArea > 0
+        ? Math.round(profileArea * 100) / 100
+        : Math.round(cropsAreaTotal * 100) / 100;
+
+    const todayStart = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const nextHarvestCrop = activeCropRecords
+      .filter((c) => c.expectedHarvestDate && new Date(c.expectedHarvestDate) >= todayStart)
+      .sort((a, b) => new Date(a.expectedHarvestDate) - new Date(b.expectedHarvestDate))[0];
+
+    const nextPlannedCrop = farmerCrops
+      .filter((c) => c.status === 'planned')
+      .sort((a, b) => new Date(a.date || a.sowingDate) - new Date(b.date || b.sowingDate))[0];
+
+    let upcomingTask = null;
+    if (nextHarvestCrop) {
+      upcomingTask = {
+        kind: 'harvest',
+        cropName: nextHarvestCrop.cropName,
+        date: nextHarvestCrop.expectedHarvestDate,
+      };
+    } else if (nextPlannedCrop) {
+      upcomingTask = {
+        kind: 'sowing',
+        cropName: nextPlannedCrop.cropName,
+        date: nextPlannedCrop.date || nextPlannedCrop.sowingDate,
+      };
+    }
+
+    const farmOverview = {
+      farmName: req.user.farmName || '',
+      farmSizeAcres,
+      activeCrops: activeCropNames,
+      activeCropsCount: activeCropRecords.length,
+      totalSales: totalRevenue,
+      upcomingTask,
+    };
+
     // Pending worker attendance/salary correction requests
     const pendingCorrectionsCount = await CorrectionRequest.countDocuments({
       farmer: farmerId,
       status: 'pending',
     });
 
+    res.setHeader('Cache-Control', 'private, no-store');
     res.json({
       success: true,
       summary: {
@@ -306,10 +487,12 @@ router.get('/dashboard-summary', async (req, res) => {
       },
       charts: {
         monthlyTrends,
+        chartMeta,
         categoryBreakdown: fullExpenseCategories,
         cropSalesBreakdown,
       },
       recentActivity,
+      farmOverview,
     });
   } catch (error) {
     console.error('Farmer dashboard summary error:', error);
@@ -343,11 +526,11 @@ router.get('/workers', async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // Filter valid worker accounts
-    let validConnections = connections.filter((c) => c.worker && c.worker.role === 'worker');
+    // Filter valid worker accounts (supports both Worker-only and Dual-role accounts)
+    let validConnections = connections.filter((c) => hasWorkerRole(c.worker));
 
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
       validConnections = validConnections.filter(
         (c) =>
           searchRegex.test(c.worker.name) ||
@@ -486,10 +669,10 @@ router.get('/workers/archived', async (req, res) => {
       .sort({ archivedAt: -1, updatedAt: -1 })
       .lean();
 
-    let validConnections = connections.filter((c) => c.worker && c.worker.role === 'worker');
+    let validConnections = connections.filter((c) => hasWorkerRole(c.worker));
 
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
       validConnections = validConnections.filter(
         (c) =>
           searchRegex.test(c.worker.name) ||
@@ -642,10 +825,15 @@ router.get('/workers/search', async (req, res) => {
     const searchRegex = new RegExp(escaped, 'i');
 
     const workers = await User.find({
-      role: 'worker',
-      $or: [
-        { name: searchRegex },
-        { email: searchRegex },
+      _id: { $ne: req.user._id },
+      $or: [{ role: 'worker' }, { roles: 'worker' }],
+      $and: [
+        {
+          $or: [
+            { name: searchRegex },
+            { email: searchRegex },
+          ],
+        },
       ],
     })
       .select('_id name email phone specialization status dailyWageRate')
@@ -727,7 +915,14 @@ router.post('/workers/invite', async (req, res) => {
       });
     }
 
-    if (worker.role !== 'worker') {
+    if (worker._id.equals(farmerId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot invite your own account as a worker on your own farm.',
+      });
+    }
+
+    if (!hasWorkerRole(worker)) {
       return res.status(400).json({
         success: false,
         message: `The user "${worker.name}" (${worker.email}) is not a Worker account. Only worker accounts can be invited.`,
@@ -943,7 +1138,7 @@ router.get('/workers/:id/history', async (req, res) => {
     const workerId = req.params.id;
 
     const worker = await User.findById(workerId).lean();
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -1031,7 +1226,7 @@ router.post('/workers/:id/archive', async (req, res) => {
     const workerId = req.params.id;
 
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -1152,7 +1347,7 @@ router.post('/workers/:id/reactivate', async (req, res) => {
     const workerId = req.params.id;
 
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -1250,10 +1445,17 @@ router.post('/workers', async (req, res) => {
       });
     }
 
-    if (existingUser.role !== 'worker') {
+    if (!hasWorkerRole(existingUser)) {
       return res.status(400).json({
         success: false,
         message: `The account with email ${cleanEmail} is a registered farmer, not a worker.`,
+      });
+    }
+
+    if (existingUser._id.equals(req.user._id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot add your own account as a worker on your own farm.',
       });
     }
 
@@ -1326,7 +1528,7 @@ router.put('/workers/:id', async (req, res) => {
     const workerId = req.params.id;
 
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -1463,11 +1665,12 @@ router.get('/crops', async (req, res) => {
       query.season = season;
     }
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { cropName: new RegExp(search, 'i') },
-        { variety: new RegExp(search, 'i') },
-        { fieldLocation: new RegExp(search, 'i') },
-        { notes: new RegExp(search, 'i') },
+        { cropName: new RegExp(safeSearch, 'i') },
+        { variety: new RegExp(safeSearch, 'i') },
+        { fieldLocation: new RegExp(safeSearch, 'i') },
+        { notes: new RegExp(safeSearch, 'i') },
       ];
     }
     if (startDate || endDate) {
@@ -1723,7 +1926,7 @@ router.post('/attendance', async (req, res) => {
 
     // Verify worker belongs to this farmer via approved connection or legacy assignment
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -2064,7 +2267,7 @@ router.post('/payments', async (req, res) => {
     }
 
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return res.status(404).json({
         success: false,
         message: 'Worker not found',
@@ -2156,14 +2359,15 @@ router.get('/expenses', async (req, res) => {
     }
 
     if (cropName) {
-      query.cropName = new RegExp(cropName, 'i');
+      query.cropName = new RegExp(escapeRegex(cropName), 'i');
     }
 
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { cropName: new RegExp(search, 'i') },
-        { vendor: new RegExp(search, 'i') },
-        { description: new RegExp(search, 'i') },
+        { cropName: new RegExp(safeSearch, 'i') },
+        { vendor: new RegExp(safeSearch, 'i') },
+        { description: new RegExp(safeSearch, 'i') },
       ];
     }
 
@@ -2411,11 +2615,11 @@ router.get('/sales', async (req, res) => {
     const query = { farmer: req.user._id };
 
     if (cropName && cropName.trim()) {
-      query.cropName = new RegExp(cropName.trim(), 'i');
+      query.cropName = new RegExp(escapeRegex(cropName.trim()), 'i');
     }
 
     if (buyerName && buyerName.trim()) {
-      query.buyerName = new RegExp(buyerName.trim(), 'i');
+      query.buyerName = new RegExp(escapeRegex(buyerName.trim()), 'i');
     }
 
     if (paymentStatus && paymentStatus.trim()) {
@@ -2423,7 +2627,7 @@ router.get('/sales', async (req, res) => {
     }
 
     if (search && search.trim()) {
-      const s = search.trim();
+      const s = escapeRegex(search.trim());
       query.$or = [
         { cropName: new RegExp(s, 'i') },
         { variety: new RegExp(s, 'i') },
@@ -2497,6 +2701,14 @@ router.post('/sales/scan-receipt', (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Please provide a receipt image or PDF file to scan',
+      });
+    }
+
+    const magicCheck = validateFileMagicBytes(req.file.buffer, req.file.mimetype);
+    if (!magicCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: `Security validation failed: ${magicCheck.reason}`,
       });
     }
 
@@ -2710,6 +2922,7 @@ router.get('/sales/receipts/:filename', async (req, res) => {
       const originalName = (gridFile.metadata?.originalName || gridFile.filename || 'receipt').replace(/[^\w.-]/g, '_');
 
       res.setHeader('Content-Type', contentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       if (gridFile.length) {
         res.setHeader('Content-Length', gridFile.length);
       }
@@ -2793,6 +3006,7 @@ router.get('/sales/receipts/:filename', async (req, res) => {
     }
 
     res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename="${originalName}"`);
     return res.sendFile(fullPath);
   } catch (error) {
@@ -3026,6 +3240,17 @@ router.post('/sales', async (req, res) => {
       if (match) finalReceiptFileId = match[1];
     }
 
+    // Strict ownership verification: prevent linking another farmer's GridFS receipt ID
+    if (finalReceiptFileId) {
+      const ownedGridFile = await findReceiptFile(finalReceiptFileId);
+      if (ownedGridFile && ownedGridFile.metadata?.farmerId && ownedGridFile.metadata.farmerId.toString() !== req.user._id.toString()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: Cannot attach a receipt belonging to another farm.',
+        });
+      }
+    }
+
     const sale = await CropSale.create({
       farmer: req.user._id,
       cropName: cropName.trim(),
@@ -3115,6 +3340,20 @@ router.put('/sales/:id', async (req, res) => {
     if (paymentStatus) sale.paymentStatus = paymentStatus;
     if (notes !== undefined) sale.notes = notes.trim();
     if (receiptUrl !== undefined) sale.receiptUrl = receiptUrl.trim();
+    let requestedReceiptFileId = req.body.receiptFileId;
+    if (requestedReceiptFileId === undefined && receiptUrl !== undefined && receiptUrl) {
+      const match = String(receiptUrl).match(/\/receipts\/([a-f\d]{24})/i);
+      if (match) requestedReceiptFileId = match[1];
+    }
+    if (requestedReceiptFileId) {
+      const ownedGridFile = await findReceiptFile(requestedReceiptFileId);
+      if (ownedGridFile && ownedGridFile.metadata?.farmerId && ownedGridFile.metadata.farmerId.toString() !== req.user._id.toString()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: Cannot attach a receipt belonging to another farm.',
+        });
+      }
+    }
     if (req.body.receiptFileId !== undefined) {
       sale.receiptFileId = req.body.receiptFileId || null;
     } else if (receiptUrl !== undefined && receiptUrl) {
@@ -3788,12 +4027,15 @@ router.put('/corrections/:id', async (req, res) => {
         }
 
         if (correction.attendanceId) {
-          await Attendance.findByIdAndUpdate(correction.attendanceId, {
-            status: reqStatus,
-            hoursWorked: actualHours,
-            dailyWage: calculatedWage,
-            notes: `Updated via approved correction request: ${correction.reason}`,
-          });
+          await Attendance.findOneAndUpdate(
+            { _id: correction.attendanceId, farmer: farmerId },
+            {
+              status: reqStatus,
+              hoursWorked: actualHours,
+              dailyWage: calculatedWage,
+              notes: `Updated via approved correction request: ${correction.reason}`,
+            }
+          );
         } else {
           // Check if an attendance record already exists for that date
           const startOfDay = new Date(correction.targetDate);
@@ -3953,7 +4195,7 @@ async function processSyncEntry(farmerId, entry) {
     }
 
     const worker = await User.findById(workerId);
-    if (!worker || worker.role !== 'worker') {
+    if (!hasWorkerRole(worker)) {
       return { clientTxId, status: 'failed', message: 'Worker not found' };
     }
 
@@ -4373,6 +4615,14 @@ router.post('/crop-doctor/analyze', leafUpload.single('image'), async (req, res)
       });
     }
 
+    const leafMagicCheck = validateFileMagicBytes(req.file.buffer, req.file.mimetype);
+    if (!leafMagicCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: `Security validation failed: ${leafMagicCheck.reason}`,
+      });
+    }
+
     const { cropName, growthStage, symptoms, language } = req.body;
     if (!cropName || cropName.trim().length === 0) {
       return res.status(400).json({
@@ -4598,6 +4848,237 @@ router.delete('/crop-doctor/:id', async (req, res) => {
       success: false,
       message: error.message || 'Error deleting diagnosis record',
     });
+  }
+});
+
+// ==========================================
+// FARMER PROFILE PHOTO UPLOAD, SERVE & ISOLATION
+// ==========================================
+const ALLOWED_AVATAR_POSITIONS = new Set(['center', 'center 20%', 'center 75%', 'top', 'bottom']);
+const profilePhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (allowedMimes.includes(String(file.mimetype || '').toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid image format. Only JPG, PNG, and WebP photos are allowed.'));
+    }
+  },
+});
+
+// POST /api/farmer/profile-photo - Upload & save farmer profile photo in MongoDB GridFS
+router.post('/profile-photo', (req, res) => {
+  profilePhotoUpload.single('photo')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Profile photo upload failed',
+      });
+    }
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a JPG, PNG, or WebP image file to upload.',
+      });
+    }
+
+    const magicCheck = validateFileMagicBytes(req.file.buffer, req.file.mimetype);
+    if (!magicCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid image file: ${magicCheck.reason}`,
+      });
+    }
+
+    try {
+      const requestedPos = String(req.body?.avatarPosition || 'center').trim();
+      const avatarPosition = ALLOWED_AVATAR_POSITIONS.has(requestedPos) ? requestedPos : 'center';
+
+      const user = await User.findById(req.user._id);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Farmer account not found' });
+      }
+
+      const previousFileId = user.avatarFileId;
+      const gridDoc = await uploadProfilePhotoToGridFS({
+        buffer: req.file.buffer,
+        mimetype: magicCheck.detectedType || req.file.mimetype,
+        farmerId: req.user._id,
+        originalName: req.file.originalname,
+        size: req.file.size,
+      });
+
+      const avatarUrl = `/api/farmer/profile-photo/${gridDoc._id}`;
+      user.avatar = avatarUrl;
+      user.avatarFileId = gridDoc._id;
+      user.avatarPosition = avatarPosition;
+      await user.save();
+
+      if (previousFileId && previousFileId.toString() !== gridDoc._id.toString()) {
+        await deleteProfilePhotoFile(previousFileId);
+      }
+
+      logAuditEvent(req, {
+        action: 'FARMER_PROFILE_PHOTO_UPDATED',
+        status: 'success',
+        details: { fileId: gridDoc._id.toString(), avatarPosition },
+      });
+
+      return res.json({
+        success: true,
+        message: 'Profile photo updated successfully!',
+        avatar: user.avatar,
+        avatarPosition: user.avatarPosition,
+        user,
+      });
+    } catch (uploadErr) {
+      console.error('[ProfilePhoto Upload Error]', uploadErr);
+      return res.status(500).json({
+        success: false,
+        message: uploadErr.message || 'Failed to save profile photo',
+      });
+    }
+  });
+});
+
+// PUT /api/farmer/profile-photo/position - Update framing position for existing farmer photo
+router.put('/profile-photo/position', async (req, res) => {
+  try {
+    const requestedPos = String(req.body?.avatarPosition || '').trim();
+    if (!ALLOWED_AVATAR_POSITIONS.has(requestedPos)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid image position option.',
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { avatarPosition: requestedPos },
+      { returnDocument: 'after' }
+    );
+
+    return res.json({
+      success: true,
+      message: 'Profile photo position updated!',
+      avatar: user?.avatar || '',
+      avatarPosition: user?.avatarPosition || requestedPos,
+      user,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to update photo position' });
+  }
+});
+
+// GET /api/farmer/profile-photo/:fileId - Stream authenticated farmer's own profile photo (strict farmer isolation)
+router.get('/profile-photo/:fileId', async (req, res) => {
+  try {
+    const { fileId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(fileId)) {
+      return res.status(400).json({ success: false, message: 'Invalid photo identifier' });
+    }
+
+    const gridFile = await findProfilePhotoFile(fileId);
+    if (!gridFile) {
+      return res.status(404).json({ success: false, message: 'Profile photo not found' });
+    }
+
+    const ownerId = gridFile.metadata?.farmerId ? gridFile.metadata.farmerId.toString() : null;
+    if (!ownerId || ownerId !== req.user._id.toString()) {
+      logAuditEvent(req, {
+        action: 'PROFILE_PHOTO_IDOR_DENIED',
+        status: 'denied',
+        details: { requestedFileId: fileId },
+      });
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: You can only view your own profile photo.',
+      });
+    }
+
+    const contentType = gridFile.contentType || gridFile.metadata?.mimeType || 'image/jpeg';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (gridFile.length) {
+      res.setHeader('Content-Length', gridFile.length);
+    }
+
+    const stream = openProfilePhotoStream(gridFile._id);
+    stream.on('error', (streamErr) => {
+      if (!res.headersSent) {
+        res.status(500).json({ success: false, message: 'Failed to stream profile photo' });
+      }
+    });
+    return stream.pipe(res);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Error loading profile photo' });
+  }
+});
+
+// DELETE /api/farmer/profile-photo - Remove custom farmer photo and restore default avatar
+router.delete('/profile-photo', async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Farmer account not found' });
+    }
+
+    const oldFileId = user.avatarFileId;
+    user.avatar = '';
+    user.avatarFileId = null;
+    user.avatarPosition = 'center';
+    await user.save();
+
+    if (oldFileId) {
+      const gridFile = await findProfilePhotoFile(oldFileId);
+      if (gridFile && gridFile.metadata?.farmerId?.toString() === req.user._id.toString()) {
+        await deleteProfilePhotoFile(oldFileId);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Profile photo reset to default.',
+      avatar: '',
+      avatarPosition: 'center',
+      user,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to remove profile photo' });
+  }
+});
+
+// ==========================================
+// SECURITY AUDIT LOGS & SCOPED FARM BACKUP
+// ==========================================
+
+// GET /api/farmer/audit-logs - View security & activity logs scoped strictly to authenticated farmer
+router.get('/audit-logs', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const logs = await AuditLog.find({ userId: req.user._id })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+    res.json({ success: true, count: logs.length, logs });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to retrieve audit logs' });
+  }
+});
+
+// GET /api/farmer/backup - Export strictly farmer-isolated JSON backup (read-only, non-destructive)
+router.get('/backup', async (req, res) => {
+  try {
+    const backup = await exportFarmerBackup(req.user._id);
+    logAuditEvent(req, { action: 'FARMER_BACKUP_EXPORTED', status: 'success', details: backup.counts });
+    res.setHeader('Content-Disposition', `attachment; filename="farm_ledger_backup_${req.user._id}.json"`);
+    res.json({ success: true, backup });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to export farm backup' });
   }
 });
 

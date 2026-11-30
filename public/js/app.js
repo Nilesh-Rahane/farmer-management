@@ -3,6 +3,91 @@
  */
 const App = (() => {
   let currentUser = null;
+  let renderedRole = null;
+
+  const getDashboardRouteForRole = (role) => {
+    if (role === 'farmer') return '#/farmer-dashboard';
+    if (role === 'worker') return '#/worker-dashboard';
+    if (role === 'select-role') return '#/select-role';
+    return '#/login';
+  };
+
+  const detectRequestedPortalFromUrl = () => {
+    const path = (window.location.pathname || '').toLowerCase();
+    const hash = (window.location.hash || '').toLowerCase();
+    const search = (window.location.search || '').toLowerCase();
+
+    if (
+      path.includes('worker') ||
+      hash.includes('worker') ||
+      search.includes('portal=worker') ||
+      search.includes('role=worker')
+    ) {
+      return 'worker';
+    }
+    if (
+      path.includes('farmer') ||
+      hash.includes('farmer') ||
+      search.includes('portal=farmer') ||
+      search.includes('role=farmer')
+    ) {
+      return 'farmer';
+    }
+    return null;
+  };
+
+  const enforceRoleRoute = (actualRole, { notifyOnRedirect = false } = {}) => {
+    if (actualRole !== 'farmer' && actualRole !== 'worker') return;
+    const expectedHash = getDashboardRouteForRole(actualRole);
+    const requestedPortal = detectRequestedPortalFromUrl();
+    const wrongPortalAccessed = requestedPortal && requestedPortal !== actualRole;
+
+    const currentPath = window.location.pathname || '/';
+    const currentHash = window.location.hash || '';
+    const needsCanonicalUrl = currentPath !== '/' || currentHash !== expectedHash;
+
+    if (needsCanonicalUrl) {
+      if (window.history && typeof window.history.replaceState === 'function') {
+        if (currentPath === '/' && currentHash === '#/select-role' && !wrongPortalAccessed) {
+          window.history.pushState(null, '', `/${expectedHash}`);
+        } else {
+          window.history.replaceState(null, '', `/${expectedHash}`);
+        }
+      } else {
+        window.location.hash = expectedHash;
+      }
+    }
+
+    if (wrongPortalAccessed && notifyOnRedirect) {
+      const targetLabel = actualRole === 'worker' ? 'Worker Dashboard' : 'Farmer Dashboard';
+      showToast(`Redirected to your ${targetLabel}.`, 'info');
+    }
+  };
+
+  const switchRole = async (chosenRole) => {
+    if (chosenRole !== 'farmer' && chosenRole !== 'worker') return;
+    const res = await API.auth.switchRole(chosenRole);
+    API.setToken(res.token);
+    API.setUser(res.user);
+    if (chosenRole === 'farmer') {
+      localStorage.removeItem('farm_ledger_selected_farmer');
+    }
+    showToast(res.message || 'Switched role successfully!', 'success');
+    await handleAuthStateChange();
+  };
+
+  const openRoleSelection = async () => {
+    const allowedRoles = (currentUser && Array.isArray(currentUser.roles)) ? currentUser.roles : [];
+    if (allowedRoles.length <= 1 || !currentUser) return;
+    const pendingUser = {
+      ...currentUser,
+      role: null,
+      activeRole: null,
+      requiresRoleSelection: true,
+    };
+    currentUser = pendingUser;
+    await renderUserRoleDashboard(pendingUser);
+  };
 
   const init = async () => {
     if (window.I18n) I18n.init();
@@ -138,9 +223,63 @@ const App = (() => {
 
     // Listen for Auth Expired event
     window.addEventListener('auth:expired', () => {
+      renderedRole = null;
       showToast('Your session has expired. Please sign in again.', 'warning');
       handleAuthStateChange();
     });
+
+    // Role Selection buttons for Dual-Role accounts
+    document.querySelectorAll('[data-select-role]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const chosenRole = btn.dataset.selectRole;
+        if (chosenRole !== 'farmer' && chosenRole !== 'worker') return;
+        const origHtml = btn.innerHTML;
+        try {
+          btn.disabled = true;
+          await switchRole(chosenRole);
+        } catch (err) {
+          showToast(err.message || 'Unable to switch portal role', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+        }
+      });
+    });
+
+    // Enforce role-based dashboard URL protection on manual hash/URL changes
+    const handleRouteGuard = () => {
+      if (!API.isAuthenticated()) return;
+      const hash = (window.location.hash || '').toLowerCase();
+      const userRoles = (currentUser && Array.isArray(currentUser.roles)) ? currentUser.roles : [];
+
+      if (hash === '#/select-role' && userRoles.length > 1) {
+        openRoleSelection();
+        return;
+      }
+
+      if (currentUser && (currentUser.requiresRoleSelection || (userRoles.length > 1 && !currentUser.role))) {
+        if (window.location.hash !== '#/select-role') {
+          if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState(null, '', '/#/select-role');
+          } else {
+            window.location.hash = '#/select-role';
+          }
+        }
+        return;
+      }
+      const role = (currentUser && currentUser.role) || API.getUserRole();
+      if (role === 'farmer' || role === 'worker') {
+        const requested = detectRequestedPortalFromUrl();
+        if ((requested && requested !== role) || (hash === '#/select-role' && userRoles.length <= 1)) {
+          enforceRoleRoute(role, { notifyOnRedirect: true });
+          if (renderedRole !== role && currentUser) {
+            renderUserRoleDashboard(currentUser);
+          }
+        }
+      }
+    };
+    window.addEventListener('hashchange', handleRouteGuard);
+    window.addEventListener('popstate', handleRouteGuard);
 
     // Listen for Language Change to update welcome greeting dynamically
     window.addEventListener('languageChanged', () => {
@@ -153,14 +292,168 @@ const App = (() => {
     Auth.init();
   };
 
+  let activeFarmerAvatarBlobUrl = null;
+  let farmerAvatarRenderGeneration = 0;
+  const DEFAULT_FARMER_AVATAR = 'images/farmer-man.png';
+  const ALLOWED_AVATAR_POSITIONS = new Set(['center', 'center 20%', 'center 75%', 'top', 'bottom']);
+
+  const revokeFarmerAvatarBlobUrl = () => {
+    if (activeFarmerAvatarBlobUrl) {
+      try {
+        URL.revokeObjectURL(activeFarmerAvatarBlobUrl);
+      } catch (e) {
+        // Ignore invalid blob URL cleanup errors
+      }
+      activeFarmerAvatarBlobUrl = null;
+    }
+  };
+
+  const renderFarmerAvatar = async (user) => {
+    const gen = ++farmerAvatarRenderGeneration;
+    if (user && currentUser && (!user.id || !currentUser.id || String(user.id) === String(currentUser.id))) {
+      currentUser = {
+        ...currentUser,
+        avatar: user.avatar !== undefined ? user.avatar : (currentUser.avatar || ''),
+        avatarPosition: user.avatarPosition || currentUser.avatarPosition || 'center',
+      };
+    }
+    const imgEl = document.getElementById('farmer-sidebar-avatar-img');
+    const letterEl = document.getElementById('farmer-avatar-letter');
+    if (!imgEl) return;
+
+    const initial = (user && user.name && user.name[0]) ? user.name[0].toUpperCase() : 'F';
+    if (letterEl) letterEl.textContent = initial;
+
+    const pos = (user && ALLOWED_AVATAR_POSITIONS.has(user.avatarPosition)) ? user.avatarPosition : 'center';
+    imgEl.style.objectPosition = pos;
+    imgEl.style.display = 'block';
+    if (letterEl) letterEl.style.display = 'none';
+    delete imgEl.dataset.fallbackApplied;
+
+    imgEl.onerror = () => {
+      if (!imgEl.dataset.fallbackApplied && imgEl.getAttribute('src') !== DEFAULT_FARMER_AVATAR) {
+        imgEl.dataset.fallbackApplied = '1';
+        imgEl.style.objectPosition = 'center';
+        imgEl.src = DEFAULT_FARMER_AVATAR;
+      } else {
+        imgEl.style.display = 'none';
+        if (letterEl) letterEl.style.display = 'flex';
+      }
+    };
+
+    if (!user || !API.isAuthenticated()) {
+      imgEl.src = DEFAULT_FARMER_AVATAR;
+      imgEl.style.objectPosition = 'center';
+      revokeFarmerAvatarBlobUrl();
+      return;
+    }
+
+    const avatarPath = typeof user.avatar === 'string' ? user.avatar.trim() : '';
+    if (!avatarPath) {
+      imgEl.src = DEFAULT_FARMER_AVATAR;
+      revokeFarmerAvatarBlobUrl();
+      return;
+    }
+
+    if (avatarPath.startsWith('/api/farmer/profile-photo/')) {
+      const token = API.getToken();
+      if (!token) {
+        imgEl.src = DEFAULT_FARMER_AVATAR;
+        revokeFarmerAvatarBlobUrl();
+        return;
+      }
+
+      // Reset immediately to default while authenticated photo streams to prevent previous farmer flash
+      imgEl.src = DEFAULT_FARMER_AVATAR;
+      revokeFarmerAvatarBlobUrl();
+
+      try {
+        const res = await fetch(avatarPath, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (gen !== farmerAvatarRenderGeneration) return;
+        if (!res.ok) {
+          imgEl.src = DEFAULT_FARMER_AVATAR;
+          return;
+        }
+        const blob = await res.blob();
+        if (gen !== farmerAvatarRenderGeneration) return;
+        const nextBlobUrl = URL.createObjectURL(blob);
+        activeFarmerAvatarBlobUrl = nextBlobUrl;
+        imgEl.src = nextBlobUrl;
+      } catch (err) {
+        if (gen === farmerAvatarRenderGeneration) {
+          imgEl.src = DEFAULT_FARMER_AVATAR;
+        }
+      }
+      return;
+    }
+
+    if (avatarPath.startsWith('http://') || avatarPath.startsWith('https://')) {
+      revokeFarmerAvatarBlobUrl();
+      imgEl.src = avatarPath;
+      return;
+    }
+
+    revokeFarmerAvatarBlobUrl();
+    imgEl.src = DEFAULT_FARMER_AVATAR;
+  };
+
   const renderUserRoleDashboard = async (user) => {
     const authWrapper = document.getElementById('view-auth');
+    const roleSelectWrapper = document.getElementById('view-role-select');
     const farmerWrapper = document.getElementById('view-farmer');
     const workerWrapper = document.getElementById('view-worker');
 
-    if (authWrapper) authWrapper.style.display = 'none';
+    // Dual-Role account awaiting explicit portal choice -> Role Selection Page (never default to Farmer Dashboard)
+    const isDualPending = Boolean(
+      user &&
+      (user.requiresRoleSelection ||
+        (Array.isArray(user.roles) && user.roles.length > 1 && !user.role && !user.activeRole))
+    );
 
-    if (user.role === 'farmer') {
+    if (isDualPending) {
+      renderedRole = 'select-role';
+      if (authWrapper) authWrapper.style.display = 'none';
+      if (farmerWrapper) farmerWrapper.style.display = 'none';
+      if (workerWrapper) workerWrapper.style.display = 'none';
+      if (roleSelectWrapper) roleSelectWrapper.style.display = 'flex';
+      const infoEl = document.getElementById('role-select-user-info');
+      if (infoEl && user.name) {
+        infoEl.textContent = `Signed in as ${user.name} (${user.email}). Choose whether to open the Farmer Dashboard or Worker Dashboard.`;
+      }
+      if (window.location.pathname !== '/' || window.location.hash !== '#/select-role') {
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', '/#/select-role');
+        } else {
+          window.location.hash = '#/select-role';
+        }
+      }
+      return;
+    }
+
+    if (roleSelectWrapper) roleSelectWrapper.style.display = 'none';
+
+    const authoritativeRole =
+      user && (user.role === 'farmer' || user.role === 'worker')
+        ? user.role
+        : API.getTokenRole();
+
+    if (authoritativeRole !== 'farmer' && authoritativeRole !== 'worker') {
+      API.clearAuth();
+      renderedRole = null;
+      document.documentElement.classList.remove('is-authenticated');
+      if (authWrapper) authWrapper.style.display = 'flex';
+      if (farmerWrapper) farmerWrapper.style.display = 'none';
+      if (workerWrapper) workerWrapper.style.display = 'none';
+      return;
+    }
+
+    if (authWrapper) authWrapper.style.display = 'none';
+    enforceRoleRoute(authoritativeRole, { notifyOnRedirect: true });
+
+    if (authoritativeRole === 'farmer') {
+      renderedRole = 'farmer';
       if (farmerWrapper) farmerWrapper.style.display = 'flex';
       if (workerWrapper) workerWrapper.style.display = 'none';
 
@@ -174,9 +467,11 @@ const App = (() => {
       const farmTopEl = document.getElementById('farmer-farm-name-top');
       if (farmTopEl) farmTopEl.textContent = user.farmName || 'My Farm';
       if (avatarEl) avatarEl.textContent = (user.name && user.name[0]) ? user.name[0].toUpperCase() : 'F';
+      renderFarmerAvatar(user);
 
       await FarmerDashboard.init();
-    } else if (user.role === 'worker') {
+    } else if (authoritativeRole === 'worker') {
+      renderedRole = 'worker';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
       if (workerWrapper) workerWrapper.style.display = 'flex';
 
@@ -197,54 +492,112 @@ const App = (() => {
 
   const handleAuthStateChange = async () => {
     const authWrapper = document.getElementById('view-auth');
+    const roleSelectWrapper = document.getElementById('view-role-select');
     const farmerWrapper = document.getElementById('view-farmer');
     const workerWrapper = document.getElementById('view-worker');
 
     if (!API.isAuthenticated()) {
       currentUser = null;
+      renderedRole = null;
+      renderFarmerAvatar(null);
+      if (typeof FarmerDashboard !== 'undefined' && typeof FarmerDashboard.resetOverviewSessionState === 'function') {
+        FarmerDashboard.resetOverviewSessionState();
+      }
       dismissGoogleWelcome();
       activeGoogleWelcomeUser = null;
       document.documentElement.classList.remove('is-authenticated');
       if (authWrapper) authWrapper.style.display = 'flex';
+      if (roleSelectWrapper) roleSelectWrapper.style.display = 'none';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
       if (workerWrapper) workerWrapper.style.display = 'none';
+
+      // Redirect unauthenticated dashboard URLs cleanly back to login
+      const requestedPortal = detectRequestedPortalFromUrl();
+      if (requestedPortal && window.location.hash && window.location.hash.includes('dashboard')) {
+        const loginHash = requestedPortal === 'worker' ? '/#/worker-login' : '/#/login';
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', loginHash);
+        }
+      }
+
       if (window.I18n) I18n.applyTranslationsToDOM();
       if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
       return;
     }
 
-    // Immediately render with cached user if present so refresh is instant and seamless
+    // Only pre-render cached user if its role matches the JWT payload role (or dual role pending selection)
     const cachedUser = API.getUser();
-    if (cachedUser && cachedUser.role) {
+    const tokenRole = API.getTokenRole();
+    const cachedDualPending = Boolean(cachedUser && cachedUser.requiresRoleSelection && !tokenRole);
+    const cachedRoleValid =
+      cachedDualPending ||
+      (cachedUser &&
+        (cachedUser.role === 'farmer' || cachedUser.role === 'worker') &&
+        (!tokenRole || tokenRole === cachedUser.role));
+
+    if (cachedRoleValid) {
       currentUser = cachedUser;
       document.documentElement.classList.add('is-authenticated');
       await renderUserRoleDashboard(currentUser);
     }
 
     try {
-      // Validate token with backend in background
+      // Authoritatively verify user & role from backend /api/auth/me
       const res = await API.auth.me();
-      currentUser = res.user;
+      const verifiedUser = res.user;
+      const verifiedRole = res.requiresRoleSelection ? 'select-role' : (res.role || verifiedUser?.role);
+
+      if (verifiedUser && !res.requiresRoleSelection && verifiedRole) {
+        verifiedUser.role = verifiedRole;
+      }
+
+      currentUser = verifiedUser;
       API.setUser(currentUser);
       document.documentElement.classList.add('is-authenticated');
 
-      // If no cached user was present, render now
-      if (!cachedUser || !cachedUser.role) {
+      // Re-render if no valid cached view was rendered OR if backend role differs from renderedRole
+      if (!cachedRoleValid || renderedRole !== verifiedRole) {
         await renderUserRoleDashboard(currentUser);
+      } else if (verifiedRole === 'farmer' || verifiedRole === 'worker') {
+        enforceRoleRoute(verifiedRole, { notifyOnRedirect: true });
+        if (verifiedRole === 'farmer') {
+          const cachedAvatar = cachedUser?.avatar || '';
+          const cachedPos = cachedUser?.avatarPosition || 'center';
+          if (
+            cachedAvatar !== (currentUser?.avatar || '') ||
+            cachedPos !== (currentUser?.avatarPosition || 'center')
+          ) {
+            renderFarmerAvatar(currentUser);
+          }
+        }
       }
     } catch (err) {
       console.warn('Session verification notice:', err);
-      // ONLY clear auth and force logout if backend explicitly returned 401 Unauthorized
-      if (err.status === 401) {
+      // ONLY clear auth and force logout if backend explicitly returned 401/403
+      if (err.status === 401 || err.status === 403) {
         API.clearAuth();
         currentUser = null;
+        renderedRole = null;
+        renderFarmerAvatar(null);
         document.documentElement.classList.remove('is-authenticated');
         if (authWrapper) authWrapper.style.display = 'flex';
+        if (roleSelectWrapper) roleSelectWrapper.style.display = 'none';
         if (farmerWrapper) farmerWrapper.style.display = 'none';
         if (workerWrapper) workerWrapper.style.display = 'none';
-        showToast('Your session has expired. Please sign in again.', 'warning');
+        showToast(err.message || 'Your session has expired. Please sign in again.', 'warning');
       }
     }
+  };
+
+  // Safe HTML escaper to prevent XSS in dynamic UI notifications
+  const escapeHtml = (str) => {
+    if (str === undefined || str === null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   };
 
   // Toast Notification System
@@ -274,8 +627,8 @@ const App = (() => {
         <i class="fas ${icons[type] || 'fa-bell'}"></i>
       </div>
       <div class="toast-content">
-        <div class="toast-title">${titles[type] || 'Notice'}</div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-title">${escapeHtml(titles[type] || 'Notice')}</div>
+        <div class="toast-message">${escapeHtml(message)}</div>
       </div>
       <button class="toast-close">&times;</button>
     `;
@@ -425,9 +778,12 @@ const App = (() => {
   return {
     init,
     handleAuthStateChange,
+    switchRole,
+    openRoleSelection,
     showToast,
     openModal,
     closeModal,
+    renderFarmerAvatar,
     showGoogleWelcomeBanner,
     dismissGoogleWelcome,
     getCurrentUser: () => currentUser,

@@ -621,12 +621,185 @@ const sendWeatherAlertEmail = async (farmer, alertData, locationName, isMarathi 
   }
 };
 
+/**
+ * Builds branded HTML & plain-text email template for 6-digit Password Reset OTP
+ */
+const buildPasswordResetOtpTemplate = ({ name, email, role, otp, lang = 'en', expiresMinutes = 5 }) => {
+  const isMr = lang === 'mr';
+  const roleLabel = role === 'worker'
+    ? (isMr ? 'कामगार पोर्टल (Worker)' : 'Worker Portal')
+    : (isMr ? 'शेतकरी पोर्टल (Farmer)' : 'Farmer Portal');
+
+  const subject = isMr
+    ? `Farm Ledger - पासवर्ड रीसेट OTP: ${otp}`
+    : `Farm Ledger - Your Password Reset OTP: ${otp}`;
+
+  const greeting = isMr ? `नमस्कार ${name || 'वापरकर्ता'},` : `Hello ${name || 'User'},`;
+  const heading = isMr ? 'पासवर्ड रीसेट पडताळणी कोड' : 'Password Reset Verification Code';
+  const bodyMsg = isMr
+    ? 'आपल्या Farm Ledger खात्याचा पासवर्ड रीसेट करण्याची विनंती प्राप्त झाली आहे. कृपया खालील ६-अंकी OTP कोड वापरा:'
+    : 'We received a request to reset the password for your Farm Ledger account. Please use the 6-digit verification code below:';
+  const expiryMsg = isMr
+    ? `हा OTP फक्त ${expiresMinutes} मिनिटांसाठी वैध आहे.`
+    : `This OTP expires in ${expiresMinutes} minutes.`;
+  const securityWarning = isMr
+    ? 'सुरक्षिततेची सूचना: हा OTP कोणाशीही शेअर करू नका. जर तुम्ही ही विनंती केली नसेल, तर कृपया हा ईमेल दुर्लक्षित करा.'
+    : 'Security Notice: Never share this OTP with anyone. If you did not request a password reset, you can safely ignore this email.';
+  const footerText = isMr
+    ? 'फार्म लेजर - आधुनिक शेतकरी व शेतमजूर व्यवस्थापन प्रणाली'
+    : 'Farm Ledger - Smart Agricultural Management System';
+
+  const html = `
+<!DOCTYPE html>
+<html lang="${isMr ? 'mr' : 'en'}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${subject}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f0fdf4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;">
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f0fdf4; padding: 28px 12px;">
+    <tr>
+      <td align="center">
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 540px; background-color: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 28px rgba(6, 78, 59, 0.08); border: 1px solid #dcfce7;">
+          <tr>
+            <td align="center" style="background: linear-gradient(135deg, #15803d 0%, #059669 100%); padding: 28px 24px;">
+              <div style="font-size: 36px; line-height: 36px; margin-bottom: 8px;">🔐</div>
+              <h1 style="color: #ffffff; font-size: 24px; font-weight: 800; margin: 0 0 4px 0;">Farm Ledger</h1>
+              <p style="color: #bbf7d0; font-size: 13px; font-weight: 600; margin: 0;">${heading}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 30px 28px;">
+              <h2 style="color: #064e3b; font-size: 19px; font-weight: 700; margin: 0 0 12px 0;">${greeting}</h2>
+              <p style="color: #334155; font-size: 14px; line-height: 1.6; margin: 0 0 16px 0;">${bodyMsg}</p>
+
+              <div style="margin-bottom: 14px;">
+                <span style="display: inline-block; background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 50px; padding: 5px 14px; color: #065f46; font-size: 12px; font-weight: 700;">
+                  🌾 ${roleLabel} • ${email}
+                </span>
+              </div>
+
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 22px 0;">
+                <tr>
+                  <td align="center" style="background-color: #f8fafc; border: 2px dashed #16a34a; border-radius: 14px; padding: 20px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #64748b; margin-bottom: 8px;">
+                      ${isMr ? '६-अंकी पडताळणी OTP' : '6-DIGIT VERIFICATION OTP'}
+                    </span>
+                    <span style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #14532d; display: inline-block;">
+                      ${otp}
+                    </span>
+                    <span style="display: block; margin-top: 10px; font-size: 12px; font-weight: 700; color: #dc2626;">
+                      ⏱️ ${expiryMsg}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; border-radius: 6px; padding: 12px 14px;">
+                <p style="color: #92400e; font-size: 12px; line-height: 1.5; margin: 0;">
+                  ⚠️ ${securityWarning}
+                </p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center;">
+              <p style="color: #94a3b8; font-size: 11px; margin: 0;">${footerText}</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+
+  const text = `${greeting}\n\n${bodyMsg}\n\nOTP: ${otp}\n${expiryMsg}\n(${roleLabel} - ${email})\n\n${securityWarning}\n\n${footerText}`;
+
+  return { subject, html, text };
+};
+
+/**
+ * Sends a real 6-digit Password Reset OTP email via configured SMTP.
+ * Requires live SMTP configuration (never fakes OTP delivery).
+ */
+const sendPasswordResetOtpEmail = async (user, otp, options = {}) => {
+  const email = user && user.email ? String(user.email).trim().toLowerCase() : '';
+  if (!email) {
+    return { success: false, error: 'Recipient email address is required' };
+  }
+
+  const smtpConfig = getSmtpConfig();
+  if (!smtpConfig.isConfigured) {
+    console.error('[EmailService] Password Reset OTP cannot be sent: SMTP credentials are not configured.');
+    return {
+      success: false,
+      notConfigured: true,
+      error: 'Email service is not configured on the server. Please configure SMTP_USER and SMTP_PASS.',
+    };
+  }
+
+  try {
+    const transporter = createTransporter();
+    if (transporter.isMock) {
+      return {
+        success: false,
+        notConfigured: true,
+        error: 'Email service is not configured on the server.',
+      };
+    }
+
+    const lang = options.lang || 'en';
+    const expiresMinutes = options.expiresMinutes || 5;
+    const { subject, html, text } = buildPasswordResetOtpTemplate({
+      name: user.name,
+      email,
+      role: user.role || 'farmer',
+      otp,
+      lang,
+      expiresMinutes,
+    });
+
+    const fromAddress = getSenderAddress(smtpConfig.user);
+    console.log(`[EmailService] Sending Password Reset OTP email to ${maskEmail(email)} via ${smtpConfig.host}:${smtpConfig.port}...`);
+
+    const sendPromise = transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject,
+      text,
+      html,
+    });
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('SMTP email delivery timed out. Please try again.')), 12000)
+    );
+
+    const info = await Promise.race([sendPromise, timeoutPromise]);
+    console.log(`[EmailService] Password Reset OTP sent to ${maskEmail(email)} (ID: ${info.messageId})`);
+
+    return {
+      success: true,
+      messageId: info.messageId,
+    };
+  } catch (err) {
+    console.error(`[EmailService] Failed to send Password Reset OTP to ${maskEmail(email)}:`, err.message);
+    return {
+      success: false,
+      error: err.message || 'Failed to send OTP email',
+    };
+  }
+};
+
 module.exports = {
   sendWelcomeEmail,
   resendWelcomeEmail,
   buildWelcomeEmailTemplate,
   buildWeatherAlertEmailTemplate,
   sendWeatherAlertEmail,
+  buildPasswordResetOtpTemplate,
+  sendPasswordResetOtpEmail,
   createTransporter,
   verifyTransporter,
   getSmtpStatus,

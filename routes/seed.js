@@ -3,6 +3,27 @@ const router = express.Router();
 const seedData = require('../utils/seeder');
 const seedNileshData = require('../utils/seedNilesh');
 
+// Protect destructive seeding endpoints: strictly disabled in production and guarded by SEED_SECRET if configured
+router.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({
+      success: false,
+      message: 'Database seeding endpoints are disabled in production for data safety.',
+    });
+  }
+  const seedSecret = process.env.SEED_SECRET;
+  if (seedSecret) {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader !== `Bearer ${seedSecret}` && req.headers['x-seed-secret'] !== seedSecret) {
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized seed request.',
+      });
+    }
+  }
+  next();
+});
+
 // POST or GET /api/seed/nilesh - Seed data specifically for nileshrahane8@gmail.com in MongoDB Atlas
 router.all('/nilesh', async (req, res) => {
   try {

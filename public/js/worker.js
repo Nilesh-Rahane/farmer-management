@@ -5,6 +5,17 @@ const WorkerDashboard = (() => {
   let workerChartInstance = null;
   let farmConnections = [];
   let currentActiveFarmerId = null;
+  let eventsBound = false;
+
+  const escapeHtml = (str) => {
+    if (str === undefined || str === null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
 
   const init = async () => {
     bindEvents();
@@ -14,6 +25,8 @@ const WorkerDashboard = (() => {
   };
 
   const bindEvents = () => {
+    if (eventsBound) return;
+    eventsBound = true;
     // Worker navigation tabs
     document.querySelectorAll('.worker-nav-btn').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -351,7 +364,7 @@ const WorkerDashboard = (() => {
       if (specEl) specEl.textContent = `${w.specialization || t('workerSpecializationFallback', 'Farm Worker')} • ${t('dailyWageRateLabel', 'Daily Wage Rate')}: ₹${w.dailyWageRate || 0}/${isMr ? 'दिवस' : 'day'}`;
       if (farmEl) {
         if (f) {
-          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${f.farmName}</strong> (${f.farmLocation || (isMr ? 'शेत' : 'Farm')}) • ${isMr ? 'शेतकरी' : 'Farmer'}: <strong>${f.farmerName}</strong>`;
+          farmEl.innerHTML = `<i class="fas fa-tractor"></i> <strong>${escapeHtml(f.farmName)}</strong> (${escapeHtml(f.farmLocation || (isMr ? 'शेत' : 'Farm'))}) • ${isMr ? 'शेतकरी' : 'Farmer'}: <strong>${escapeHtml(f.farmerName)}</strong>`;
         } else {
           farmEl.innerHTML = `<i class="fas fa-tractor"></i> <em>${t('noApprovedFarmSelected', 'No approved farm selected')}</em>`;
         }
@@ -681,8 +694,8 @@ const WorkerDashboard = (() => {
               <td><strong>${dateStr}</strong></td>
               <td><strong style="color:var(--wp-emerald-600, #059669); font-size:1.15rem;">₹${p.amount.toLocaleString('en-IN')}</strong></td>
               <td><span class="badge ${modeBadgeClass}"><i class="fas ${modeIcon}"></i> ${modeLabel}</span></td>
-              <td><code>${p.referenceNumber || (isMr ? 'पावती स्लिप' : 'Voucher Slip')}</code></td>
-              <td>${p.notes || (isMr ? 'मजुरी जमा' : 'Wage Settlement')}</td>
+              <td><code>${escapeHtml(p.referenceNumber || (isMr ? 'पावती स्लिप' : 'Voucher Slip'))}</code></td>
+              <td>${escapeHtml(p.notes || (isMr ? 'मजुरी जमा' : 'Wage Settlement'))}</td>
             </tr>
           `;
         })
@@ -784,10 +797,10 @@ const WorkerDashboard = (() => {
               <td>${typeBadge}</td>
               <td style="color:var(--slate-600);">${currText}</td>
               <td>${reqText}</td>
-              <td style="max-width:240px; font-size:0.84rem;">${c.reason}</td>
+              <td style="max-width:240px; font-size:0.84rem;">${escapeHtml(c.reason)}</td>
               <td>${statusBadge}</td>
               <td style="font-size:0.82rem; color:var(--slate-700); max-width:180px;">
-                ${c.farmerRemarks || `<em style="color:var(--slate-400);">${isMr ? 'पुनरावलोकनाची वाट पाहत आहे' : 'Awaiting review'}</em>`}
+                ${c.farmerRemarks ? escapeHtml(c.farmerRemarks) : `<em style="color:var(--slate-400);">${isMr ? 'पुनरावलोकनाची वाट पाहत आहे' : 'Awaiting review'}</em>`}
               </td>
             </tr>
           `;

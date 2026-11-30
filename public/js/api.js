@@ -5,11 +5,31 @@ const API = (() => {
   const BASE_URL = '';
   const TOKEN_KEY = 'farm_ledger_token';
   const USER_KEY = 'farm_ledger_user';
+  const ROLE_KEY = 'farm_ledger_user_role';
   const SELECTED_FARMER_KEY = 'farm_ledger_selected_farmer';
 
   const getToken = () => localStorage.getItem(TOKEN_KEY);
   const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
   const removeToken = () => localStorage.removeItem(TOKEN_KEY);
+
+  const getTokenPayload = () => {
+    try {
+      const token = getToken();
+      if (!token || !token.includes('.')) return null;
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      return JSON.parse(atob(padded));
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const getTokenRole = () => {
+    const payload = getTokenPayload();
+    if (!payload || payload.needsRoleSelection) return null;
+    return payload.role === 'farmer' || payload.role === 'worker' ? payload.role : null;
+  };
 
   const getUser = () => {
     try {
@@ -20,8 +40,27 @@ const API = (() => {
     }
   };
 
-  const setUser = (user) => localStorage.setItem(USER_KEY, JSON.stringify(user));
-  const removeUser = () => localStorage.removeItem(USER_KEY);
+  const setUser = (user) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (user && (user.role === 'farmer' || user.role === 'worker')) {
+      localStorage.setItem(ROLE_KEY, user.role);
+    } else {
+      localStorage.removeItem(ROLE_KEY);
+    }
+  };
+  const removeUser = () => {
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(ROLE_KEY);
+  };
+
+  const getUserRole = () => {
+    const tokenRole = getTokenRole();
+    if (tokenRole) return tokenRole;
+    const u = getUser();
+    if (u && (u.role === 'farmer' || u.role === 'worker')) return u.role;
+    const storedRole = localStorage.getItem(ROLE_KEY);
+    return storedRole === 'farmer' || storedRole === 'worker' ? storedRole : null;
+  };
 
   const getSelectedFarmerId = () => localStorage.getItem(SELECTED_FARMER_KEY);
   const setSelectedFarmerId = (id) => {
@@ -63,7 +102,14 @@ const API = (() => {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        if (response.status === 401 && !endpoint.includes('/login') && !endpoint.includes('/register')) {
+        if (
+          response.status === 401 &&
+          token &&
+          getToken() === token &&
+          !endpoint.includes('/login') &&
+          !endpoint.includes('/register') &&
+          !endpoint.includes('/forgot-password')
+        ) {
           clearAuth();
           window.dispatchEvent(new CustomEvent('auth:expired'));
         }
@@ -86,8 +132,10 @@ const API = (() => {
   return {
     getToken,
     setToken,
+    getTokenRole,
     getUser,
     setUser,
+    getUserRole,
     clearAuth,
     isAuthenticated: () => !!getToken(),
 
@@ -97,6 +145,30 @@ const API = (() => {
         request('/api/auth/login', {
           method: 'POST',
           body: JSON.stringify(credentials),
+        }),
+      farmerLogin: (credentials) =>
+        request('/api/auth/farmer/login', {
+          method: 'POST',
+          body: JSON.stringify(credentials),
+        }),
+      workerLogin: (credentials) =>
+        request('/api/auth/worker/login', {
+          method: 'POST',
+          body: JSON.stringify(credentials),
+        }),
+      selectRole: (role) =>
+        request('/api/auth/select-role', {
+          method: 'POST',
+          body: JSON.stringify({ role }),
+        }),
+      switchRole: (role) =>
+        request('/api/auth/switch-role', {
+          method: 'POST',
+          body: JSON.stringify({ role }),
+        }),
+      logout: () =>
+        request('/api/auth/logout', {
+          method: 'POST',
         }),
       register: (data) =>
         request('/api/auth/register', {
@@ -116,11 +188,37 @@ const API = (() => {
           method: 'POST',
           body: JSON.stringify(data),
         }),
+      sendResetOtp: (data) =>
+        request('/api/auth/forgot-password/send-otp', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      verifyResetOtp: (data) =>
+        request('/api/auth/forgot-password/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      resetPassword: (data) =>
+        request('/api/auth/forgot-password/reset-password', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
     },
 
     // Farmer-specific endpoints
     farmer: {
-      getDashboard: () => request('/api/farmer/dashboard-summary'),
+      getDashboard: (range = '') => request(`/api/farmer/dashboard-summary${range ? `?range=${encodeURIComponent(range)}` : ''}`),
+      uploadProfilePhoto: (formData) => request('/api/farmer/profile-photo', {
+        method: 'POST',
+        body: formData,
+      }),
+      updateProfilePhotoPosition: (avatarPosition) => request('/api/farmer/profile-photo/position', {
+        method: 'PUT',
+        body: JSON.stringify({ avatarPosition }),
+      }),
+      deleteProfilePhoto: () => request('/api/farmer/profile-photo', {
+        method: 'DELETE',
+      }),
       getWorkers: (params = '') => request(`/api/farmer/workers${params}`),
       getArchivedWorkers: (params = '') => request(`/api/farmer/workers/archived${params}`),
       getWorkerConnections: () => request('/api/farmer/workers/connections'),

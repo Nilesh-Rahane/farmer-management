@@ -13,7 +13,7 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <!-- Font Awesome 6.5.1 CDN -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -205,6 +205,8 @@
                 </label>
                 <a href="javascript:void(0)" id="link-forgot-password" class="auth-forgot-link" data-i18n="forgotPassword">Forgot Password?</a>
               </div>
+
+              <div id="login-inline-error" class="forgot-inline-alert is-error" style="display: none;" role="alert"></div>
 
               <button type="submit" id="login-btn-submit" class="btn btn-auth-submit btn-block">
                 <i class="fas fa-arrow-right-to-bracket"></i> <span class="submit-btn-text" data-i18n="signInAsFarmer">Sign In as Farmer</span>
@@ -405,30 +407,135 @@
       </div>
     </div>
 
-    <!-- FORGOT PASSWORD MODAL DIALOG -->
+    <!-- FORGOT PASSWORD MODAL DIALOG (Multi-Step OTP Verification Flow) -->
     <div id="modal-forgot-password" class="auth-modal" style="display: none;">
       <div class="auth-modal-backdrop"></div>
-      <div class="auth-modal-dialog">
+      <div class="auth-modal-dialog forgot-modal-dialog">
         <div class="auth-modal-header">
           <div class="auth-modal-icon"><i class="fas fa-key"></i></div>
           <h3 class="auth-modal-title" data-i18n="forgotPasswordModalTitle">Reset Your Password</h3>
           <button type="button" class="auth-modal-close" id="btn-close-forgot-modal" aria-label="Close">&times;</button>
         </div>
-        <div class="auth-modal-body">
-          <p class="auth-modal-desc" data-i18n="forgotPasswordModalDesc">
-            Enter your registered email address or mobile number to receive password recovery assistance.
-          </p>
-          <div class="form-group auth-field-group">
-            <label class="form-label auth-label" for="forgot-identifier" data-i18n="emailOrPhoneLabel">Email Address / मोबाईल नंबर</label>
-            <div class="auth-input-group">
-              <i class="far fa-envelope auth-field-icon"></i>
-              <input type="text" id="forgot-identifier" class="form-control auth-input" placeholder="Enter your email or mobile number" data-i18n-placeholder="enterEmailOrPhone" required>
-            </div>
+
+        <!-- Step Progress Indicator -->
+        <div class="forgot-steps-bar" id="forgot-steps-bar" aria-label="Password reset steps">
+          <div class="forgot-step-pill active" data-step="1">
+            <span class="step-num">1</span>
+            <span class="step-label" data-i18n="forgotStepEmailLabel">Email</span>
+          </div>
+          <div class="forgot-step-line"></div>
+          <div class="forgot-step-pill" data-step="2">
+            <span class="step-num">2</span>
+            <span class="step-label" data-i18n="forgotStepOtpLabel">Verify OTP</span>
+          </div>
+          <div class="forgot-step-line"></div>
+          <div class="forgot-step-pill" data-step="3">
+            <span class="step-num">3</span>
+            <span class="step-label" data-i18n="forgotStepPasswordLabel">New Password</span>
           </div>
         </div>
-        <div class="auth-modal-footer">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-forgot-modal" data-i18n="cancel">Cancel</button>
-          <button type="button" class="btn btn-auth-submit btn-sm" id="btn-submit-forgot-modal" data-i18n="sendResetInstructions">Send Reset Instructions</button>
+
+        <!-- Inline Status Banner -->
+        <div id="forgot-inline-alert" class="forgot-inline-alert" style="display: none;" role="alert"></div>
+
+        <!-- STEP 1: Enter Registered Email -->
+        <div id="forgot-step-email" class="forgot-step-panel">
+          <div class="auth-modal-body">
+            <p class="auth-modal-desc" data-i18n="forgotPasswordModalDesc">
+              Enter your registered email address to receive a 6-digit verification OTP.
+            </p>
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="forgot-identifier" data-i18n="loginEmailLabel">Registered Email Address</label>
+              <div class="auth-input-group">
+                <i class="far fa-envelope auth-field-icon"></i>
+                <input type="email" id="forgot-identifier" class="form-control auth-input" placeholder="name@farmledger.com" data-i18n-placeholder="enterRegisteredEmail" autocomplete="email" required>
+              </div>
+            </div>
+          </div>
+          <div class="auth-modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-forgot-modal" data-i18n="cancel">Cancel</button>
+            <button type="button" class="btn btn-auth-submit btn-sm" id="btn-submit-forgot-modal" data-i18n="sendOtpBtn">Send 6-Digit OTP</button>
+          </div>
+        </div>
+
+        <!-- STEP 2: Verify 6-Digit OTP -->
+        <div id="forgot-step-otp" class="forgot-step-panel" style="display: none;">
+          <div class="auth-modal-body">
+            <p class="auth-modal-desc" id="forgot-otp-sent-desc">
+              We sent a 6-digit OTP to <strong id="forgot-otp-email-display"></strong>.
+            </p>
+            <div class="forgot-otp-timer-row">
+              <span class="forgot-timer-badge">
+                <i class="far fa-clock"></i>
+                <span data-i18n="otpExpiresIn">Expires in:</span>
+                <strong id="forgot-otp-timer">05:00</strong>
+              </span>
+              <button type="button" class="forgot-text-link-btn" id="btn-back-to-email-step" data-i18n="changeEmailBtn">Change Email</button>
+            </div>
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="forgot-otp-input" data-i18n="enterSixDigitOtp">Enter 6-Digit OTP</label>
+              <div class="auth-input-group">
+                <input type="text" id="forgot-otp-input" class="form-control auth-input forgot-otp-code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" autocomplete="one-time-code" required>
+              </div>
+            </div>
+            <div class="forgot-resend-row">
+              <span data-i18n="didntReceiveOtp">Didn't receive the code?</span>
+              <button type="button" class="forgot-text-link-btn" id="btn-resend-forgot-otp" disabled>Resend OTP (60s)</button>
+            </div>
+          </div>
+          <div class="auth-modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-forgot-otp" data-i18n="cancel">Cancel</button>
+            <button type="button" class="btn btn-auth-submit btn-sm" id="btn-verify-otp-modal" data-i18n="verifyOtpBtn">Verify OTP</button>
+          </div>
+        </div>
+
+        <!-- STEP 3: New Password & Confirm Password -->
+        <div id="forgot-step-password" class="forgot-step-panel" style="display: none;">
+          <div class="auth-modal-body">
+            <p class="auth-modal-desc" data-i18n="createNewPasswordDesc">
+              OTP verified! Enter a strong new password (minimum 6 characters) for your account.
+            </p>
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="forgot-new-password" data-i18n="newPasswordLabel">New Password</label>
+              <div class="auth-input-group password-input-wrap">
+                <i class="fas fa-lock auth-field-icon"></i>
+                <input type="password" id="forgot-new-password" class="form-control auth-input" placeholder="Min 6 characters" minlength="6" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                  <i class="far fa-eye-slash"></i>
+                </button>
+              </div>
+            </div>
+            <div class="form-group auth-field-group">
+              <label class="form-label auth-label" for="forgot-confirm-password" data-i18n="confirmPasswordLabel">Confirm Password</label>
+              <div class="auth-input-group password-input-wrap">
+                <i class="fas fa-lock auth-field-icon"></i>
+                <input type="password" id="forgot-confirm-password" class="form-control auth-input" placeholder="Re-enter new password" minlength="6" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" aria-label="Toggle password visibility" tabindex="-1">
+                  <i class="far fa-eye-slash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="auth-modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-forgot-password" data-i18n="cancel">Cancel</button>
+            <button type="button" class="btn btn-auth-submit btn-sm" id="btn-reset-password-modal" data-i18n="updatePasswordBtn">Update Password</button>
+          </div>
+        </div>
+
+        <!-- STEP 4: Success & Redirect -->
+        <div id="forgot-step-success" class="forgot-step-panel" style="display: none;">
+          <div class="auth-modal-body forgot-success-body">
+            <div class="forgot-success-icon">
+              <i class="fas fa-circle-check"></i>
+            </div>
+            <h4 class="forgot-success-title" data-i18n="passwordResetCompleteTitle">Password Updated!</h4>
+            <p class="auth-modal-desc" id="forgot-success-message" data-i18n="passwordResetCompleteDesc">
+              Your password has been updated successfully. Redirecting you to the login page...
+            </p>
+          </div>
+          <div class="auth-modal-footer">
+            <button type="button" class="btn btn-auth-submit btn-sm btn-block" id="btn-forgot-goto-login" data-i18n="backToLoginBtn">Go to Login</button>
+          </div>
         </div>
       </div>
     </div>
@@ -436,89 +543,190 @@
   </div>
 
   <!-- ========================================================================= -->
+  <!-- 1B. DUAL-ROLE SELECTION VIEW                                              -->
+  <!-- ========================================================================= -->
+  <div id="view-role-select" class="auth-wrapper" style="display: none;">
+    <div class="role-select-card">
+      <div class="role-select-header">
+        <div class="role-select-badge"><i class="fas fa-user-shield"></i></div>
+        <h2 class="role-select-title">Select Your Portal</h2>
+        <p class="role-select-subtitle" id="role-select-user-info">
+          Your account has access to both Farmer and Worker portals. Choose where you want to continue.
+        </p>
+      </div>
+      <div class="role-select-grid">
+        <button type="button" id="btn-select-role-farmer" class="role-select-option" data-select-role="farmer">
+          <div class="role-option-icon is-farmer"><i class="fas fa-tractor"></i></div>
+          <div class="role-option-text">
+            <strong>Continue as Farmer</strong>
+            <span>Manage crops, workers, attendance, expenses & weather</span>
+          </div>
+          <i class="fas fa-arrow-right role-option-arrow"></i>
+        </button>
+        <button type="button" id="btn-select-role-worker" class="role-select-option" data-select-role="worker">
+          <div class="role-option-icon is-worker"><i class="fas fa-hard-hat"></i></div>
+          <div class="role-option-text">
+            <strong>Continue as Worker</strong>
+            <span>View workdays, wage ledger, earnings & invitations</span>
+          </div>
+          <i class="fas fa-arrow-right role-option-arrow"></i>
+        </button>
+      </div>
+      <div class="role-select-footer">
+        <button type="button" class="btn btn-secondary btn-sm btn-logout">
+          <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
   <!-- 2. FARMER DASHBOARD VIEW                                                  -->
   <!-- ========================================================================= -->
   <div id="view-farmer" class="app-container" style="display: none;">
-    <!-- Farmer Sidebar Navigation (Compact Modern Agriculture Icon Rail) -->
+    <!-- Farmer Sidebar Navigation (Modern Organic Agriculture Theme) -->
     <aside id="farmer-sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <div class="sidebar-logo">
-          <i class="fas fa-leaf"></i>
+      <!-- Top Branding Section -->
+      <div class="sidebar-header-custom">
+        <div class="sidebar-brand-lockup">
+          <div class="sidebar-leaf-icon">
+            <svg class="leaf-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14 48C14 48 10 30 28 14C46 -2 58 10 58 10C58 10 58 28 42 44C26 60 14 48 14 48Z" fill="#16a34a"/>
+              <path d="M14 48C24 40 38 32 58 10" stroke="#bbf7d0" stroke-width="3" stroke-linecap="round"/>
+              <path d="M6 56C6 56 4 42 16 30C28 18 36 26 36 26C36 26 36 38 26 48C16 58 6 56 6 56Z" fill="#22c55e" opacity="0.9"/>
+            </svg>
+          </div>
+          <div class="sidebar-brand-text">
+            <h2 class="brand-title" data-i18n="appName">Farm Ledger</h2>
+            <span class="brand-subtitle">शेतीचा स्मार्ट साथी</span>
+          </div>
         </div>
-        <div class="sidebar-title">
-          <h2 data-i18n="appName">Farm Ledger</h2>
-          <span data-i18n="farmerAdmin">Farmer Admin</span>
+
+        <!-- Scenic Farm / Tractor Banner -->
+        <div class="sidebar-scenic-banner">
+          <img src="images/tractor-banner.jpg" alt="Farm Ledger Banner" onerror="this.style.display='none';">
         </div>
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-label" data-i18n="coreOperations">Core Operations</div>
-        <div class="nav-link farmer-nav-btn active" data-tab="overview" title="Overview & Financial KPIs">
-          <i class="fas fa-th-large"></i> <span data-i18n="navOverview">Overview & KPIs</span>
+        <!-- Section 1: मुख्य नेव्हिगेशन -->
+        <div class="sidebar-section-divider">
+          <i class="fas fa-house section-icon"></i>
+          <span class="section-text" data-i18n="mainNavigation">मुख्य नेव्हिगेशन</span>
+          <span class="section-line"></span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="crops" title="Crop Cultivation Records">
-          <i class="fas fa-seedling"></i> <span data-i18n="navCrops">Crop Records</span>
+
+        <div class="nav-link farmer-nav-btn active" data-tab="overview" title="मुख्य डॅशबोर्ड">
+          <i class="fas fa-house"></i>
+          <span class="nav-text" data-i18n="navOverview">मुख्य डॅशबोर्ड</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="workers" title="Workers & Labor Roster">
-          <i class="fas fa-users"></i> <span data-i18n="navWorkers">Workers & Wages</span>
+
+        <div class="nav-link farmer-nav-btn" data-tab="crops" title="शेतीची नोंद">
+          <i class="fas fa-seedling"></i>
+          <span class="nav-text" data-i18n="navCrops">शेतीची नोंद</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="archived-workers" title="Settled & Historical Workers">
-          <i class="fas fa-box-archive"></i> <span data-i18n="navArchivedWorkers">Archived Workers</span>
-          <span id="nav-archived-workers-badge" class="badge badge-secondary" style="margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
+
+        <div class="nav-link farmer-nav-btn" data-tab="workers" title="मजूर व्यवस्थापन">
+          <i class="fas fa-users"></i>
+          <span class="nav-text" data-i18n="navWorkers">मजूर व्यवस्थापन</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="attendance" title="Daily Workday Attendance Register">
-          <i class="fas fa-calendar-check"></i> <span data-i18n="navAttendance">Attendance Register</span>
+
+        <div class="nav-link farmer-nav-btn" data-tab="payments" title="मजुरी पेमेंट">
+          <i class="fas fa-wallet"></i>
+          <span class="nav-text" data-i18n="navPayments">मजुरी पेमेंट</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="payments" title="Wage Disbursements & Payouts">
-          <i class="fas fa-hand-holding-dollar"></i> <span data-i18n="navPayments">Wage Disbursements</span>
+
+        <div class="nav-link farmer-nav-btn" data-tab="archived-workers" title="साठा व्यवस्थापन">
+          <i class="fas fa-box"></i>
+          <span class="nav-text" data-i18n="navArchivedWorkers">साठा व्यवस्थापन</span>
+          <span id="nav-archived-workers-badge" class="badge-amber-pill">2</span>
         </div>
-        <div class="nav-link farmer-nav-btn" data-tab="corrections" title="Worker Discrepancy & Correction Claims">
+
+        <div class="nav-link farmer-nav-btn" data-tab="expenses" title="खरेदी नोंदी">
+          <i class="fas fa-cart-shopping"></i>
+          <span class="nav-text" data-i18n="navExpenses">खरेदी नोंदी</span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="sales" title="विक्री नोंदी">
+          <i class="fas fa-chart-column"></i>
+          <span class="nav-text" data-i18n="navSales">विक्री नोंदी</span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="reports" title="उत्पन्नाचा अंदाज">
+          <i class="fas fa-calculator"></i>
+          <span class="nav-text" data-i18n="navReports">उत्पन्नाचा अंदाज</span>
+        </div>
+
+        <!-- Section 2: शेती सहाय्य -->
+        <div class="sidebar-section-divider">
+          <i class="fas fa-seedling section-icon"></i>
+          <span class="section-text" data-i18n="farmSupport">शेती सहाय्य</span>
+          <span class="section-line"></span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="attendance" title="पीक सल्ला">
+          <i class="fas fa-lightbulb"></i>
+          <span class="nav-text" data-i18n="navAttendance">पीक सल्ला</span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="transactions" title="पीकविक्री व्यवस्थापन">
+          <i class="fas fa-handshake"></i>
+          <span class="nav-text" data-i18n="navLedger">पीकविक्री व्यवस्थापन</span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="crop-doctor" title="AI Crop Doctor">
+          <i class="fas fa-user-doctor"></i>
+          <span class="nav-text" data-i18n="navCropDoctor">AI Crop Doctor</span>
+        </div>
+
+        <div class="nav-link btn-assistant-trigger" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" title="मराठी शेतकरी सहाय्यक" style="cursor: pointer;">
+          <i class="fas fa-headset"></i>
+          <span class="nav-text" data-i18n="marathiAiAssistant">मराठी शेतकरी सहाय्यक</span>
+        </div>
+
+        <div class="nav-link farmer-nav-btn" data-tab="weather" title="हवामान सूचना (Smart Weather)">
+          <i class="fas fa-cloud-sun"></i>
+          <span class="nav-text" data-i18n="navWeather">हवामान सूचना (Smart Weather)</span>
+          <span id="nav-weather-badge" class="badge-amber-pill" style="display: none;">0</span>
+        </div>
+
+        <!-- Hidden anchor for worker corrections badge to preserve existing JS listeners -->
+        <div class="nav-link farmer-nav-btn" data-tab="corrections" style="display: none;">
           <i class="fas fa-clipboard-question"></i> <span data-i18n="navCorrections">Correction Requests</span>
-          <span id="nav-farmer-corrections-badge" class="badge badge-warning" style="display: none; margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
-        </div>
-
-        <div class="nav-section-label" data-i18n="navAnalytics">Farm Accounting</div>
-        <div class="nav-link farmer-nav-btn" data-tab="expenses" title="Crop Input Expenses">
-          <i class="fas fa-receipt"></i> <span data-i18n="navExpenses">Crop Expenses</span>
-        </div>
-        <div class="nav-link farmer-nav-btn" data-tab="sales" title="Harvest Produce Sales & Revenue">
-          <i class="fas fa-wheat-awn"></i> <span data-i18n="navSales">Crop Sales & Revenue</span>
-        </div>
-        <div class="nav-link farmer-nav-btn" data-tab="transactions" title="Unified Chronological Farm Ledger">
-          <i class="fas fa-book-journal-whills"></i> <span data-i18n="navLedger">Unified Ledger</span>
-        </div>
-        <div class="nav-link farmer-nav-btn" data-tab="reports" title="Financial Reports & Analytics">
-          <i class="fas fa-chart-line"></i> <span data-i18n="navReports">Reports & Analytics</span>
-        </div>
-
-        <div class="nav-section-label" data-i18n="aiFarmerAssistant">AI शेतकरी सहाय्यक</div>
-        <div class="nav-link farmer-nav-btn" data-tab="crop-doctor" title="AI Crop Doctor & Disease Diagnosis">
-          <i class="fas fa-stethoscope text-success"></i> <span data-i18n="navCropDoctor">पीक डॉक्टर (Crop Doctor)</span>
-          <span class="badge badge-success" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">AI</span>
-        </div>
-        <div class="nav-link btn-assistant-trigger" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" style="cursor: pointer; background: rgba(16, 185, 129, 0.08); color: var(--primary-700); font-weight: 600; border-radius: var(--radius-sm); border: 1px dashed rgba(16, 185, 129, 0.4);">
-          <i class="fas fa-robot text-success"></i> <span data-i18n="marathiAiAssistant">मराठी AI मदतनीस</span>
-          <span class="badge badge-success" data-i18n="voiceBadge" style="margin-left: auto; font-size: 0.68rem; padding: 2px 6px;">व्हॉइस</span>
-        </div>
-
-        <div class="nav-section-label" data-i18n="navWeatherSection">Weather & Advisory</div>
-        <div class="nav-link farmer-nav-btn" data-tab="weather" title="Smart Weather Alert & Crop Advisory">
-          <i class="fas fa-cloud-sun-rain text-primary"></i> <span data-i18n="navWeather">हवामान अंदाज (Smart Weather)</span>
-          <span id="nav-weather-badge" class="badge badge-warning" style="display: none; margin-left: auto; font-size: 0.72rem; padding: 2px 7px;">0</span>
+          <span id="nav-farmer-corrections-badge" class="badge-amber-pill" style="display: none;">0</span>
         </div>
       </nav>
 
-      <div class="sidebar-footer">
-        <div class="user-snippet">
-          <div id="farmer-avatar-letter" class="user-avatar">F</div>
-          <div class="user-details">
-            <div id="farmer-user-name" class="user-name" data-i18n="farmerAdmin">Farmer Admin</div>
-            <div id="farmer-farm-name" class="user-role-badge" data-i18n="myFarm">My Farm</div>
+      <!-- Sidebar Bottom Farmer Profile Card -->
+      <div class="sidebar-profile-card-wrapper">
+        <div class="sidebar-farmer-card">
+          <div id="farmer-avatar-trigger" class="farmer-avatar-container" role="button" tabindex="0" title="प्रोफाइल फोटो बदला / Update Profile Photo" aria-label="Update profile photo">
+            <img id="farmer-sidebar-avatar-img" src="images/farmer-man.png" alt="Farmer" class="farmer-avatar-img" referrerpolicy="no-referrer">
+            <span class="farmer-avatar-edit-overlay" aria-hidden="true">
+              <i data-lucide="camera" style="width:16px;height:16px;"></i>
+            </span>
+            <div id="farmer-avatar-letter" class="user-avatar" style="display: none;">NR</div>
+          </div>
+          <div class="farmer-meta-container">
+            <div id="farmer-user-name" class="farmer-profile-name">निखिल राहणे</div>
+            <div id="farmer-farm-name" class="farmer-profile-farm">RAHANEFARM-HOUSE</div>
+            <div class="farmer-online-status">
+              <span class="status-indicator-dot"></span>
+              <span class="status-text" data-i18n="onlineStatus">ऑनलाईन</span>
+            </div>
           </div>
         </div>
-        <button class="btn btn-secondary btn-sm btn-block btn-logout">
-          <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
+
+        <!-- Red Accent Logout Button -->
+        <button type="button" class="btn-logout-card btn-logout">
+          <i class="fas fa-arrow-right-from-bracket"></i>
+          <span data-i18n="signOut">लॉगआउट</span>
         </button>
+
+        <!-- Corner Leaves Watermark Flourish -->
+        <div class="sidebar-leaves-flourish">
+          <img src="images/leaves-bottom-right.png" alt="" onerror="this.style.display='none';">
+        </div>
       </div>
     </aside>
 
@@ -612,106 +820,248 @@
             </div>
 
             <div class="dash-action-buttons">
-              <button type="button" class="btn btn-action-pill btn-action-sale" onclick="FarmerDashboard.openSaleModal()">
-                <i class="fas fa-plus"></i> Record Sale
-              </button>
-              <button type="button" class="btn btn-action-pill btn-action-expense" onclick="FarmerDashboard.openExpenseModal()">
-                <i class="fas fa-plus"></i> Add Expense
-              </button>
-              <button type="button" class="btn btn-action-pill btn-action-att" onclick="FarmerDashboard.openAttendanceModal()">
-                <i class="fas fa-calendar-check"></i> Attendance
-              </button>
-              <button type="button" class="btn btn-action-pill btn-action-worker" onclick="FarmerDashboard.openInviteWorkerModal()">
-                <i class="fas fa-user-plus"></i> Invite Worker
-              </button>
               <button type="button" class="btn btn-action-pill" style="background: rgba(16, 185, 129, 0.12); color: var(--primary-700); border: 1px solid rgba(16, 185, 129, 0.35);" onclick="FarmerDashboard.switchTab('crop-doctor')">
                 <i class="fas fa-stethoscope"></i> <span data-i18n="navCropDoctor">Crop Doctor AI</span>
               </button>
             </div>
           </div>
 
-          <!-- Top Metric Cards Grid (Clean Rounded Agriculture Design) -->
-          <div class="stat-grid">
+          <!-- 4 Quick Action Cards Row (Below Status Badges, Above Summary Cards) -->
+          <div class="quick-action-cards-grid" role="region" aria-label="Quick Farm Actions">
+            <button type="button" id="qa-card-sale" class="quick-action-card quick-action-card--sale" onclick="FarmerDashboard.openSaleModal()">
+              <span class="quick-action-icon quick-action-icon--sale" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+                  <path d="M10 26H32L35 33H10V26Z" fill="#16a34a"/>
+                  <path d="M14 14H27L30 26H14V14Z" fill="#22c55e"/>
+                  <rect x="17" y="17" width="8" height="6" rx="1.5" fill="#dcfce7"/>
+                  <rect x="29" y="12" width="3" height="10" rx="1.5" fill="#15803d"/>
+                  <circle cx="15" cy="35" r="7" fill="#14532d"/>
+                  <circle cx="15" cy="35" r="3" fill="#bbf7d0"/>
+                  <circle cx="33" cy="37" r="5" fill="#14532d"/>
+                  <circle cx="33" cy="37" r="2" fill="#bbf7d0"/>
+                </svg>
+              </span>
+              <span class="quick-action-text">
+                <span class="quick-action-title" data-i18n="qaSaleTitle">पीक विक्री</span>
+                <span class="quick-action-sub" data-i18n="qaSaleSub">पीक विक्री नोंद करा</span>
+              </span>
+              <span class="quick-action-arrow" aria-hidden="true">
+                <i class="fas fa-arrow-right"></i>
+              </span>
+            </button>
+
+            <button type="button" id="qa-card-expense" class="quick-action-card quick-action-card--expense" onclick="FarmerDashboard.openExpenseModal()">
+              <span class="quick-action-icon quick-action-icon--expense" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+                  <rect x="8" y="13" width="30" height="23" rx="5" fill="#ef4444"/>
+                  <path d="M11 13C11 10.5 13 9 16 9H32C34 9 35 10.5 35 13H11Z" fill="#dc2626"/>
+                  <rect x="27" y="21" width="13" height="8" rx="4" fill="#fee2e2"/>
+                  <circle cx="32" cy="25" r="2.2" fill="#dc2626"/>
+                </svg>
+              </span>
+              <span class="quick-action-text">
+                <span class="quick-action-title" data-i18n="qaExpenseTitle">खर्च जोडा</span>
+                <span class="quick-action-sub" data-i18n="qaExpenseSub">शेती खर्च नोंद करा</span>
+              </span>
+              <span class="quick-action-arrow" aria-hidden="true">
+                <i class="fas fa-arrow-right"></i>
+              </span>
+            </button>
+
+            <button type="button" id="qa-card-attendance" class="quick-action-card quick-action-card--attendance" onclick="FarmerDashboard.openAttendanceModal()">
+              <span class="quick-action-icon quick-action-icon--attendance" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+                  <circle cx="15" cy="18" r="4.5" fill="#3b82f6"/>
+                  <path d="M8 33C8 28.5 11 26 15 26C19 26 22 28.5 22 33" fill="#60a5fa"/>
+                  <circle cx="33" cy="18" r="4.5" fill="#3b82f6"/>
+                  <path d="M26 33C26 28.5 29 26 33 26C37 26 40 28.5 40 33" fill="#60a5fa"/>
+                  <circle cx="24" cy="15" r="5.5" fill="#1d4ed8"/>
+                  <path d="M15 36C15 30 19 26.5 24 26.5C29 26.5 33 30 33 36" fill="#2563eb"/>
+                </svg>
+              </span>
+              <span class="quick-action-text">
+                <span class="quick-action-title" data-i18n="qaAttendanceTitle">हजेरी</span>
+                <span class="quick-action-sub" data-i18n="qaAttendanceSub">कामगार हजेरी नोंदवा</span>
+              </span>
+              <span class="quick-action-arrow" aria-hidden="true">
+                <i class="fas fa-arrow-right"></i>
+              </span>
+            </button>
+
+            <button type="button" id="qa-card-invite" class="quick-action-card quick-action-card--invite" onclick="FarmerDashboard.openInviteWorkerModal()">
+              <span class="quick-action-icon quick-action-icon--invite" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+                  <circle cx="20" cy="16" r="6" fill="#6d28d9"/>
+                  <path d="M9 36C9 29.5 13.8 26 20 26C26.2 26 31 29.5 31 36" fill="#7c3aed"/>
+                  <circle cx="35" cy="18" r="6" fill="#ede9fe"/>
+                  <path d="M35 14.5V21.5M31.5 18H38.5" stroke="#6d28d9" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="quick-action-text">
+                <span class="quick-action-title" data-i18n="qaInviteTitle">कामगार आमंत्रण</span>
+                <span class="quick-action-sub" data-i18n="qaInviteSub">कामगाराला आमंत्रित करा</span>
+              </span>
+              <span class="quick-action-arrow" aria-hidden="true">
+                <i class="fas fa-arrow-right"></i>
+              </span>
+            </button>
+          </div>
+
+          <!-- Top 5 Financial Summary Cards (Farmer-Friendly Design) -->
+          <div class="stat-grid stat-grid-overview">
             <div class="stat-card card-revenue">
-              <div class="stat-card-header">
-                <span class="stat-label" data-i18n="kpiCropSales">Crop Sales Revenue</span>
-                <div class="stat-icon"><i class="fas fa-wheat-awn"></i></div>
+              <div class="stat-illustration stat-illustration--green" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                  <ellipse cx="24" cy="40" rx="17" ry="6" fill="#7c4a1e"/>
+                  <path d="M24 38V20" stroke="#15803d" stroke-width="3.2" stroke-linecap="round"/>
+                  <path d="M24 24C17 24 12 19 12 13C18 13 23 17 24 24Z" fill="#22c55e"/>
+                  <path d="M24 21C31 21 36 16 36 10C30 10 25 14 24 21Z" fill="#16a34a"/>
+                </svg>
               </div>
-              <div id="kpi-revenue" class="stat-value">₹0</div>
-              <div class="stat-subtext">
-                <span class="trend-up"><i class="fas fa-arrow-trend-up"></i> Realized harvest</span> from market
+              <div class="stat-card-body">
+                <div class="stat-label" data-i18n="kpiCropSales">पीक विक्री महसूल</div>
+                <div id="kpi-revenue" class="stat-value">₹0</div>
+                <div class="stat-subtext" data-i18n="kpiCropSalesSub">शेतीमालाच्या विक्रीतून मिळालेले एकूण उत्पन्न</div>
+              </div>
+              <div class="stat-watermark-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
               </div>
             </div>
 
             <div class="stat-card card-expense">
-              <div class="stat-card-header">
-                <span class="stat-label" data-i18n="kpiCropExpenses">Crop Input Expenses</span>
-                <div class="stat-icon"><i class="fas fa-receipt"></i></div>
+              <div class="stat-illustration stat-illustration--red" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                  <path d="M18 10H30L27 16H21L18 10Z" fill="#b45309"/>
+                  <path d="M13 28C13 20.5 18 16 24 16C30 16 35 20.5 35 28C35 36.5 31 41 24 41C17 41 13 36.5 13 28Z" fill="#d97706"/>
+                  <rect x="19" y="15" width="10" height="3" rx="1.5" fill="#92400e"/>
+                  <text x="24" y="33" text-anchor="middle" fill="#fef3c7" font-size="14" font-weight="800" font-family="sans-serif">₹</text>
+                </svg>
               </div>
-              <div id="kpi-expenses" class="stat-value">₹0</div>
-              <div class="stat-subtext" data-i18n="kpiCropExpensesSub">
-                Seeds, fertilizers, diesel, machinery
+              <div class="stat-card-body">
+                <div class="stat-label" data-i18n="kpiCropExpenses">शेती निविष्ठा खर्च</div>
+                <div id="kpi-expenses" class="stat-value">₹0</div>
+                <div class="stat-subtext" data-i18n="kpiCropExpensesSub">बियाणे, खते, डिझेल व यंत्रसामग्री खर्च</div>
+              </div>
+              <div class="stat-watermark-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
               </div>
             </div>
 
             <div class="stat-card card-wages">
-              <div class="stat-card-header">
-                <span class="stat-label" data-i18n="kpiWorkerWages">Worker Wages Paid</span>
-                <div class="stat-icon"><i class="fas fa-hand-holding-dollar"></i></div>
+              <div class="stat-illustration stat-illustration--red" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                  <circle cx="24" cy="14" r="7" fill="#dc2626" opacity="0.9"/>
+                  <path d="M12 37C12 30.5 17 26 24 26C31 26 36 30.5 36 37" fill="#ef4444" opacity="0.85"/>
+                  <circle cx="35" cy="34" r="8" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+                  <text x="35" y="38" text-anchor="middle" fill="#dc2626" font-size="10" font-weight="800" font-family="sans-serif">₹</text>
+                </svg>
               </div>
-              <div id="kpi-wages-paid" class="stat-value">₹0</div>
-              <div class="stat-subtext" data-i18n="kpiWorkerWagesSub">
-                Actual wage disbursements
+              <div class="stat-card-body">
+                <div class="stat-label" data-i18n="kpiWorkerWages">दिलेली कामगार मजुरी</div>
+                <div id="kpi-wages-paid" class="stat-value">₹0</div>
+                <div class="stat-subtext" data-i18n="kpiWorkerWagesSub">कामगारांना प्रत्यक्ष दिलेली मजुरी</div>
+              </div>
+              <div class="stat-watermark-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
               </div>
             </div>
 
-            <div class="stat-card card-profit">
-              <div class="stat-card-header">
-                <span class="stat-label" data-i18n="kpiNetFarmProfit">Net Farm Profit / Loss</span>
-                <div class="stat-icon"><i class="fas fa-scale-balanced"></i></div>
+            <div id="card-net-profit" class="stat-card card-profit">
+              <div class="stat-illustration stat-illustration--green" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                  <path d="M15 11H33V20C33 25.5 29 30 24 30C19 30 15 25.5 15 20V11Z" fill="#eab308"/>
+                  <path d="M15 14H10C10 19 12 22 15 22" stroke="#ca8a04" stroke-width="2.5" stroke-linecap="round"/>
+                  <path d="M33 14H38C38 19 36 22 33 22" stroke="#ca8a04" stroke-width="2.5" stroke-linecap="round"/>
+                  <rect x="21" y="30" width="6" height="6" fill="#ca8a04"/>
+                  <rect x="16" y="36" width="16" height="4" rx="2" fill="#a16207"/>
+                  <text x="24" y="23" text-anchor="middle" fill="#713f12" font-size="12" font-weight="800" font-family="sans-serif">₹</text>
+                </svg>
               </div>
-              <div id="kpi-profit" class="stat-value">₹0</div>
-              <div class="stat-subtext">
-                <span id="kpi-profit-margin" class="trend-up">0% Net Margin</span> (Revenue - Total Cost)
+              <div class="stat-card-body">
+                <div class="stat-label" data-i18n="kpiNetFarmProfit">निव्वळ शेती नफा / तोटा</div>
+                <div id="kpi-profit" class="stat-value">₹0</div>
+                <div class="stat-subtext">
+                  <span id="kpi-profit-margin" class="trend-up">0% निव्वळ नफा</span>
+                  <span data-i18n="kpiRevenueCostSub">(उत्पन्न - खर्च)</span>
+                </div>
+              </div>
+              <div class="stat-watermark-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
               </div>
             </div>
 
             <div class="stat-card card-workers">
-              <div class="stat-card-header">
-                <span class="stat-label" data-i18n="kpiOutstandingWorkerDues">Outstanding Worker Dues</span>
-                <div class="stat-icon"><i class="fas fa-clock"></i></div>
+              <div class="stat-illustration stat-illustration--orange" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                  <circle cx="24" cy="24" r="14" fill="#ffedd5" stroke="#ea580c" stroke-width="2.6"/>
+                  <path d="M24 16V24L29.5 27.5" stroke="#ea580c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
               </div>
-              <div id="kpi-wages-pending" class="stat-value" style="color: var(--harvest-gold);">₹0</div>
-              <div class="stat-subtext">
-                <span id="kpi-workers-count">0</span> active workers on payroll
+              <div class="stat-card-body">
+                <div class="stat-label" data-i18n="kpiOutstandingWorkerDues">बाकी मजुरी देणे</div>
+                <div id="kpi-wages-pending" class="stat-value">₹0</div>
+                <div class="stat-subtext">
+                  <span id="kpi-workers-count">0</span> <span data-i18n="kpiActiveWorkersPayroll">सक्रिय मजूर देयक</span>
+                </div>
+              </div>
+              <div class="stat-watermark-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
               </div>
             </div>
           </div>
 
           <!-- Charts Row -->
           <div class="charts-grid">
-            <div class="chart-card">
-              <div class="chart-header">
-                <div class="chart-title">
-                  <h3 data-i18n="chartFinancialTrajectory">Financial Trajectory & Profitability</h3>
-                  <p data-i18n="chartFinancialTrajectorySub">Monthly Crop Revenue vs Operational Expenses (6-Month Trend)</p>
+            <div class="chart-card chart-card-monthly">
+              <div class="chart-header chart-header-monthly">
+                <div class="chart-title chart-title-with-icon">
+                  <span class="chart-heading-badge chart-heading-badge--bars" aria-hidden="true">
+                    <i class="fas fa-chart-column"></i>
+                  </span>
+                  <div>
+                    <h3 data-i18n="chartFinancialTrajectory">महिन्यानुसार उत्पन्न आणि खर्च</h3>
+                  </div>
+                </div>
+                <div class="chart-range-filters" role="group" aria-label="Chart date range filters">
+                  <button type="button" class="chart-range-btn" data-range="today" data-i18n="filterToday">आज</button>
+                  <button type="button" class="chart-range-btn" data-range="this_month" data-i18n="filterThisMonth">हा महिना</button>
+                  <button type="button" class="chart-range-btn" data-range="last_month" data-i18n="filterLastMonth">मागील महिना</button>
+                  <button type="button" class="chart-range-btn active" data-range="this_year" data-i18n="filterThisYear">हे वर्ष</button>
                 </div>
               </div>
-              <div class="chart-body">
+
+              <div class="chart-simple-legend">
+                <span class="legend-chip"><span class="legend-swatch legend-swatch--income"></span><span data-i18n="chartRevenueLabel">उत्पन्न</span></span>
+                <span class="legend-chip"><span class="legend-swatch legend-swatch--expense"></span><span data-i18n="chartExpensesLabel">खर्च</span></span>
+              </div>
+
+              <div class="chart-body chart-body-monthly">
                 <canvas id="chart-monthly-trends"></canvas>
+              </div>
+
+              <div id="monthly-chart-selected-detail" class="chart-click-detail" style="display: none;"></div>
+
+              <div id="monthly-chart-insight" class="chart-insight-bar">
+                <div class="insight-left">
+                  <span class="insight-bulb" aria-hidden="true">💡</span>
+                  <span id="monthly-chart-insight-text">तुमच्या आर्थिक नोंदींचे विश्लेषण लोड होत आहे...</span>
+                </div>
+                <span class="insight-trend-icon" aria-hidden="true"><i class="fas fa-arrow-trend-up"></i></span>
               </div>
             </div>
 
-            <div class="chart-card">
-              <div class="chart-header">
-                <div class="chart-title">
-                  <h3 data-i18n="chartExpenseComposition">Expense Composition</h3>
-                  <p data-i18n="chartExpenseCompositionSub">Input Costs vs Labor Wages Breakdown</p>
+            <div class="chart-card chart-card-categories">
+              <div class="chart-header chart-header-categories">
+                <div class="chart-title chart-title-with-icon">
+                  <span class="chart-heading-badge chart-heading-badge--pie" aria-hidden="true">
+                    <i class="fas fa-chart-pie"></i>
+                  </span>
+                  <div>
+                    <h3 data-i18n="chartExpenseComposition">पैसे कुठे खर्च झाले?</h3>
+                  </div>
                 </div>
               </div>
-              <div class="chart-body">
-                <canvas id="chart-expense-categories"></canvas>
-              </div>
+              <div id="expense-category-breakdown" class="expense-breakdown-list" aria-live="polite"></div>
             </div>
           </div>
 
@@ -719,7 +1069,7 @@
           <div class="farm-visual-ops-grid">
             <div class="farm-op-card" onclick="FarmerDashboard.switchTab('expenses')">
               <div class="farm-op-img-wrap">
-                <img src="images/farm-irrigation.jpg" alt="Irrigation System" class="farm-op-img" loading="lazy">
+                <img src="/images/farm-irrigation.jpg" alt="Drip and sprinkler irrigation system watering green farm crops" class="farm-op-img farm-op-img--irrigation" decoding="async" onerror="if(!this.dataset.fallbackApplied){this.dataset.fallbackApplied='1';this.src='/images/farm-aerial.jpg';}">
                 <span class="badge-status-pill status-complete"><span class="dot"></span> Optimized</span>
               </div>
               <div class="farm-op-content">
@@ -733,7 +1083,7 @@
 
             <div class="farm-op-card" onclick="FarmerDashboard.switchTab('crops')">
               <div class="farm-op-img-wrap">
-                <img src="images/farm-soil.jpg" alt="Soil & Nutrients" class="farm-op-img" loading="lazy">
+                <img src="/images/farm-soil.jpg" alt="Farmer holding rich organic soil in a healthy cultivated green crop field" class="farm-op-img farm-op-img--soil" decoding="async" onerror="if(!this.dataset.fallbackApplied){this.dataset.fallbackApplied='1';this.src='/images/farm-aerial.jpg';}">
                 <span class="badge-status-pill status-progress"><span class="dot"></span> Nutrient Rich</span>
               </div>
               <div class="farm-op-content">
@@ -747,7 +1097,7 @@
 
             <div class="farm-op-card" onclick="FarmerDashboard.openSaleModal()">
               <div class="farm-op-img-wrap">
-                <img src="images/farm-harvest.jpg" alt="Harvest & Mandi Sales" class="farm-op-img" loading="lazy">
+                <img src="/images/farm-harvest.jpg" alt="Farmer harvesting fresh ripe red tomatoes into a woven basket for market sale" class="farm-op-img farm-op-img--harvest" decoding="async" onerror="if(!this.dataset.fallbackApplied){this.dataset.fallbackApplied='1';this.src='/images/farm-aerial.jpg';}">
                 <span class="badge-status-pill status-market"><span class="dot"></span> Market Ready</span>
               </div>
               <div class="farm-op-content">
@@ -760,56 +1110,81 @@
             </div>
           </div>
 
-          <!-- Bottom Analytics Grid: Live Farm Activity + Aerial Satellite Field View -->
+          <!-- Bottom Lower Dashboard Section: Live Farm Activity + My Farm Overview -->
           <div class="farm-bottom-analytics-grid">
-            <!-- Left: Live Activity Table -->
+            <!-- Left: Live Farm Activity Timeline -->
             <div class="data-card farm-activity-card">
-              <div class="data-card-header">
-                <div class="data-card-title">
-                  <h3><i class="fas fa-wave-square text-success"></i> Live Farm Activity & Audit Stream</h3>
-                  <p data-i18n="liveActivitySub">Latest crop sales, wage disbursements, and input purchases logged</p>
+              <div class="lower-card-header">
+                <div class="lower-card-heading">
+                  <span class="lower-heading-icon lower-heading-icon--bolt" aria-hidden="true">
+                    <i class="fas fa-bolt"></i>
+                  </span>
+                  <h3 data-i18n="liveFarmActivity">लाईव्ह शेत व्यवहार</h3>
+                  <span class="live-updates-pill">
+                    <span class="live-updates-dot" aria-hidden="true"></span>
+                    <span data-i18n="liveUpdatesBadge">Live Updates</span>
+                  </span>
                 </div>
-                <div class="data-card-actions">
-                  <button class="btn btn-secondary btn-sm" onclick="FarmerDashboard.switchTab('transactions')">
-                    <span data-i18n="viewFullLedger">View Full Ledger</span> <i class="fas fa-arrow-right"></i>
-                  </button>
-                </div>
+                <button type="button" id="btn-live-activity-view-all" class="btn-lower-outline" onclick="FarmerDashboard.switchTab('transactions')">
+                  <span data-i18n="viewAllBtn">सर्व पहा</span> <i class="fas fa-arrow-right"></i>
+                </button>
               </div>
-              <div style="padding: 16px 24px;" id="recent-activity-list">
+              <div id="recent-activity-list" class="activity-timeline-list" aria-live="polite">
                 <!-- Dynamically populated -->
               </div>
             </div>
 
-            <!-- Right: Aerial Farm Overview Card (Matching Reference Aerial View Panel) -->
-            <div class="farm-aerial-card">
-              <div class="aerial-img-wrap">
-                <img src="images/farm-aerial.jpg" alt="Farm Aerial View" class="aerial-img" loading="lazy">
-                <div class="aerial-overlay">
-                  <div class="aerial-header">
-                    <span class="aerial-tag"><i class="fas fa-satellite"></i> <span data-i18n="satelliteFieldView">Satellite Field View</span></span>
-                    <span class="aerial-badge-live" data-i18n="live">Live</span>
-                  </div>
-                  <div class="aerial-stats-overlay">
-                    <div class="aerial-stat-chip">
-                      <span class="chip-dot dot-green"></span>
-                      <span data-i18n="cropFieldsHealthy">Crop Fields: <strong data-i18n="cropFieldsHealthy">Healthy</strong></span>
-                    </div>
-                    <div class="aerial-stat-chip">
-                      <span class="chip-dot dot-blue"></span>
-                      <span data-i18n="irrigationActive">Irrigation: <strong data-i18n="statusActive">Active</strong></span>
-                    </div>
-                  </div>
+            <!-- Right: Compact My Farm Overview Card -->
+            <div class="farm-aerial-card my-farm-overview-card">
+              <div class="lower-card-header">
+                <div class="lower-card-heading">
+                  <span class="lower-heading-icon lower-heading-icon--leaf" aria-hidden="true">
+                    <i class="fas fa-leaf"></i>
+                  </span>
+                  <h3 data-i18n="myFarmCardTitle">माझी शेती</h3>
                 </div>
+                <button type="button" id="btn-my-farm-details" class="btn-lower-outline btn-lower-outline--green" onclick="FarmerDashboard.switchTab('crops')">
+                  <span data-i18n="myFarmDetailsBtn">माझ्या शेतीची माहिती</span> <i class="fas fa-arrow-right"></i>
+                </button>
               </div>
-              <div class="aerial-card-body">
-                <div class="aerial-title-row">
-                  <div>
-                    <h4 data-i18n="farmCultivationWorkspace">Farm Cultivation Workspace</h4>
-                    <p data-i18n="farmWorkspaceSub">Unified real-time audit ledger of all crops & workers</p>
+
+              <div class="my-farm-overview-body">
+                <div class="my-farm-photo-wrap">
+                  <img src="/images/farm-aerial.jpg" alt="Healthy green agricultural crop rows at farmer field" class="my-farm-photo" decoding="async" onerror="if(!this.dataset.fallbackApplied){this.dataset.fallbackApplied='1';this.src='/images/farm-irrigation.jpg';}">
+                </div>
+
+                <div class="my-farm-stats-grid">
+                  <div class="my-farm-mini-card">
+                    <span class="my-farm-mini-icon" aria-hidden="true"><i class="fas fa-vector-square"></i></span>
+                    <div class="my-farm-mini-text">
+                      <span class="my-farm-mini-label" data-i18n="farmAreaLabel">शेती क्षेत्र</span>
+                      <strong id="myfarm-area" class="my-farm-mini-value">-</strong>
+                    </div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="FarmerDashboard.switchTab('crops')" data-i18n="viewCropsBtn">
-                    View Crops
-                  </button>
+
+                  <div class="my-farm-mini-card">
+                    <span class="my-farm-mini-icon" aria-hidden="true"><i class="fas fa-seedling"></i></span>
+                    <div class="my-farm-mini-text">
+                      <span class="my-farm-mini-label" data-i18n="activeCropsLabel">सक्रिय पिके</span>
+                      <strong id="myfarm-crops" class="my-farm-mini-value">-</strong>
+                    </div>
+                  </div>
+
+                  <div class="my-farm-mini-card">
+                    <span class="my-farm-mini-icon" aria-hidden="true"><i class="fas fa-indian-rupee-sign"></i></span>
+                    <div class="my-farm-mini-text">
+                      <span class="my-farm-mini-label" data-i18n="totalSalesLabel">एकूण विक्री</span>
+                      <strong id="myfarm-sales" class="my-farm-mini-value">₹0</strong>
+                    </div>
+                  </div>
+
+                  <div class="my-farm-mini-card">
+                    <span class="my-farm-mini-icon" aria-hidden="true"><i class="fas fa-calendar-check"></i></span>
+                    <div class="my-farm-mini-text">
+                      <span class="my-farm-mini-label" data-i18n="upcomingWorkLabel">पुढील काम</span>
+                      <strong id="myfarm-next-task" class="my-farm-mini-value">-</strong>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2933,6 +3308,50 @@
   <!-- ========================================================================= -->
   <!-- 4. MODALS (FARMER ACTION DIALOGS)                                         -->
   <!-- ========================================================================= -->
+
+  <!-- MODAL: FARMER PROFILE PHOTO -->
+  <div id="modal-farmer-profile-photo" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 440px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h3>प्रोफाइल फोटो / Profile Photo</h3>
+          <p>JPG, PNG किंवा WebP (कमाल 5 MB) अपलोड करा</p>
+        </div>
+        <button type="button" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-farmer-profile-photo">
+        <div class="modal-body">
+          <div class="farmer-profile-photo-preview-wrap">
+            <img id="farmer-photo-preview-img" src="images/farmer-man.png" alt="Profile Photo Preview" class="farmer-profile-photo-preview-img" referrerpolicy="no-referrer">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="farmer-photo-file-input">नवीन फोटो निवडा / Select New Photo</label>
+            <input type="file" id="farmer-photo-file-input" class="form-control" accept="image/jpeg,image/png,image/webp">
+            <small style="color: #64748b; display: block; margin-top: 4px;">Supported: JPG, PNG, WebP (Max 5 MB)</small>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">चेहरा पोझिशन / Face Framing</label>
+            <div class="farmer-photo-position-grid" role="group" aria-label="Face framing position">
+              <button type="button" class="farmer-photo-pos-btn active" data-pos="center">Center</button>
+              <button type="button" class="farmer-photo-pos-btn" data-pos="center 20%">Focus Face</button>
+              <button type="button" class="farmer-photo-pos-btn" data-pos="center 75%">Lower</button>
+            </div>
+          </div>
+
+          <div id="farmer-photo-error" style="display: none; padding: 8px 12px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 0.85rem; margin-top: 6px;"></div>
+        </div>
+        <div class="modal-footer" style="justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btn-farmer-photo-reset" class="btn btn-secondary" style="color: #b91c1c; border-color: #fecaca;">डीफॉल्ट / Reset</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary btn-modal-cancel" data-i18n="cancel">Cancel</button>
+            <button type="submit" id="btn-farmer-photo-save" class="btn btn-primary"><i class="fas fa-check"></i> Save Photo</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- MODAL: ADD / EDIT WORKER -->
   <div id="modal-worker" class="modal-backdrop">

@@ -5,13 +5,21 @@ const fs = require('fs');
 const cors = require('cors');
 const morgan = require('morgan');
 const connectDB = require('./config/db');
+const {
+  sanitizeInputMiddleware,
+  securityHeadersMiddleware,
+  getCorsOptions,
+} = require('./middleware/security');
 
 const app = express();
+app.set('trust proxy', 1);
 
-// Middlewares
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Security & Core Middlewares
+app.use(securityHeadersMiddleware);
+app.use(cors(getCorsOptions()));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(sanitizeInputMiddleware);
 
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
@@ -76,6 +84,10 @@ app.use((req, res, next) => {
 app.use((err, req, res, next) => {
   console.error('Unhandled Server Error:', err);
 
+  if (err.message && err.message.startsWith('CORS policy:')) {
+    return res.status(403).json({ success: false, message: 'Cross-origin request denied by CORS policy.' });
+  }
+
   // Mongoose validation error
   if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors).map((val) => val.message);
@@ -99,9 +111,11 @@ app.use((err, req, res, next) => {
     });
   }
 
-  res.status(err.status || 500).json({
+  const isProd = process.env.NODE_ENV === 'production';
+  const statusCode = err.status || 500;
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message: isProd && statusCode >= 500 ? 'Internal Server Error' : (err.message || 'Internal Server Error'),
   });
 });
 

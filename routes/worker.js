@@ -57,7 +57,7 @@ const resolveWorkerFarmer = async (req) => {
   if (validConnections.length === 0 && req.user.farmerId) {
     const legacyFarmer = await User.findOne({
       _id: req.user.farmerId,
-      role: 'farmer',
+      $or: [{ role: 'farmer' }, { roles: 'farmer' }],
       status: { $ne: 'inactive' },
     }).lean();
 
@@ -165,9 +165,9 @@ router.get('/farmers', async (req, res) => {
     // List all registered active farms in the system not yet approved for this worker
     const approvedFarmerIds = approvedFarmers.map((f) => f.farmerId.toString());
     const availableFarms = await User.find({
-      role: 'farmer',
+      $or: [{ role: 'farmer' }, { roles: 'farmer' }],
       status: 'active',
-      _id: { $nin: approvedFarmerIds },
+      _id: { $nin: [...approvedFarmerIds, workerId] },
     })
       .select('name farmName farmLocation phone email')
       .sort({ farmName: 1 })
@@ -225,7 +225,11 @@ router.post('/farmers/request', async (req, res) => {
       });
     }
 
-    const farmer = await User.findOne({ _id: farmerId, role: 'farmer', status: 'active' });
+    const farmer = await User.findOne({
+      _id: farmerId,
+      $or: [{ role: 'farmer' }, { roles: 'farmer' }],
+      status: 'active',
+    });
     if (!farmer) {
       return res.status(404).json({
         success: false,

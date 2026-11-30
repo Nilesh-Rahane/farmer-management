@@ -7,7 +7,7 @@ const WorkerConnection = require('../models/WorkerConnection');
  */
 const syncLegacyConnections = async (farmerId = null) => {
   try {
-    const query = { role: 'worker', farmerId: { $ne: null } };
+    const query = { $or: [{ role: 'worker' }, { roles: 'worker' }], farmerId: { $ne: null } };
     if (farmerId) {
       query.farmerId = farmerId;
     }
@@ -58,7 +58,7 @@ const isWorkerConnected = async (farmerId, workerId) => {
   const user = await User.findOne({
     _id: workerId,
     farmerId: farmerId,
-    role: 'worker',
+    $or: [{ role: 'worker' }, { roles: 'worker' }],
     isArchived: { $ne: true },
   });
 

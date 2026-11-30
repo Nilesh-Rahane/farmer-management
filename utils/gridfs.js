@@ -2,7 +2,9 @@ const mongoose = require('mongoose');
 const { Readable } = require('stream');
 
 const BUCKET_NAME = 'receipts';
+const PROFILE_BUCKET_NAME = 'profile_photos';
 let gridfsBucket = null;
+let profileGridfsBucket = null;
 
 /**
  * Get or initialize GridFSBucket instance with bucket name 'receipts'
@@ -18,6 +20,18 @@ function getGridFSBucket() {
     });
   }
   return gridfsBucket;
+}
+
+function getProfilePhotoBucket() {
+  if (!mongoose.connection || !mongoose.connection.db) {
+    throw new Error('Database connection is not established yet');
+  }
+  if (!profileGridfsBucket || profileGridfsBucket.s.db !== mongoose.connection.db) {
+    profileGridfsBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+      bucketName: PROFILE_BUCKET_NAME,
+    });
+  }
+  return profileGridfsBucket;
 }
 
 /**
@@ -150,12 +164,81 @@ async function deleteReceiptFile(fileId) {
   }
 }
 
+async function uploadProfilePhotoToGridFS({ buffer, mimetype, farmerId, originalName, size }) {
+  if (!buffer || !Buffer.isBuffer(buffer)) {
+    throw new Error('Valid image buffer is required for profile photo upload');
+  }
+  const bucket = getProfilePhotoBucket();
+  const fileId = new mongoose.Types.ObjectId();
+  const cleanOriginal = (originalName || 'profile_photo').replace(/[^\w.-]/g, '_');
+  const storedFilename = `avatar_${farmerId}_${Date.now()}_${cleanOriginal}`;
+  const cleanMime = mimetype || 'image/jpeg';
+  const fileSize = size !== undefined && size !== null ? Number(size) : buffer.length;
+
+  const metadata = {
+    farmerId: new mongoose.Types.ObjectId(farmerId),
+    type: 'profile_photo',
+    originalName: cleanOriginal,
+    mimeType: cleanMime,
+    size: fileSize,
+    uploadedAt: new Date(),
+  };
+
+  return new Promise((resolve, reject) => {
+    const readableStream = Readable.from(buffer);
+    const uploadStream = bucket.openUploadStreamWithId(fileId, storedFilename, {
+      contentType: cleanMime,
+      metadata,
+    });
+    uploadStream.on('error', (err) => {
+      reject(new Error('Failed to upload profile photo to GridFS: ' + err.message));
+    });
+    uploadStream.on('finish', async () => {
+      try {
+        const found = await findProfilePhotoFile(fileId);
+        resolve(found || { _id: fileId, filename: storedFilename, contentType: cleanMime, length: fileSize, metadata });
+      } catch (e) {
+        resolve({ _id: fileId, filename: storedFilename, contentType: cleanMime, length: fileSize, metadata });
+      }
+    });
+    readableStream.pipe(uploadStream);
+  });
+}
+
+async function findProfilePhotoFile(fileId) {
+  if (!fileId || !mongoose.Types.ObjectId.isValid(fileId)) return null;
+  const filesColl = mongoose.connection.db.collection(`${PROFILE_BUCKET_NAME}.files`);
+  return await filesColl.findOne({ _id: new mongoose.Types.ObjectId(fileId) });
+}
+
+function openProfilePhotoStream(fileId) {
+  const bucket = getProfilePhotoBucket();
+  return bucket.openDownloadStream(new mongoose.Types.ObjectId(fileId));
+}
+
+async function deleteProfilePhotoFile(fileId) {
+  if (!fileId || !mongoose.Types.ObjectId.isValid(fileId)) return false;
+  try {
+    const bucket = getProfilePhotoBucket();
+    await bucket.delete(new mongoose.Types.ObjectId(fileId));
+    return true;
+  } catch (err) {
+    console.warn(`[GridFS Delete Warning] Could not delete profile photo ${fileId}:`, err.message);
+    return false;
+  }
+}
+
 module.exports = {
   BUCKET_NAME,
+  PROFILE_BUCKET_NAME,
   getGridFSBucket,
   uploadReceiptToGridFS,
   findReceiptFile,
   openDownloadStream,
   getReceiptBuffer,
   deleteReceiptFile,
+  uploadProfilePhotoToGridFS,
+  findProfilePhotoFile,
+  openProfilePhotoStream,
+  deleteProfilePhotoFile,
 };

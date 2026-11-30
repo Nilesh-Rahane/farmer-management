@@ -10,6 +10,13 @@ const Auth = (() => {
   let googleGisInitialized = false;
 
   const init = () => {
+    // Allow deep-linking directly to Worker or Farmer login tab via URL path/hash/query
+    const urlCheck = `${window.location.pathname} ${window.location.hash} ${window.location.search}`.toLowerCase();
+    if (urlCheck.includes('worker')) {
+      currentRole = 'worker';
+    } else if (urlCheck.includes('farmer')) {
+      currentRole = 'farmer';
+    }
     bindEvents();
     renderAuthUI();
     initGoogleAuth();
@@ -36,32 +43,248 @@ const Auth = (() => {
       });
     });
 
-    // Forgot Password Modal
+    // Forgot Password Modal (Multi-step Email OTP Verification -> Password Reset Flow)
     const forgotLink = document.getElementById('link-forgot-password');
     const forgotModal = document.getElementById('modal-forgot-password');
     const closeForgotBtn = document.getElementById('btn-close-forgot-modal');
     const cancelForgotBtn = document.getElementById('btn-cancel-forgot-modal');
+    const cancelForgotOtpBtn = document.getElementById('btn-cancel-forgot-otp');
+    const cancelForgotPassBtn = document.getElementById('btn-cancel-forgot-password');
     const submitForgotBtn = document.getElementById('btn-submit-forgot-modal');
+    const verifyOtpBtn = document.getElementById('btn-verify-otp-modal');
+    const resendOtpBtn = document.getElementById('btn-resend-forgot-otp');
+    const backToEmailBtn = document.getElementById('btn-back-to-email-step');
+    const resetPasswordBtn = document.getElementById('btn-reset-password-modal');
+    const gotoLoginBtn = document.getElementById('btn-forgot-goto-login');
+
     const forgotIdentifierInput = document.getElementById('forgot-identifier');
+    const forgotOtpInput = document.getElementById('forgot-otp-input');
+    const forgotNewPasswordInput = document.getElementById('forgot-new-password');
+    const forgotConfirmPasswordInput = document.getElementById('forgot-confirm-password');
+
+    const stepEmailEl = document.getElementById('forgot-step-email');
+    const stepOtpEl = document.getElementById('forgot-step-otp');
+    const stepPasswordEl = document.getElementById('forgot-step-password');
+    const stepSuccessEl = document.getElementById('forgot-step-success');
+    const stepsBarEl = document.getElementById('forgot-steps-bar');
+    const inlineAlertEl = document.getElementById('forgot-inline-alert');
+    const otpEmailDisplayEl = document.getElementById('forgot-otp-email-display');
+    const otpTimerEl = document.getElementById('forgot-otp-timer');
+    const successMsgEl = document.getElementById('forgot-success-message');
+
+    let forgotEmail = '';
+    let forgotResetToken = '';
+    let forgotResolvedRole = '';
+    let otpExpiryInterval = null;
+    let resendCooldownInterval = null;
+    let redirectTimeout = null;
+
+    const clearForgotTimers = () => {
+      if (otpExpiryInterval) {
+        clearInterval(otpExpiryInterval);
+        otpExpiryInterval = null;
+      }
+      if (resendCooldownInterval) {
+        clearInterval(resendCooldownInterval);
+        resendCooldownInterval = null;
+      }
+      if (redirectTimeout) {
+        clearTimeout(redirectTimeout);
+        redirectTimeout = null;
+      }
+    };
+
+    const showForgotAlert = (message, type = 'error') => {
+      if (!inlineAlertEl) return;
+      if (!message) {
+        inlineAlertEl.style.display = 'none';
+        inlineAlertEl.textContent = '';
+        inlineAlertEl.className = 'forgot-inline-alert';
+        return;
+      }
+      inlineAlertEl.textContent = message;
+      inlineAlertEl.className = `forgot-inline-alert is-${type}`;
+      inlineAlertEl.style.display = 'block';
+    };
+
+    const setForgotStep = (stepNumber) => {
+      if (stepEmailEl) stepEmailEl.style.display = stepNumber === 1 ? 'block' : 'none';
+      if (stepOtpEl) stepOtpEl.style.display = stepNumber === 2 ? 'block' : 'none';
+      if (stepPasswordEl) stepPasswordEl.style.display = stepNumber === 3 ? 'block' : 'none';
+      if (stepSuccessEl) stepSuccessEl.style.display = stepNumber === 4 ? 'block' : 'none';
+      if (stepsBarEl) {
+        stepsBarEl.style.display = stepNumber === 4 ? 'none' : 'flex';
+        stepsBarEl.querySelectorAll('.forgot-step-pill').forEach((pill) => {
+          const s = Number(pill.dataset.step);
+          pill.classList.toggle('active', s === stepNumber);
+          pill.classList.toggle('completed', s < stepNumber);
+        });
+      }
+    };
+
+    const startOtpCountdown = (seconds = 300) => {
+      if (otpExpiryInterval) clearInterval(otpExpiryInterval);
+      let remaining = Number(seconds) || 300;
+      const timerWrap = otpTimerEl ? otpTimerEl.closest('.forgot-timer-badge') : null;
+
+      const renderTime = () => {
+        if (!otpTimerEl) return;
+        const mins = Math.floor(remaining / 60);
+        const secs = remaining % 60;
+        otpTimerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        if (timerWrap) timerWrap.classList.toggle('is-expired', remaining <= 0);
+      };
+
+      renderTime();
+      otpExpiryInterval = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          remaining = 0;
+          renderTime();
+          clearInterval(otpExpiryInterval);
+          otpExpiryInterval = null;
+          showForgotAlert('OTP expired (5 minutes elapsed). Please click Resend OTP to get a new code.', 'error');
+        } else {
+          renderTime();
+        }
+      }, 1000);
+    };
+
+    const startResendCooldown = (seconds = 60) => {
+      if (resendCooldownInterval) clearInterval(resendCooldownInterval);
+      let remaining = Number(seconds) || 60;
+      const updateBtn = () => {
+        if (!resendOtpBtn) return;
+        if (remaining <= 0) {
+          resendOtpBtn.disabled = false;
+          resendOtpBtn.textContent = window.I18n ? I18n.t('resendOtpBtn', 'Resend OTP') : 'Resend OTP';
+          clearInterval(resendCooldownInterval);
+          resendCooldownInterval = null;
+        } else {
+          resendOtpBtn.disabled = true;
+          resendOtpBtn.textContent = `Resend OTP (${remaining}s)`;
+        }
+      };
+      updateBtn();
+      resendCooldownInterval = setInterval(() => {
+        remaining -= 1;
+        updateBtn();
+      }, 1000);
+    };
 
     const openForgotModal = () => {
-      if (forgotModal) {
-        forgotModal.style.display = 'flex';
-        if (forgotIdentifierInput) {
-          const currentEmailVal = document.getElementById('login-email')?.value.trim();
-          if (currentEmailVal) forgotIdentifierInput.value = currentEmailVal;
-          forgotIdentifierInput.focus();
+      if (!forgotModal) return;
+      clearForgotTimers();
+      forgotResetToken = '';
+      forgotResolvedRole = '';
+      showForgotAlert('');
+      setForgotStep(1);
+      if (forgotOtpInput) forgotOtpInput.value = '';
+      if (forgotNewPasswordInput) forgotNewPasswordInput.value = '';
+      if (forgotConfirmPasswordInput) forgotConfirmPasswordInput.value = '';
+
+      forgotModal.style.display = 'flex';
+      if (forgotIdentifierInput) {
+        const currentEmailVal = document.getElementById('login-email')?.value.trim();
+        if (currentEmailVal && currentEmailVal.includes('@')) {
+          forgotIdentifierInput.value = currentEmailVal;
         }
+        forgotIdentifierInput.focus();
       }
     };
 
     const closeForgotModal = () => {
+      clearForgotTimers();
+      forgotResetToken = '';
+      if (forgotOtpInput) forgotOtpInput.value = '';
+      if (forgotNewPasswordInput) forgotNewPasswordInput.value = '';
+      if (forgotConfirmPasswordInput) forgotConfirmPasswordInput.value = '';
+      showForgotAlert('');
       if (forgotModal) forgotModal.style.display = 'none';
+    };
+
+    const finishResetToLogin = () => {
+      const targetEmail = forgotEmail;
+      const targetRole = forgotResolvedRole;
+      closeForgotModal();
+      if (targetRole === 'farmer' || targetRole === 'worker') {
+        setRole(targetRole);
+      }
+      setMode('login');
+      const loginEmailEl = document.getElementById('login-email');
+      const loginPassEl = document.getElementById('login-password');
+      if (loginEmailEl && targetEmail) loginEmailEl.value = targetEmail;
+      if (loginPassEl) {
+        loginPassEl.value = '';
+        loginPassEl.focus();
+      }
+    };
+
+    const requestOtpForEmail = async (triggerBtn, isResend = false) => {
+      const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
+      const emailVal = (isResend ? forgotEmail : (forgotIdentifierInput ? forgotIdentifierInput.value : '')).trim().toLowerCase();
+
+      if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        showForgotAlert(t('enterRegisteredEmail', 'Please enter a valid registered email address.'), 'error');
+        if (forgotIdentifierInput) forgotIdentifierInput.focus();
+        return;
+      }
+
+      const origText = triggerBtn ? triggerBtn.innerHTML : '';
+      let otpSentSuccess = false;
+      try {
+        showForgotAlert('');
+        if (triggerBtn) {
+          triggerBtn.disabled = true;
+          triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending OTP...';
+        }
+
+        const res = await API.auth.sendResetOtp({
+          email: emailVal,
+          lang: window.I18n ? I18n.getLanguage() : 'en',
+        });
+
+        otpSentSuccess = true;
+        forgotEmail = emailVal;
+        forgotResolvedRole = res.role || '';
+        if (otpEmailDisplayEl) otpEmailDisplayEl.textContent = emailVal;
+        if (forgotOtpInput) forgotOtpInput.value = '';
+
+        setForgotStep(2);
+        startOtpCountdown(res.expiresInSeconds || 300);
+        startResendCooldown(res.resendCooldownSeconds || 60);
+        showForgotAlert(res.message || t('resetSentSuccess', 'A 6-digit verification OTP has been sent to your registered email address.'), 'success');
+        App.showToast(t('resetSentSuccess', 'A 6-digit verification OTP has been sent to your registered email address.'), 'success');
+        if (forgotOtpInput) forgotOtpInput.focus();
+      } catch (err) {
+        const msg = err.message || 'Failed to send OTP. Please try again.';
+        showForgotAlert(msg, 'error');
+        if (err.data && err.data.retryAfterSeconds && isResend) {
+          startResendCooldown(err.data.retryAfterSeconds);
+          otpSentSuccess = true;
+        }
+      } finally {
+        if (triggerBtn && !(isResend && otpSentSuccess)) {
+          triggerBtn.disabled = false;
+          triggerBtn.innerHTML = origText;
+        }
+      }
     };
 
     if (forgotLink) forgotLink.addEventListener('click', openForgotModal);
     if (closeForgotBtn) closeForgotBtn.addEventListener('click', closeForgotModal);
     if (cancelForgotBtn) cancelForgotBtn.addEventListener('click', closeForgotModal);
+    if (cancelForgotOtpBtn) cancelForgotOtpBtn.addEventListener('click', closeForgotModal);
+    if (cancelForgotPassBtn) cancelForgotPassBtn.addEventListener('click', closeForgotModal);
+    if (gotoLoginBtn) gotoLoginBtn.addEventListener('click', finishResetToLogin);
+    if (backToEmailBtn) {
+      backToEmailBtn.addEventListener('click', () => {
+        clearForgotTimers();
+        showForgotAlert('');
+        setForgotStep(1);
+        if (forgotIdentifierInput) forgotIdentifierInput.focus();
+      });
+    }
     if (forgotModal) {
       forgotModal.addEventListener('click', (e) => {
         if (e.target.classList.contains('auth-modal-backdrop')) {
@@ -73,15 +296,133 @@ const Auth = (() => {
     if (submitForgotBtn) {
       submitForgotBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        const t = (key, fallback) => (window.I18n ? I18n.t(key, fallback) : fallback);
-        const val = forgotIdentifierInput ? forgotIdentifierInput.value.trim() : '';
-        if (!val) {
-          App.showToast(t('enterEmailOrPhone', 'Please enter your email or mobile number'), 'warning');
-          if (forgotIdentifierInput) forgotIdentifierInput.focus();
+        requestOtpForEmail(submitForgotBtn, false);
+      });
+    }
+
+    if (resendOtpBtn) {
+      resendOtpBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        requestOtpForEmail(resendOtpBtn, true);
+      });
+    }
+
+    if (forgotOtpInput) {
+      forgotOtpInput.addEventListener('input', () => {
+        forgotOtpInput.value = forgotOtpInput.value.replace(/\D/g, '').slice(0, 6);
+      });
+    }
+
+    if (verifyOtpBtn) {
+      verifyOtpBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const otpVal = forgotOtpInput ? forgotOtpInput.value.trim() : '';
+        if (!/^\d{6}$/.test(otpVal)) {
+          showForgotAlert('Please enter the 6-digit numeric OTP sent to your email.', 'error');
+          if (forgotOtpInput) forgotOtpInput.focus();
           return;
         }
-        closeForgotModal();
-        App.showToast(t('resetSentSuccess', 'Password reset instructions have been dispatched! Please check your inbox.'), 'success');
+
+        const origHtml = verifyOtpBtn.innerHTML;
+        try {
+          showForgotAlert('');
+          verifyOtpBtn.disabled = true;
+          verifyOtpBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+
+          const res = await API.auth.verifyResetOtp({
+            email: forgotEmail,
+            otp: otpVal,
+          });
+
+          forgotResetToken = res.resetToken;
+          if (res.role) forgotResolvedRole = res.role;
+          clearForgotTimers();
+          setForgotStep(3);
+          showForgotAlert(res.message || 'OTP verified! Please enter your new password.', 'success');
+          if (forgotNewPasswordInput) forgotNewPasswordInput.focus();
+        } catch (err) {
+          showForgotAlert(err.message || 'OTP verification failed.', 'error');
+        } finally {
+          verifyOtpBtn.disabled = false;
+          verifyOtpBtn.innerHTML = origHtml;
+        }
+      });
+    }
+
+    if (resetPasswordBtn) {
+      resetPasswordBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const newPassword = forgotNewPasswordInput ? forgotNewPasswordInput.value : '';
+        const confirmPassword = forgotConfirmPasswordInput ? forgotConfirmPasswordInput.value : '';
+
+        if (!newPassword || newPassword.length < 6) {
+          showForgotAlert('New password must be at least 6 characters long.', 'error');
+          if (forgotNewPasswordInput) forgotNewPasswordInput.focus();
+          return;
+        }
+
+        if (newPassword !== confirmPassword) {
+          showForgotAlert('Passwords do not match. Please re-enter carefully.', 'error');
+          if (forgotConfirmPasswordInput) forgotConfirmPasswordInput.focus();
+          return;
+        }
+
+        const origHtml = resetPasswordBtn.innerHTML;
+        try {
+          showForgotAlert('');
+          resetPasswordBtn.disabled = true;
+          resetPasswordBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating Password...';
+
+          const res = await API.auth.resetPassword({
+            email: forgotEmail,
+            resetToken: forgotResetToken,
+            newPassword,
+            confirmPassword,
+          });
+
+          if (res.role) forgotResolvedRole = res.role;
+          clearForgotTimers();
+          setForgotStep(4);
+          if (successMsgEl && res.message) {
+            successMsgEl.textContent = `${res.message} Redirecting to Login Page...`;
+          }
+          App.showToast(res.message || 'Password updated successfully! Please sign in.', 'success');
+
+          redirectTimeout = setTimeout(() => {
+            finishResetToLogin();
+          }, 2200);
+        } catch (err) {
+          showForgotAlert(err.message || 'Failed to update password.', 'error');
+        } finally {
+          resetPasswordBtn.disabled = false;
+          resetPasswordBtn.innerHTML = origHtml;
+        }
+      });
+    }
+
+    // Enter key convenience across Forgot Password steps
+    if (forgotIdentifierInput) {
+      forgotIdentifierInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (submitForgotBtn) submitForgotBtn.click();
+        }
+      });
+    }
+    if (forgotOtpInput) {
+      forgotOtpInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (verifyOtpBtn) verifyOtpBtn.click();
+        }
+      });
+    }
+    if (forgotConfirmPasswordInput) {
+      forgotConfirmPasswordInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (resetPasswordBtn) resetPasswordBtn.click();
+        }
       });
     }
 
@@ -144,6 +485,11 @@ const Auth = (() => {
 
   const setRole = (role) => {
     currentRole = role;
+    const loginErrEl = document.getElementById('login-inline-error');
+    if (loginErrEl) {
+      loginErrEl.style.display = 'none';
+      loginErrEl.textContent = '';
+    }
     renderAuthUI();
   };
 
@@ -253,8 +599,24 @@ const Auth = (() => {
     const password = document.getElementById('login-password').value;
     const submitBtn = document.getElementById('login-btn-submit') || e.target.querySelector('button[type="submit"]');
     const rememberCheckbox = document.getElementById('login-remember');
+    const loginErrEl = document.getElementById('login-inline-error');
+
+    const showLoginError = (msg) => {
+      if (loginErrEl) {
+        if (msg) {
+          loginErrEl.textContent = msg;
+          loginErrEl.style.display = 'block';
+        } else {
+          loginErrEl.textContent = '';
+          loginErrEl.style.display = 'none';
+        }
+      }
+    };
+
+    showLoginError('');
 
     if (!email || !password) {
+      showLoginError('Please enter both email and password');
       App.showToast('Please enter both email and password', 'warning');
       return;
     }
@@ -265,10 +627,10 @@ const Auth = (() => {
         submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating...';
       }
 
-      const res = await API.auth.login({
-        email,
-        password,
-      });
+      const res =
+        currentRole === 'worker'
+          ? await API.auth.workerLogin({ email, password })
+          : await API.auth.farmerLogin({ email, password });
 
       // Handle Remember Me persistence
       if (rememberCheckbox && rememberCheckbox.checked) {
@@ -279,18 +641,26 @@ const Auth = (() => {
 
       API.setToken(res.token);
       API.setUser(res.user);
+      if (res.user && res.user.role === 'farmer') {
+        localStorage.removeItem('farm_ledger_selected_farmer');
+      }
       document.documentElement.classList.add('is-authenticated');
 
       App.showToast(res.message || 'Login successful!', 'success');
-      App.handleAuthStateChange();
+      await App.handleAuthStateChange();
     } catch (err) {
-      App.showToast(err.message || 'Login failed', 'error');
+      // Never allow stale cached auth on failed/rejected portal login
+      if (err.status === 403) {
+        API.clearAuth();
+        document.documentElement.classList.remove('is-authenticated');
+      }
+      const errMsg = err.message || 'Login failed';
+      showLoginError(errMsg);
+      App.showToast(errMsg, 'error');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = currentRole === 'worker'
-          ? 'Sign In as Worker <i class="fas fa-arrow-right"></i>'
-          : 'Sign In as Farmer <i class="fas fa-arrow-right"></i>';
+        renderAuthUI();
       }
     }
   };
@@ -359,25 +729,38 @@ const Auth = (() => {
 
       API.setToken(res.token);
       API.setUser(res.user);
+      if (res.user && res.user.role === 'farmer') {
+        localStorage.removeItem('farm_ledger_selected_farmer');
+      }
       document.documentElement.classList.add('is-authenticated');
 
       App.showToast(res.message || 'Account created successfully! Welcome to Farm Ledger.', 'success');
-      App.handleAuthStateChange();
+      await App.handleAuthStateChange();
     } catch (err) {
       App.showToast(err.message || 'Registration failed', 'error');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = currentRole === 'worker'
-          ? 'Create Worker Account <i class="fas fa-user-plus"></i>'
-          : 'Register Farm & Continue <i class="fas fa-check"></i>';
+        renderAuthUI();
       }
     }
   };
 
   const logout = () => {
+    const activeToken = API.getToken();
+    if (activeToken && typeof API.auth.logout === 'function') {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${activeToken}` },
+      }).catch(() => {});
+    }
     API.clearAuth();
     document.documentElement.classList.remove('is-authenticated');
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', '/#/login');
+    } else {
+      window.location.hash = '#/login';
+    }
     App.showToast('You have been logged out safely.', 'info');
     App.handleAuthStateChange();
   };

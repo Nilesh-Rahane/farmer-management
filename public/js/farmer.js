@@ -10,8 +10,30 @@ const FarmerDashboard = (() => {
   let reportCropChartInstance = null;
   let reportExpenseChartInstance = null;
   let currentReportData = null;
+  let activeChartRange = 'this_year';
+  let dashboardSummaryReqSeq = 0;
+  let lastChartDPR = 0;
+  let chartDPRListenerBound = false;
+  let eventsBound = false;
+
+  const resetOverviewSessionState = () => {
+    dashboardSummaryReqSeq++;
+    dashboardData = null;
+    const listEl = document.getElementById('recent-activity-list');
+    if (listEl) {
+      listEl.classList.add('is-empty');
+      listEl.innerHTML = '';
+    }
+    ['myfarm-area', 'myfarm-crops', 'myfarm-next-task'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '-';
+    });
+    const salesEl = document.getElementById('myfarm-sales');
+    if (salesEl) salesEl.textContent = '₹0';
+  };
 
   const init = async () => {
+    resetOverviewSessionState();
     bindEvents();
     initCropDoctor();
     initWeatherModule();
@@ -19,11 +41,28 @@ const FarmerDashboard = (() => {
   };
 
   const bindEvents = () => {
+    if (eventsBound) return;
+    eventsBound = true;
+    bindProfilePhotoModalEvents();
     // Navigation tabs in sidebar
     document.querySelectorAll('.farmer-nav-btn').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const tab = e.currentTarget.dataset.tab;
         switchTab(tab);
+      });
+    });
+
+    // Monthly Income vs Expense chart date filters
+    document.querySelectorAll('.chart-range-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextRange = btn.dataset.range || 'this_year';
+        activeChartRange = nextRange;
+        document.querySelectorAll('.chart-range-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.range === nextRange);
+        });
+        const detailEl = document.getElementById('monthly-chart-selected-detail');
+        if (detailEl) detailEl.style.display = 'none';
+        await loadSummary(nextRange);
       });
     });
 
@@ -371,12 +410,23 @@ const FarmerDashboard = (() => {
 
     window.addEventListener('languageChanged', (e) => {
       const activeTab = getActiveTab();
-      const titles = window.I18n && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : null;
+      const titles = typeof I18n !== 'undefined' && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : null;
       if (titles && titles[activeTab]) {
         const pageTitleEl = document.getElementById('farmer-page-title');
         const pageSubEl = document.getElementById('farmer-page-subtitle');
         if (pageTitleEl) pageTitleEl.textContent = titles[activeTab].title;
         if (pageSubEl) pageSubEl.textContent = titles[activeTab].sub;
+      }
+      if (activeTab === 'overview' && dashboardData && dashboardData.summary) {
+        const profitBadge = document.getElementById('kpi-profit-margin');
+        if (profitBadge) {
+          const marginLabel = typeof I18n !== 'undefined' ? I18n.t('kpiNetMargin', 'Net Margin') : 'Net Margin';
+          profitBadge.textContent = `${dashboardData.summary.profitMargin}% ${marginLabel}`;
+        }
+        renderMonthlyChart(dashboardData.charts?.monthlyTrends || [], dashboardData.charts?.chartMeta || {});
+        renderCategoryChart(dashboardData.charts?.categoryBreakdown || []);
+        renderRecentActivity(dashboardData.recentActivity || []);
+        renderMyFarmOverview(dashboardData.farmOverview || {}, dashboardData.summary || {});
       }
       populateWorkerDropdowns();
       loadActiveTab();
@@ -540,9 +590,19 @@ const FarmerDashboard = (() => {
   // ==========================================
   // 1. OVERVIEW & KPI SUMMARY
   // ==========================================
-  const loadSummary = async () => {
+  const loadSummary = async (rangeOverride) => {
+    const reqSeq = ++dashboardSummaryReqSeq;
     try {
-      const res = await API.farmer.getDashboard();
+      const selectedRange = rangeOverride || activeChartRange || 'this_year';
+      activeChartRange = selectedRange;
+      document.querySelectorAll('.chart-range-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.range === selectedRange);
+      });
+
+      const res = await API.farmer.getDashboard(selectedRange);
+      if (reqSeq !== dashboardSummaryReqSeq || !API.isAuthenticated()) {
+        return;
+      }
       dashboardData = res;
       const s = res.summary;
 
@@ -555,14 +615,19 @@ const FarmerDashboard = (() => {
       // Net Profit/Loss Card
       const profitEl = document.getElementById('kpi-profit');
       const profitBadge = document.getElementById('kpi-profit-margin');
+      const profitCard = document.getElementById('card-net-profit');
+      const net = s.netProfitLoss || 0;
       if (profitEl) {
-        const net = s.netProfitLoss || 0;
-        profitEl.textContent = `${net >= 0 ? '+' : '-'}₹${Math.abs(net).toLocaleString('en-IN')}`;
-        profitEl.style.color = net >= 0 ? 'var(--primary-600)' : 'var(--danger)';
+        profitEl.textContent = `${net < 0 ? '-' : ''}₹${Math.abs(net).toLocaleString('en-IN')}`;
+        profitEl.style.color = '';
+      }
+      if (profitCard) {
+        profitCard.classList.toggle('card-profit--loss', net < 0);
       }
       if (profitBadge) {
-        profitBadge.textContent = `${s.profitMargin}% ${window.I18n ? I18n.t('kpiNetMargin', 'Net Margin') : 'Net Margin'}`;
-        profitBadge.className = s.netProfitLoss >= 0 ? 'trend-up' : 'trend-down';
+        const marginLabel = typeof I18n !== 'undefined' ? I18n.t('kpiNetMargin', 'Net Margin') : 'Net Margin';
+        profitBadge.textContent = `${s.profitMargin}% ${marginLabel}`;
+        profitBadge.className = net >= 0 ? 'trend-up' : 'trend-down';
       }
 
       document.getElementById('kpi-workers-count').textContent = s.activeWorkersCount || 0;
@@ -582,11 +647,12 @@ const FarmerDashboard = (() => {
       }
 
       // Render Charts
-      renderMonthlyChart(res.charts.monthlyTrends);
+      renderMonthlyChart(res.charts.monthlyTrends, res.charts.chartMeta);
       renderCategoryChart(res.charts.categoryBreakdown);
 
-      // Render Recent Activity Feed
+      // Render Recent Activity Feed & My Farm Overview
       renderRecentActivity(res.recentActivity);
+      renderMyFarmOverview(res.farmOverview, res.summary);
 
       // Also refresh workers cache in background for dropdowns
       refreshWorkersCache();
@@ -596,193 +662,508 @@ const FarmerDashboard = (() => {
     }
   };
 
-  const renderMonthlyChart = (trends) => {
+  const formatCompactRupee = (val) => {
+    const num = Number(val) || 0;
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    if (abs === 0) return '₹0';
+    if (abs >= 10000000) {
+      const cr = abs / 10000000;
+      return `${sign}₹${Number.isInteger(cr) ? cr : cr.toFixed(1).replace(/\.0$/, '')}Cr`;
+    }
+    if (abs >= 100000) {
+      const lakh = abs / 100000;
+      return `${sign}₹${Number.isInteger(lakh) ? lakh : lakh.toFixed(1).replace(/\.0$/, '')}L`;
+    }
+    if (abs >= 1000) {
+      const k = abs / 1000;
+      return `${sign}₹${abs >= 10000 ? Math.round(k) : Number(k.toFixed(1).replace(/\.0$/, ''))}k`;
+    }
+    return `${sign}₹${Math.round(abs).toLocaleString('en-IN')}`;
+  };
+
+  const CHART_FONT_FAMILY = "'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
+
+  const getMonthlyChartDPR = () => {
+    const raw = Number(window.devicePixelRatio) || 1;
+    // Supersample Canvas by 2x physical DPR (2.0 at 100%, 2.5 at 125%, 3.0 at 150%) for razor-sharp Marathi text and bar edges
+    return Math.min(4, Math.max(2, raw * 2));
+  };
+
+  const ensureChartDPRSync = () => {
+    if (chartDPRListenerBound) return;
+    chartDPRListenerBound = true;
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!monthlyChartInstance) return;
+        const nextDpr = getMonthlyChartDPR();
+        if (nextDpr !== lastChartDPR) {
+          lastChartDPR = nextDpr;
+          monthlyChartInstance.options.devicePixelRatio = nextDpr;
+        }
+        monthlyChartInstance.resize();
+      }, 120);
+    });
+  };
+
+  const barValueLabelsPlugin = {
+    id: 'barValueLabels',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = `700 12px ${CHART_FONT_FAMILY}`;
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+
+      chart.data.datasets.forEach((dataset, dsIndex) => {
+        const meta = chart.getDatasetMeta(dsIndex);
+        if (!meta || meta.hidden) return;
+        meta.data.forEach((bar, idx) => {
+          const val = Number(dataset.data[idx]) || 0;
+          if (val <= 0) return;
+          const label = formatCompactRupee(val);
+          const x = Math.round(bar.x);
+          const y = Math.round(Math.max(bar.y - 5, 14));
+          ctx.fillText(label, x, y);
+        });
+      });
+      ctx.restore();
+    },
+  };
+
+  const updateMonthlyChartInsight = (trends, chartMeta, isMr) => {
+    const textEl = document.getElementById('monthly-chart-insight-text');
+    const iconEl = document.querySelector('#monthly-chart-insight .insight-trend-icon i');
+    if (!textEl) return;
+
+    const meta = chartMeta || {};
+    const range = meta.range || activeChartRange || 'this_year';
+    const totalIncome = Number(meta.totalIncome) || trends.reduce((a, b) => a + (b.revenue || 0), 0);
+    const totalExpense = Number(meta.totalExpense) || trends.reduce((a, b) => a + (b.expenses || 0), 0);
+    let positiveTrend = totalIncome >= totalExpense;
+
+    if (range === 'this_year') {
+      const delta = Number(meta.incomeDelta) || 0;
+      if (delta > 0) {
+        const formattedDelta = delta.toLocaleString('en-IN');
+        textEl.textContent = isMr
+          ? `या महिन्यात तुमचे उत्पन्न मागील महिन्यापेक्षा ₹${formattedDelta} ने वाढले आहे.`
+          : `Your income this month increased by ₹${formattedDelta} compared to last month.`;
+        positiveTrend = true;
+      } else if (delta < 0) {
+        const formattedDelta = Math.abs(delta).toLocaleString('en-IN');
+        textEl.textContent = isMr
+          ? `या महिन्यात तुमचे उत्पन्न मागील महिन्यापेक्षा ₹${formattedDelta} ने कमी आहे.`
+          : `Your income this month is ₹${formattedDelta} lower than last month.`;
+        positiveTrend = false;
+      } else if (totalIncome > 0 || totalExpense > 0) {
+        textEl.textContent = isMr
+          ? `या कालावधीत एकूण उत्पन्न ₹${totalIncome.toLocaleString('en-IN')} आणि एकूण खर्च ₹${totalExpense.toLocaleString('en-IN')} आहे.`
+          : `Total income is ₹${totalIncome.toLocaleString('en-IN')} and total expense is ₹${totalExpense.toLocaleString('en-IN')} for this period.`;
+      } else {
+        textEl.textContent = isMr
+          ? 'अद्याप या वर्षासाठी उत्पन्न किंवा खर्चाच्या नोंदी उपलब्ध नाहीत.'
+          : 'No income or expense records recorded for this year yet.';
+      }
+    } else if (totalIncome > 0 || totalExpense > 0) {
+      const net = totalIncome - totalExpense;
+      textEl.textContent = isMr
+        ? `निवडलेल्या कालावधीत एकूण उत्पन्न ₹${totalIncome.toLocaleString('en-IN')} आणि खर्च ₹${totalExpense.toLocaleString('en-IN')} (शिल्लक: ₹${net.toLocaleString('en-IN')}).`
+        : `Selected period total income is ₹${totalIncome.toLocaleString('en-IN')} vs expenses ₹${totalExpense.toLocaleString('en-IN')} (Net: ₹${net.toLocaleString('en-IN')}).`;
+    } else {
+      textEl.textContent = isMr
+        ? 'निवडलेल्या कालावधीत कोणतीही उत्पन्न किंवा खर्च नोंद नाही.'
+        : 'No income or expense records found in the selected period.';
+    }
+
+    if (iconEl) {
+      iconEl.className = positiveTrend ? 'fas fa-arrow-trend-up' : 'fas fa-arrow-trend-down';
+    }
+  };
+
+  const renderMonthlyChart = (trends = [], chartMeta = {}) => {
     const canvas = document.getElementById('chart-monthly-trends');
     if (!canvas) return;
+
+    ensureChartDPRSync();
 
     if (monthlyChartInstance) {
       monthlyChartInstance.destroy();
     }
 
-    const labels = trends.map((t) => t.label);
-    const revenueData = trends.map((t) => t.revenue);
-    const expensesData = trends.map((t) => t.expenses);
-    const profitData = trends.map((t) => t.profit);
+    const isMr = typeof I18n === 'undefined' || I18n.getLanguage() === 'mr';
+    const t = (k, f) => (typeof I18n !== 'undefined' ? I18n.t(k, f) : f);
+    const activeDpr = getMonthlyChartDPR();
+    lastChartDPR = activeDpr;
 
-    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+    const labels = trends.map((item) => (isMr ? (item.labelMr || item.label) : (item.labelEn || item.label)));
+    const revenueData = trends.map((item) => Number(item.revenue) || 0);
+    const expensesData = trends.map((item) => Number(item.expenses) || 0);
+
+    updateMonthlyChartInsight(trends, chartMeta, isMr);
 
     monthlyChartInstance = new Chart(canvas, {
       type: 'bar',
+      plugins: [barValueLabelsPlugin],
       data: {
         labels,
         datasets: [
           {
-            label: t('chartRevenueLabel', 'Crop Revenue (₹)'),
+            label: t('chartRevenueLabel', 'उत्पन्न'),
             data: revenueData,
-            backgroundColor: 'rgba(16, 185, 129, 0.85)',
-            borderColor: '#10b981',
-            borderRadius: 6,
-            order: 2,
+            backgroundColor: '#16a34a',
+            hoverBackgroundColor: '#15803d',
+            borderColor: '#15803d',
+            borderWidth: 0,
+            borderRadius: { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 },
+            maxBarThickness: 42,
+            barPercentage: 0.78,
+            categoryPercentage: 0.68,
           },
           {
-            label: t('chartExpensesLabel', 'Total Expenses (Crop + Wages) (₹)'),
+            label: t('chartExpensesLabel', 'खर्च'),
             data: expensesData,
-            backgroundColor: 'rgba(239, 68, 68, 0.75)',
+            backgroundColor: '#f87171',
+            hoverBackgroundColor: '#ef4444',
             borderColor: '#ef4444',
-            borderRadius: 6,
-            order: 2,
-          },
-          {
-            label: t('chartProfitLabel', 'Net Profit (₹)'),
-            data: profitData,
-            type: 'line',
-            borderColor: '#059669',
-            backgroundColor: 'rgba(5, 150, 105, 0.15)',
-            borderWidth: 3,
-            fill: false,
-            tension: 0.35,
-            pointBackgroundColor: '#059669',
-            pointRadius: 5,
-            order: 1,
+            borderWidth: 0,
+            borderRadius: { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 },
+            maxBarThickness: 42,
+            barPercentage: 0.78,
+            categoryPercentage: 0.68,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        devicePixelRatio: activeDpr,
+        animation: false,
+        layout: {
+          padding: { top: 26, right: 10, left: 4, bottom: 2 },
+        },
+        interaction: {
+          mode: 'index',
+          intersect: false,
+        },
+        onClick: (_event, elements) => {
+          const detailEl = document.getElementById('monthly-chart-selected-detail');
+          if (!detailEl || !elements || elements.length === 0) return;
+          const idx = elements[0].index;
+          const item = trends[idx];
+          if (!item) return;
+          const labelName = labels[idx] || '';
+          const inc = (Number(item.revenue) || 0).toLocaleString('en-IN');
+          const exp = (Number(item.expenses) || 0).toLocaleString('en-IN');
+          detailEl.textContent = isMr
+            ? `${labelName}: उत्पन्न ₹${inc} | खर्च ₹${exp}`
+            : `${labelName}: Income ₹${inc} | Expense ₹${exp}`;
+          detailEl.style.display = 'block';
+        },
         plugins: {
           legend: {
-            position: 'top',
-            labels: { font: { family: 'Plus Jakarta Sans', weight: '600' } },
+            display: false,
           },
           tooltip: {
+            titleFont: { family: CHART_FONT_FAMILY, size: 13, weight: '700' },
+            bodyFont: { family: CHART_FONT_FAMILY, size: 12, weight: '600' },
             callbacks: {
-              label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y.toLocaleString('en-IN')}`,
+              label: (ctx) => `${ctx.dataset.label}: ₹${(Number(ctx.parsed.y) || 0).toLocaleString('en-IN')}`,
             },
           },
         },
         scales: {
           y: {
             beginAtZero: true,
-            ticks: {
-              callback: (val) => `₹${(val / 1000).toFixed(0)}k`,
+            border: { display: true, color: '#cbd5e1', width: 1 },
+            title: {
+              display: true,
+              text: isMr ? 'रक्कम (₹)' : 'Amount (₹)',
+              color: '#334155',
+              font: { family: CHART_FONT_FAMILY, size: 13, weight: '700' },
             },
-            grid: { color: 'rgba(226, 232, 240, 0.6)' },
+            ticks: {
+              color: '#1e293b',
+              padding: 6,
+              font: { family: CHART_FONT_FAMILY, size: 12, weight: '600' },
+              callback: (val) => (Number(val) === 0 ? '0' : formatCompactRupee(val)),
+            },
+            grid: { color: '#e2e8f0', lineWidth: 1 },
           },
           x: {
+            border: { display: true, color: '#cbd5e1', width: 1 },
+            ticks: {
+              color: '#0f172a',
+              padding: 6,
+              font: { family: CHART_FONT_FAMILY, size: 13, weight: '600' },
+            },
             grid: { display: false },
           },
         },
       },
     });
+
+    if (document.fonts && document.fonts.ready) {
+      const targetChart = monthlyChartInstance;
+      document.fonts.ready.then(() => {
+        if (monthlyChartInstance === targetChart) {
+          targetChart.update('none');
+        }
+      });
+    }
   };
 
-  const renderCategoryChart = (categories) => {
-    const canvas = document.getElementById('chart-expense-categories');
-    if (!canvas) return;
+  const renderCategoryChart = (categories = []) => {
+    const container = document.getElementById('expense-category-breakdown');
+    if (!container) return;
 
     if (categoryChartInstance) {
       categoryChartInstance.destroy();
+      categoryChartInstance = null;
     }
 
-    const labels = categories.map((c) =>
-      c.category === 'worker_wages'
-        ? (window.I18n ? I18n.t('chartWorkerWagesLabel', 'Worker Wages') : 'Worker Wages')
-        : (window.I18n ? I18n.formatCategory(c.category) : c.category.charAt(0).toUpperCase() + c.category.slice(1))
-    );
-    const dataValues = categories.map((c) => c.total);
+    const t = (k, f) => (typeof I18n !== 'undefined' ? I18n.t(k, f) : f);
+    const safeEscape = (str) =>
+      String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-    const bgColors = [
-      '#10b981', // emerald
-      '#f59e0b', // harvest gold
-      '#3b82f6', // sky
-      '#8b5cf6', // purple
-      '#ec4899', // pink
-      '#14b8a6', // teal
-      '#f97316', // orange
-      '#64748b', // slate
-      '#06b6d4', // cyan
+    const BUCKET_DEFS = [
+      { key: 'fertilizers', labelKey: 'catShortFertilizers', fallback: 'खते', icon: 'fa-leaf', iconClass: 'fertilizers' },
+      { key: 'seeds', labelKey: 'catShortSeeds', fallback: 'बियाणे', icon: 'fa-seedling', iconClass: 'seeds' },
+      { key: 'worker_wages', labelKey: 'catShortWages', fallback: 'मजुरी', icon: 'fa-user-tie', iconClass: 'wages' },
+      { key: 'pesticides', labelKey: 'catShortPesticides', fallback: 'औषधे', icon: 'fa-spray-can', iconClass: 'pesticides' },
+      { key: 'fuel', labelKey: 'catShortFuel', fallback: 'इंधन', icon: 'fa-gas-pump', iconClass: 'fuel' },
+      { key: 'machinery', labelKey: 'catShortMachinery', fallback: 'यंत्रसामग्री', icon: 'fa-tractor', iconClass: 'machinery' },
+      { key: 'irrigation', labelKey: 'catShortIrrigation', fallback: 'सिंचन', icon: 'fa-droplet', iconClass: 'irrigation' },
+      { key: 'other', labelKey: 'catShortOther', fallback: 'इतर खर्च', icon: 'fa-coins', iconClass: 'other' },
     ];
 
-    categoryChartInstance = new Chart(canvas, {
-      type: 'doughnut',
-      data: {
-        labels,
-        datasets: [
-          {
-            data: dataValues,
-            backgroundColor: bgColors.slice(0, labels.length),
-            borderWidth: 2,
-            borderColor: '#ffffff',
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: 'right',
-            labels: { boxWidth: 14, font: { family: 'Plus Jakarta Sans', size: 11 } },
-          },
-          tooltip: {
-            callbacks: {
-              label: (ctx) => ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')}`,
-            },
-          },
-        },
-        cutout: '68%',
-      },
+    const totalsMap = {};
+    BUCKET_DEFS.forEach((b) => {
+      totalsMap[b.key] = 0;
     });
+
+    (categories || []).forEach((item) => {
+      const amt = Number(item?.total) || 0;
+      const rawCat = String(item?.category || 'other').toLowerCase();
+      if (rawCat === 'worker_wages' || rawCat === 'labor_misc') {
+        totalsMap.worker_wages += amt;
+      } else if (rawCat === 'transport' || rawCat === 'other' || !(rawCat in totalsMap)) {
+        totalsMap.other += amt;
+      } else {
+        totalsMap[rawCat] += amt;
+      }
+    });
+
+    const grandTotal = Object.values(totalsMap).reduce((sum, v) => sum + v, 0);
+
+    const rows = BUCKET_DEFS.map((def, idx) => {
+      const amount = Math.round((totalsMap[def.key] || 0) * 100) / 100;
+      const pctExact = grandTotal > 0 ? (amount / grandTotal) * 100 : 0;
+      const pctRounded = grandTotal > 0 ? Math.round(pctExact) : 0;
+      return {
+        ...def,
+        order: idx,
+        label: t(def.labelKey, def.fallback),
+        amount,
+        pctExact,
+        pctRounded,
+      };
+    }).sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      return a.order - b.order;
+    });
+
+    container.innerHTML = rows
+      .map(
+        (row) => `
+          <div class="expense-cat-row" data-category="${safeEscape(row.key)}">
+            <span class="expense-cat-icon expense-cat-icon--${row.iconClass}" aria-hidden="true">
+              <i class="fas ${row.icon}"></i>
+            </span>
+            <span class="expense-cat-name" title="${safeEscape(row.label)}">${safeEscape(row.label)}</span>
+            <div class="expense-cat-metric">
+              <div class="expense-cat-top">
+                <span class="expense-cat-amount">₹${row.amount.toLocaleString('en-IN')}</span>
+                <span class="expense-cat-pct">(${row.pctRounded}%)</span>
+              </div>
+              <div class="expense-cat-track" role="progressbar" aria-valuenow="${row.pctRounded}" aria-valuemin="0" aria-valuemax="100" aria-label="${safeEscape(row.label)}">
+                <div class="expense-cat-fill" style="width: ${Math.min(100, Math.max(0, row.pctExact)).toFixed(1)}%;"></div>
+              </div>
+            </div>
+          </div>
+        `
+      )
+      .join('');
   };
 
-  const renderRecentActivity = (activities) => {
+  const renderRecentActivity = (activities = []) => {
     const listEl = document.getElementById('recent-activity-list');
     if (!listEl) return;
 
-    if (!activities || activities.length === 0) {
+    const isMr = typeof I18n === 'undefined' || I18n.getLanguage() === 'mr';
+    const t = (k, f) => (typeof I18n !== 'undefined' ? I18n.t(k, f) : f);
+    const esc = (str) =>
+      String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    const items = Array.isArray(activities) ? activities.slice(0, 5) : [];
+    if (items.length === 0) {
+      listEl.classList.add('is-empty');
       listEl.innerHTML = `
-        <div class="empty-state">
-          <p>No recent transactions or activity recorded yet.</p>
+        <div class="empty-state" style="padding: 28px 12px; text-align: center;">
+          <p style="margin: 0; color: #64748b; font-size: 0.9rem;">${esc(t('noRecentActivity', 'अद्याप कोणतेही शेत व्यवहार नोंदवलेले नाहीत.'))}</p>
         </div>`;
       return;
     }
 
-    listEl.innerHTML = activities
+    listEl.classList.remove('is-empty');
+
+    const UNIT_MR = {
+      quintal: 'क्विंटल',
+      kg: 'किलो',
+      ton: 'टन',
+      crates: 'क्रेट्स',
+      bags: 'गोणी',
+    };
+    const CAT_KEY_MAP = {
+      fertilizers: ['catShortFertilizers', 'खते'],
+      seeds: ['catShortSeeds', 'बियाणे'],
+      labor_misc: ['catShortWages', 'मजुरी'],
+      pesticides: ['catShortPesticides', 'औषधे'],
+      fuel: ['catShortFuel', 'इंधन'],
+      machinery: ['catShortMachinery', 'यंत्रसामग्री'],
+      irrigation: ['catShortIrrigation', 'सिंचन'],
+      transport: ['catShortOther', 'वाहतूक'],
+      other: ['catShortOther', 'इतर'],
+    };
+    const EXPENSE_ICON_MAP = {
+      fuel: 'fa-gas-pump',
+      fertilizers: 'fa-leaf',
+      seeds: 'fa-seedling',
+      pesticides: 'fa-spray-can',
+      irrigation: 'fa-droplet',
+      machinery: 'fa-tractor',
+      transport: 'fa-truck',
+    };
+
+    listEl.innerHTML = items
       .map((item) => {
-        const isPos = item.isPositive;
-        const icon =
-          item.type === 'sale'
-            ? 'fa-wheat-awn'
-            : item.type === 'payment'
-            ? 'fa-hand-holding-dollar'
-            : 'fa-receipt';
-        const iconColor = isPos ? 'var(--success)' : 'var(--danger)';
-        const dateStr = new Date(item.date).toLocaleDateString('en-IN', {
-          month: 'short',
-          day: 'numeric',
-        });
+        const type = item.type === 'sale' ? 'sale' : item.type === 'payment' ? 'payment' : 'expense';
+        const isPos = Boolean(item.isPositive || type === 'sale');
+        const dateObj = new Date(item.date);
+        const dateStr = Number.isNaN(dateObj.getTime())
+          ? ''
+          : dateObj.toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            });
+
+        let iconClass = 'fa-receipt';
+        let titleText = item.title || '';
+        let descText = dateStr;
+        let targetTab = 'transactions';
+
+        if (type === 'sale') {
+          iconClass = 'fa-cart-shopping';
+          targetTab = 'sales';
+          const crop = item.cropName || '';
+          const unitRaw = String(item.unit || 'quintal').toLowerCase();
+          const unitLabel = isMr ? (UNIT_MR[unitRaw] || unitRaw) : unitRaw;
+          const qtyStr = item.quantity ? ` (${Number(item.quantity).toLocaleString('en-IN')} ${unitLabel})` : '';
+          titleText = crop ? `${t('cropSaleRecorded', 'पीक विक्री नोंदवली')} - ${crop}${qtyStr}` : (item.title || t('cropSaleRecorded', 'पीक विक्री नोंदवली'));
+          const buyer = item.buyerName || '';
+          descText = [buyer, dateStr].filter(Boolean).join(' • ');
+        } else if (type === 'payment') {
+          iconClass = 'fa-wallet';
+          targetTab = 'payments';
+          const worker = item.workerName || '';
+          titleText = worker ? `${t('wagePayoutTitle', 'मजुरी देयक')} - ${worker}` : (item.title || t('wagePayoutTitle', 'मजुरी देयक'));
+          const modeRaw = String(item.paymentMode || '').toUpperCase();
+          descText = [modeRaw, dateStr].filter(Boolean).join(' • ');
+        } else {
+          const catRaw = String(item.category || 'other').toLowerCase();
+          iconClass = EXPENSE_ICON_MAP[catRaw] || 'fa-receipt';
+          targetTab = 'expenses';
+          const pair = CAT_KEY_MAP[catRaw] || ['catShortOther', 'शेती'];
+          const catLabel = t(pair[0], pair[1]);
+          const subject = item.description || item.cropName || '';
+          titleText = `${catLabel} ${t('expenseSuffix', 'खर्च')}${subject ? ` - ${subject}` : ''}`;
+          const cropMeta = item.description && item.cropName ? item.cropName : '';
+          descText = [cropMeta, dateStr].filter(Boolean).join(' • ');
+        }
+
+        const amountFormatted = `${isPos ? '+' : '-'}₹${(Number(item.amount) || 0).toLocaleString('en-IN')}`;
 
         return `
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--slate-100);">
-            <div style="display:flex; align-items:center; gap:12px;">
-              <div style="width:36px; height:36px; border-radius:var(--radius-sm); background:var(--slate-100); display:flex; align-items:center; justify-content:center; color:${iconColor};">
-                <i class="fas ${icon}"></i>
-              </div>
-              <div>
-                <div style="font-weight:700; font-size:0.88rem; color:var(--slate-900);">${item.title}</div>
-                <div style="font-size:0.75rem; color:var(--slate-500);">${item.details} • <span style="color:var(--slate-400);">${dateStr}</span></div>
-              </div>
-            </div>
-            <div style="text-align:right;">
-              <div style="font-weight:800; font-size:0.95rem; color:${isPos ? 'var(--success)' : 'var(--slate-800)'};">
-                ${isPos ? '+' : '-'}₹${item.amount.toLocaleString('en-IN')}
+          <div class="activity-timeline-item" data-activity-type="${type}" onclick="FarmerDashboard.switchTab('${targetTab}')">
+            <span class="activity-timeline-dot activity-timeline-dot--${type}" aria-hidden="true"></span>
+            <div class="activity-item-left">
+              <span class="activity-item-icon activity-item-icon--${type}" aria-hidden="true">
+                <i class="fas ${iconClass}"></i>
+              </span>
+              <div class="activity-item-meta">
+                <div class="activity-item-title">${esc(titleText)}</div>
+                <div class="activity-item-desc">${esc(descText)}</div>
               </div>
             </div>
+            <div class="activity-item-amount activity-item-amount--${type}">${esc(amountFormatted)}</div>
           </div>
         `;
       })
       .join('');
+  };
+
+  const renderMyFarmOverview = (farmOverview = {}, summary = {}) => {
+    const isMr = typeof I18n === 'undefined' || I18n.getLanguage() === 'mr';
+    const t = (k, f) => (typeof I18n !== 'undefined' ? I18n.t(k, f) : f);
+
+    const areaEl = document.getElementById('myfarm-area');
+    const cropsEl = document.getElementById('myfarm-crops');
+    const salesEl = document.getElementById('myfarm-sales');
+    const taskEl = document.getElementById('myfarm-next-task');
+
+    const areaVal = Number(farmOverview?.farmSizeAcres) || 0;
+    if (areaEl) {
+      areaEl.textContent = areaVal > 0
+        ? `${areaVal.toLocaleString('en-IN')} ${t('acreUnit', 'एकर')}`
+        : t('noAreaRecorded', 'नोंद नाही');
+    }
+
+    const activeCrops = Array.isArray(farmOverview?.activeCrops) ? farmOverview.activeCrops.filter(Boolean) : [];
+    if (cropsEl) {
+      if (activeCrops.length > 0) {
+        const shown = activeCrops.slice(0, 3).join(', ');
+        cropsEl.textContent = activeCrops.length > 3 ? `${shown} +${activeCrops.length - 3}` : shown;
+      } else {
+        cropsEl.textContent = t('noActiveCrops', 'सक्रिय पिके नाहीत');
+      }
+    }
+
+    if (salesEl) {
+      const salesTotal = Number(farmOverview?.totalSales ?? summary?.totalRevenue) || 0;
+      salesEl.textContent = `₹${salesTotal.toLocaleString('en-IN')}`;
+    }
+
+    if (taskEl) {
+      const task = farmOverview?.upcomingTask;
+      if (task && task.cropName) {
+        const kindLabel = task.kind === 'harvest'
+          ? t('harvestTaskLabel', 'काढणी')
+          : t('sowingTaskLabel', 'पेरणी');
+        const dateObj = task.date ? new Date(task.date) : null;
+        const shortDate = dateObj && !Number.isNaN(dateObj.getTime())
+          ? dateObj.toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', { day: 'numeric', month: 'short' })
+          : '';
+        taskEl.textContent = shortDate
+          ? `${task.cropName} ${kindLabel} (${shortDate})`
+          : `${task.cropName} ${kindLabel}`;
+      } else {
+        taskEl.textContent = t('noUpcomingWork', 'सध्या काम नाही');
+      }
+    }
   };
 
   // ==========================================
@@ -979,7 +1360,7 @@ const FarmerDashboard = (() => {
         })
         .join('');
     } catch (err) {
-      gridEl.innerHTML = `<div class="empty-state text-danger">Failed to load workers: ${err.message}</div>`;
+      gridEl.innerHTML = `<div class="empty-state text-danger">Failed to load workers: ${escapeHtml(err.message)}</div>`;
     }
   };
 
@@ -2164,7 +2545,7 @@ const FarmerDashboard = (() => {
     if (typeof Chart === 'undefined') return;
 
     const m = reportData.metrics || {};
-    const t = (k, f) => (window.I18n ? I18n.t(k, f) : f);
+    const t = (k, f) => (typeof I18n !== 'undefined' ? I18n.t(k, f) : f);
 
     // 1. Financial Health Comparison (Sales vs Costs vs Profit)
     const finCanvas = document.getElementById('chart-report-financial');
@@ -4546,7 +4927,7 @@ const FarmerDashboard = (() => {
     const alternatives = parseDiagnosisList(localized.alternativeCauses);
     if (altList && altWrapper) {
       if (alternatives.length > 0) {
-        altList.innerHTML = alternatives.map(alt => `<li>${alt}</li>`).join('');
+        altList.innerHTML = alternatives.map(alt => `<li>${escapeHtml(alt)}</li>`).join('');
         altWrapper.style.display = 'block';
       } else {
         altWrapper.style.display = 'none';
@@ -4556,7 +4937,7 @@ const FarmerDashboard = (() => {
     const remedies = parseDiagnosisList(localized.recommendedSteps);
     if (remediesList) {
       if (remedies.length > 0) {
-        remediesList.innerHTML = remedies.map(step => `<li>${step}</li>`).join('');
+        remediesList.innerHTML = remedies.map(step => `<li>${escapeHtml(step)}</li>`).join('');
       } else {
         remediesList.innerHTML = currentLang === 'mr'
           ? '<li>झाडांचे नियमित निरीक्षण करा आणि योग्य प्रमाणात पाणी व्यवस्थापन ठेवा.</li><li>प्रयोगशाळा तपासणीसाठी जवळच्या कृषी विज्ञान केंद्राशी (KVK) संपर्क साधा.</li>'
@@ -4705,7 +5086,7 @@ const FarmerDashboard = (() => {
     const alternatives = parseDiagnosisList(localized.alternativeCauses);
     if (altGroup && altList) {
       if (alternatives.length > 0) {
-        altList.innerHTML = alternatives.map(c => `<li>${c}</li>`).join('');
+        altList.innerHTML = alternatives.map(c => `<li>${escapeHtml(c)}</li>`).join('');
         altGroup.style.display = 'block';
       } else {
         altGroup.style.display = 'none';
@@ -4715,7 +5096,7 @@ const FarmerDashboard = (() => {
     const remedies = parseDiagnosisList(localized.recommendedSteps);
     if (remList) {
       if (remedies.length > 0) {
-        remList.innerHTML = remedies.map(s => `<li>${s}</li>`).join('');
+        remList.innerHTML = remedies.map(s => `<li>${escapeHtml(s)}</li>`).join('');
       } else {
         remList.innerHTML = lang === 'mr'
           ? '<li>झाडांचे नियमित निरीक्षण करा आणि योग्य प्रमाणात पाणी व्यवस्थापन ठेवा.</li>'
@@ -7109,10 +7490,199 @@ const FarmerDashboard = (() => {
     }
   };
 
+  // ==========================================
+  // FARMER SIDEBAR PROFILE PHOTO UPLOAD & FRAMING
+  // ==========================================
+  const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+  let selectedProfilePhotoFile = null;
+  let selectedProfilePhotoPosition = 'center';
+
+  const setProfilePhotoError = (msg) => {
+    const errEl = document.getElementById('farmer-photo-error');
+    if (!errEl) return;
+    if (msg) {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    } else {
+      errEl.textContent = '';
+      errEl.style.display = 'none';
+    }
+  };
+
+  const syncProfilePhotoPosButtons = (pos) => {
+    const normalized = ['center', 'center 20%', 'center 75%', 'top', 'bottom'].includes(pos) ? pos : 'center';
+    selectedProfilePhotoPosition = normalized;
+    document.querySelectorAll('#modal-farmer-profile-photo .farmer-photo-pos-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.pos === normalized);
+    });
+    const previewImg = document.getElementById('farmer-photo-preview-img');
+    if (previewImg) {
+      previewImg.style.objectPosition = normalized;
+    }
+  };
+
+  const openProfilePhotoModal = () => {
+    const user = (typeof App !== 'undefined' && App.getCurrentUser ? App.getCurrentUser() : null) || API.getUser() || {};
+    selectedProfilePhotoFile = null;
+    setProfilePhotoError('');
+
+    const fileInput = document.getElementById('farmer-photo-file-input');
+    if (fileInput) fileInput.value = '';
+
+    const previewImg = document.getElementById('farmer-photo-preview-img');
+    const sidebarImg = document.getElementById('farmer-sidebar-avatar-img');
+    if (previewImg) {
+      previewImg.onerror = () => {
+        previewImg.onerror = null;
+        previewImg.src = 'images/farmer-man.png';
+        previewImg.style.objectPosition = 'center';
+      };
+      previewImg.src = (sidebarImg && sidebarImg.src) ? sidebarImg.src : 'images/farmer-man.png';
+    }
+
+    syncProfilePhotoPosButtons(user.avatarPosition || 'center');
+    App.openModal('modal-farmer-profile-photo');
+  };
+
+  const bindProfilePhotoModalEvents = () => {
+    const trigger = document.getElementById('farmer-avatar-trigger');
+    if (trigger && !trigger.dataset.photoBound) {
+      trigger.dataset.photoBound = '1';
+      trigger.addEventListener('click', openProfilePhotoModal);
+      trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openProfilePhotoModal();
+        }
+      });
+    }
+
+    const fileInput = document.getElementById('farmer-photo-file-input');
+    if (fileInput && !fileInput.dataset.photoBound) {
+      fileInput.dataset.photoBound = '1';
+      fileInput.addEventListener('change', (e) => {
+        setProfilePhotoError('');
+        const file = e.target.files && e.target.files[0];
+        if (!file) {
+          selectedProfilePhotoFile = null;
+          return;
+        }
+        if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
+          selectedProfilePhotoFile = null;
+          fileInput.value = '';
+          setProfilePhotoError('Invalid image format. Please choose a JPG, PNG, or WebP photo.');
+          return;
+        }
+        if (file.size > MAX_PHOTO_BYTES) {
+          selectedProfilePhotoFile = null;
+          fileInput.value = '';
+          setProfilePhotoError('Photo size must be 5 MB or less.');
+          return;
+        }
+
+        selectedProfilePhotoFile = file;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const previewImg = document.getElementById('farmer-photo-preview-img');
+          if (previewImg && ev.target && typeof ev.target.result === 'string') {
+            previewImg.src = ev.target.result;
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.querySelectorAll('#modal-farmer-profile-photo .farmer-photo-pos-btn').forEach((btn) => {
+      if (btn.dataset.photoBound) return;
+      btn.dataset.photoBound = '1';
+      btn.addEventListener('click', () => {
+        syncProfilePhotoPosButtons(btn.dataset.pos || 'center');
+      });
+    });
+
+    const form = document.getElementById('form-farmer-profile-photo');
+    if (form && !form.dataset.photoBound) {
+      form.dataset.photoBound = '1';
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        setProfilePhotoError('');
+        const saveBtn = document.getElementById('btn-farmer-photo-save');
+        if (saveBtn) saveBtn.disabled = true;
+
+        try {
+          let res;
+          if (selectedProfilePhotoFile) {
+            const formData = new FormData();
+            formData.append('photo', selectedProfilePhotoFile);
+            formData.append('avatarPosition', selectedProfilePhotoPosition);
+            res = await API.farmer.uploadProfilePhoto(formData);
+          } else {
+            res = await API.farmer.updateProfilePhotoPosition(selectedProfilePhotoPosition);
+          }
+
+          const existingUser = (typeof App !== 'undefined' && App.getCurrentUser ? App.getCurrentUser() : null) || API.getUser() || {};
+          const updatedUser = res.user
+            ? { ...existingUser, ...res.user, role: existingUser.role || 'farmer' }
+            : {
+                ...existingUser,
+                avatar: res.avatar !== undefined ? res.avatar : existingUser.avatar,
+                avatarPosition: res.avatarPosition || selectedProfilePhotoPosition,
+              };
+
+          API.setUser(updatedUser);
+          if (typeof App !== 'undefined' && App.renderFarmerAvatar) {
+            await App.renderFarmerAvatar(updatedUser);
+          }
+          selectedProfilePhotoFile = null;
+          App.closeModal('modal-farmer-profile-photo');
+          App.showToast('Profile photo updated successfully', 'success');
+        } catch (err) {
+          setProfilePhotoError(err.message || 'Failed to save profile photo');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
+
+    const resetBtn = document.getElementById('btn-farmer-photo-reset');
+    if (resetBtn && !resetBtn.dataset.photoBound) {
+      resetBtn.dataset.photoBound = '1';
+      resetBtn.addEventListener('click', async () => {
+        setProfilePhotoError('');
+        resetBtn.disabled = true;
+        try {
+          const res = await API.farmer.deleteProfilePhoto();
+          const existingUser = (typeof App !== 'undefined' && App.getCurrentUser ? App.getCurrentUser() : null) || API.getUser() || {};
+          const updatedUser = res.user
+            ? { ...existingUser, ...res.user, role: existingUser.role || 'farmer' }
+            : { ...existingUser, avatar: '', avatarPosition: 'center' };
+
+          API.setUser(updatedUser);
+          selectedProfilePhotoFile = null;
+          syncProfilePhotoPosButtons('center');
+          const previewImg = document.getElementById('farmer-photo-preview-img');
+          if (previewImg) previewImg.src = 'images/farmer-man.png';
+          if (typeof App !== 'undefined' && App.renderFarmerAvatar) {
+            await App.renderFarmerAvatar(updatedUser);
+          }
+          App.closeModal('modal-farmer-profile-photo');
+          App.showToast('Profile photo reset to default', 'info');
+        } catch (err) {
+          setProfilePhotoError(err.message || 'Failed to reset profile photo');
+        } finally {
+          resetBtn.disabled = false;
+        }
+      });
+    }
+  };
+
 
   return {
     init,
+    resetOverviewSessionState,
     loadSummary,
+    openProfilePhotoModal,
     switchTab,
     openWorkerModal,
     openCropModal,

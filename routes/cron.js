@@ -13,10 +13,11 @@ router.get('/weather-alerts', async (req, res) => {
   const querySecret = req.query.secret;
   const isVercelCron = req.headers['x-vercel-cron'] === '1' || req.headers['x-vercel-cron'] === true;
 
-  // Secure endpoint against unauthorized public triggers
-  if (cronSecret) {
-    const isBearer = authHeader === `Bearer ${cronSecret}` || authHeader === cronSecret;
-    const isQuery = querySecret === cronSecret;
+  // Secure endpoint against unauthorized public triggers (fail closed in production)
+  const isProd = process.env.NODE_ENV === 'production';
+  if (cronSecret || isProd) {
+    const isBearer = Boolean(cronSecret && (authHeader === `Bearer ${cronSecret}` || authHeader === cronSecret));
+    const isQuery = Boolean(cronSecret && querySecret === cronSecret);
     const isAuthorized = isBearer || isQuery || isVercelCron;
 
     if (!isAuthorized) {
