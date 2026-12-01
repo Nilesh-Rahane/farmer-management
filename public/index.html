@@ -821,7 +821,7 @@
 
             <div class="dash-action-buttons">
               <button type="button" id="btn-open-voice-manager" class="btn btn-action-pill btn-voice-manager-launch">
-                <i class="fas fa-microphone-lines"></i> <span data-i18n="voiceMgrBtnShort">आवाज शेती व्यवस्थापक</span>
+                <i class="fas fa-microphone-lines"></i> <span data-i18n="voiceMgrBtnShort">शेतीसाथी AI</span>
               </button>
               <button type="button" class="btn btn-action-pill" style="background: rgba(16, 185, 129, 0.12); color: var(--primary-700); border: 1px solid rgba(16, 185, 129, 0.35);" onclick="FarmerDashboard.switchTab('crop-doctor')">
                 <i class="fas fa-stethoscope"></i> <span data-i18n="navCropDoctor">Crop Doctor AI</span>
@@ -3232,7 +3232,7 @@
                     <i class="fas fa-comment-dots"></i>
                   </div>
                   <div>
-                    <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 2px 0;" data-i18n="marathiVoiceAssistantTitle">Marathi Voice Assistant</h4>
+                    <h4 style="font-size: 0.95rem; font-weight: 800; color: var(--wp-slate-900); margin: 0 0 2px 0;" data-i18n="marathiVoiceAssistantTitle">शेतीसाथी AI</h4>
                     <p style="font-size: 0.9rem; font-weight: 700; color: #6b21a8; margin: 0 0 4px 0;" data-i18n="marathiVoiceAssistantSub">कृषी AI मदतनीस</p>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('marathi-assistant-fab')?.click()">
                       <i class="fas fa-microphone"></i> <span data-i18n="startVoiceChatBtn">Start Voice Chat</span>
@@ -3311,205 +3311,6 @@
   <!-- ========================================================================= -->
   <!-- 4. MODALS (FARMER ACTION DIALOGS)                                         -->
   <!-- ========================================================================= -->
-
-  <!-- MODAL: VOICE-BASED FARM MANAGER -->
-  <div id="modal-voice-manager" class="modal-backdrop">
-    <div class="modal-dialog voice-mgr-dialog">
-      <div class="modal-header voice-mgr-header">
-        <div class="modal-title">
-          <h3><i class="fas fa-microphone-lines text-success"></i> <span data-i18n="voiceMgrTitle">आवाजावर चालणारा शेती व्यवस्थापक</span></h3>
-          <p data-i18n="voiceMgrSub">खर्च, पीक विक्री, मजुरी किंवा हजेरीसाठी मराठीत बोला</p>
-        </div>
-        <button type="button" class="modal-close-btn" aria-label="Close">&times;</button>
-      </div>
-
-      <div class="modal-body voice-mgr-body">
-        <div id="voice-mgr-browser-notice" class="voice-mgr-notice" style="display: none;">
-          <i class="fas fa-circle-info"></i>
-          <span data-i18n="voiceMgrUnsupportedNotice">या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही. कृपया खाली तुमचा व्यवहार टाइप करा.</span>
-        </div>
-
-        <div id="voice-mgr-error" class="voice-mgr-error" style="display: none;" role="alert"></div>
-        <div id="voice-mgr-success" class="voice-mgr-success" style="display: none;" role="status"></div>
-
-        <!-- Microphone Control Stage -->
-        <div class="voice-mgr-mic-stage">
-          <button type="button" id="voice-mgr-mic-btn" class="voice-mgr-mic-btn" aria-label="Start or stop Marathi voice recognition">
-            <span class="voice-mic-pulse" aria-hidden="true"></span>
-            <i id="voice-mgr-mic-icon" class="fas fa-microphone"></i>
-          </button>
-
-          <div id="voice-mgr-listening-wave" class="voice-mgr-wave" style="display: none;" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span>
-          </div>
-
-          <div id="voice-mgr-status-label" class="voice-mgr-status-label">माइक बटण दाबून मराठीत बोला</div>
-
-          <div class="voice-mgr-mic-controls">
-            <button type="button" id="btn-voice-mgr-start" class="btn btn-primary btn-sm">
-              <i class="fas fa-play"></i> <span data-i18n="voiceMgrStartListening">ऐकायला सुरुवात करा</span>
-            </button>
-            <button type="button" id="btn-voice-mgr-stop" class="btn btn-secondary btn-sm" disabled>
-              <i class="fas fa-stop"></i> <span data-i18n="voiceMgrStopListening">ऐकणे थांबवा</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Editable Recognized Transcript & Typed Input Fallback -->
-        <div class="form-group" style="margin-bottom: 12px;">
-          <label class="form-label" for="voice-mgr-transcript" data-i18n="voiceMgrInputLabel">ओळखलेला मजकूर / टाइप करा</label>
-          <textarea
-            id="voice-mgr-transcript"
-            class="form-control voice-mgr-textarea"
-            rows="2"
-            maxlength="500"
-            data-i18n-placeholder="voiceMgrInputPlaceholder"
-            placeholder='उदा. "आज 5 हजार रुपयांचे खत घेतले." किंवा टाइप करा...'
-          ></textarea>
-
-          <div class="voice-mgr-sample-chips" id="voice-mgr-samples">
-            <button type="button" class="voice-sample-chip" data-text="आज 5 हजार रुपयांचे खत घेतले.">खत खर्च (₹5,000)</button>
-            <button type="button" class="voice-sample-chip" data-text="आज 20 हजार रुपयांना 10 क्विंटल सोयाबीन विकले.">सोयाबीन विक्री</button>
-            <button type="button" class="voice-sample-chip" data-text="गणेशला 2 हजार रुपये मजुरी दिली.">मजुरी देयक</button>
-            <button type="button" class="voice-sample-chip" data-text="आज रमेशची हजेरी लावा.">हजेरी नोंद</button>
-          </div>
-
-          <div class="voice-mgr-input-actions">
-            <button type="button" id="btn-voice-mgr-clear" class="btn btn-secondary btn-sm">
-              <i class="fas fa-eraser"></i> <span data-i18n="voiceMgrClear">साफ करा</span>
-            </button>
-            <button type="button" id="btn-voice-mgr-retry" class="btn btn-secondary btn-sm">
-              <i class="fas fa-rotate-right"></i> <span data-i18n="voiceMgrRetry">पुन्हा बोला</span>
-            </button>
-            <button type="button" id="btn-voice-mgr-analyze" class="btn btn-primary btn-sm">
-              <i class="fas fa-wand-magic-sparkles"></i> <span data-i18n="voiceMgrAnalyzeBtn">नोंद तपासा</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Clarification & Disambiguation Prompt -->
-        <div id="voice-mgr-clarification" class="voice-mgr-clarification" style="display: none;">
-          <div class="voice-clarify-head">
-            <i class="fas fa-triangle-exclamation"></i>
-            <span id="voice-mgr-clarify-msg"></span>
-          </div>
-          <div id="voice-mgr-worker-picker" class="voice-worker-picker" style="display: none;"></div>
-        </div>
-
-        <!-- Mandatory Confirmation Screen ("तुमची नोंद तपासा") -->
-        <div id="voice-mgr-confirm-card" class="voice-mgr-confirm-card" style="display: none;">
-          <div class="voice-confirm-header">
-            <h4 data-i18n="voiceMgrConfirmTitle">तुमची नोंद तपासा</h4>
-            <span id="voice-mgr-confidence-badge" class="voice-confidence-badge"></span>
-          </div>
-
-          <div id="voice-mgr-summary-rows" class="voice-confirm-rows"></div>
-
-          <!-- Inline Edit Panel (Toggled by "Edit Details") -->
-          <div id="voice-mgr-edit-panel" class="voice-mgr-edit-panel" style="display: none;">
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-type">व्यवहार प्रकार / Type</label>
-                <select id="voice-edit-type" class="form-control">
-                  <option value="expense">शेती खर्च (Expense)</option>
-                  <option value="sale">पीक विक्री (Crop Sale)</option>
-                  <option value="payment">मजुरी देयक (Worker Payment)</option>
-                  <option value="attendance">कामगार हजेरी (Attendance)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-date">तारीख / Date</label>
-                <input type="date" id="voice-edit-date" class="form-control">
-              </div>
-            </div>
-
-            <div class="form-row" id="voice-edit-amount-row">
-              <div class="form-group" id="voice-edit-amount-wrap">
-                <label class="form-label" for="voice-edit-amount">रक्कम (₹) / Amount</label>
-                <input type="number" id="voice-edit-amount" class="form-control" min="1" step="0.01">
-              </div>
-              <div class="form-group" id="voice-edit-category-wrap">
-                <label class="form-label" for="voice-edit-category">खर्च प्रकार / Category</label>
-                <select id="voice-edit-category" class="form-control">
-                  <option value="fertilizers">खते (Fertilizers)</option>
-                  <option value="seeds">बियाणे (Seeds)</option>
-                  <option value="pesticides">औषधे (Pesticides)</option>
-                  <option value="irrigation">सिंचन (Irrigation)</option>
-                  <option value="fuel">इंधन (Fuel)</option>
-                  <option value="machinery">यंत्रसामग्री (Machinery)</option>
-                  <option value="transport">वाहतूक (Transport)</option>
-                  <option value="other">इतर खर्च (Other)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-row" id="voice-edit-sale-wrap" style="display: none;">
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-crop">पिकाचे नाव / Crop</label>
-                <input type="text" id="voice-edit-crop" class="form-control" placeholder="e.g. सोयाबीन">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-qty">प्रमाण / Quantity</label>
-                <input type="number" id="voice-edit-qty" class="form-control" min="0.01" step="0.01">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-unit">एकक / Unit</label>
-                <select id="voice-edit-unit" class="form-control">
-                  <option value="quintal">क्विंटल (Quintal)</option>
-                  <option value="kg">किलो (Kg)</option>
-                  <option value="ton">टन (Ton)</option>
-                  <option value="crates">क्रेट्स (Crates)</option>
-                  <option value="bags">गोणी (Bags)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-row" id="voice-edit-worker-wrap" style="display: none;">
-              <div class="form-group">
-                <label class="form-label" for="voice-edit-worker">कामगार / Worker</label>
-                <select id="voice-edit-worker" class="form-control"></select>
-              </div>
-              <div class="form-group" id="voice-edit-att-wrap" style="display: none;">
-                <label class="form-label" for="voice-edit-att-status">हजेरी स्थिती / Status</label>
-                <select id="voice-edit-att-status" class="form-control">
-                  <option value="present">हजर (Present)</option>
-                  <option value="half_day">अर्धा दिवस (Half Day)</option>
-                  <option value="overtime">ओव्हरटाईम (Overtime)</option>
-                  <option value="absent">गैरहजर (Absent)</option>
-                </select>
-              </div>
-              <div class="form-group" id="voice-edit-mode-wrap" style="display: none;">
-                <label class="form-label" for="voice-edit-payment-mode">पेमेंट पद्धत / Mode</label>
-                <select id="voice-edit-payment-mode" class="form-control">
-                  <option value="cash">रोख (Cash)</option>
-                  <option value="upi">UPI</option>
-                  <option value="bank_transfer">बँक ट्रान्सफर (Bank)</option>
-                  <option value="cheque">चेक (Cheque)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-group" id="voice-edit-desc-wrap">
-              <label class="form-label" for="voice-edit-description">तपशील / Description</label>
-              <input type="text" id="voice-edit-description" class="form-control">
-            </div>
-          </div>
-
-          <div class="voice-confirm-actions">
-            <button type="button" id="btn-voice-mgr-cancel" class="btn btn-secondary">
-              <i class="fas fa-xmark"></i> <span data-i18n="voiceMgrCancelBtn">रद्द करा</span>
-            </button>
-            <button type="button" id="btn-voice-mgr-edit" class="btn btn-secondary">
-              <i class="fas fa-pen"></i> <span data-i18n="voiceMgrEditDetailsBtn">तपशील बदला</span>
-            </button>
-            <button type="button" id="btn-voice-mgr-confirm" class="btn btn-primary">
-              <i class="fas fa-check"></i> <span data-i18n="voiceMgrConfirmSaveBtn">पुष्टी करा व जतन करा</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- MODAL: FARMER PROFILE PHOTO -->
   <div id="modal-farmer-profile-photo" class="modal-backdrop">
@@ -5456,29 +5257,29 @@
   </div>
 
   <!-- ========================================================================= -->
-  <!-- MARATHI AI FARMER ASSISTANT (मराठी शेतकरी मदतनीस)                          -->
+  <!-- UNIFIED SMART FARM AI ASSISTANT 2.0 (शेतकरी मित्र AI + व्हॉइस व्यवस्थापक)    -->
   <!-- ========================================================================= -->
 
   <!-- Floating Launcher Button (FAB) -->
-  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="मराठी AI शेतकरी मदतनीस उघडा" data-i18n-title="assistantFabTitle">
+  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="शेतकरी मित्र AI व शेतीसाथी AI उघडा" data-i18n-title="assistantFabTitle">
     <div class="fab-icon-box">
       <i class="fas fa-robot"></i>
       <span class="fab-pulse-badge"></span>
     </div>
     <div class="fab-label-group">
       <span class="fab-title" data-i18n="assistantFabTitleShort">शेतकरी AI</span>
-      <span class="fab-sub" data-i18n="assistantFabSub">मराठी व्हॉइस मदत</span>
+      <span class="fab-sub" data-i18n="assistantFabSub">शेतीसाथी AI व्हॉइस</span>
     </div>
   </div>
 
-  <!-- Assistant Chat Window -->
-  <div id="marathi-assistant-window" class="marathi-assistant-window minimized" role="dialog" aria-label="Marathi AI Farmer Assistant">
+  <!-- Unified Assistant Window -->
+  <div id="marathi-assistant-window" class="marathi-assistant-window minimized" role="dialog" aria-label="Unified Smart Farm AI Assistant">
     <!-- Header -->
     <div class="assistant-header">
       <div class="assistant-brand">
         <div class="assistant-avatar">🌱</div>
         <div class="assistant-title-group">
-          <h3 data-i18n="assistantModalTitle">शेतकरी मित्र AI</h3>
+          <h3 id="assistant-header-title" data-i18n="assistantModalTitle">शेतकरी मित्र AI</h3>
           <div class="assistant-status">
             <span class="status-dot"></span>
             <span id="assistant-status-text" data-i18n="assistantStatusOnline">ऑनलाइन</span>
@@ -5486,11 +5287,17 @@
         </div>
       </div>
       <div class="assistant-header-actions">
+        <button type="button" id="btn-assistant-voice-lang" class="btn-header-lang" title="Speech Language (Marathi / English)">
+          MR
+        </button>
+        <button type="button" id="btn-assistant-stop-speak" class="btn-header-tool btn-stop-speak" style="display: none;" title="बोलणे थांबवा" data-i18n-title="assistantStopSpeakTitle">
+          <i class="fas fa-circle-stop"></i>
+        </button>
         <button type="button" id="btn-assistant-mute-toggle" class="btn-header-tool" title="आवाज सुरू/बंद" data-i18n-title="assistantMuteTitle">
           <i class="fas fa-volume-high"></i>
         </button>
-        <button type="button" id="btn-assistant-clear" class="btn-header-tool" title="चॅट साफ करा" data-i18n-title="assistantClearTitle">
-          <i class="fas fa-rotate-left"></i>
+        <button type="button" id="btn-assistant-clear" class="btn-header-tool" title="नवीन संवाद" data-i18n-title="assistantClearTitle">
+          <i class="fas fa-plus"></i>
         </button>
         <button type="button" id="btn-assistant-close" class="btn-header-tool" title="बंद करा" data-i18n-title="assistantCloseTitle">
           <i class="fas fa-times"></i>
@@ -5498,20 +5305,61 @@
       </div>
     </div>
 
-    <!-- Chat Messages Body -->
+    <!-- Chat Messages Body (Unified Text + Voice History + Confirmation Cards) -->
     <div id="assistant-chat-body" class="assistant-body"></div>
 
     <!-- Live Speech Listening Banner -->
     <div id="assistant-listening-banner" class="assistant-listening-banner" style="display: none;">
       <div style="display: flex; align-items: center; gap: 8px;">
         <i class="fas fa-microphone-lines text-danger"></i>
-        <span data-i18n="assistantMicListening">माइक सुरू आहे... मराठीत बोला</span>
+        <span data-i18n="assistantMicListening">शेतीसाथी AI ऐकत आहे... मराठीत बोला</span>
       </div>
-      <div class="listening-wave">
-        <div class="wave-bar"></div>
-        <div class="wave-bar"></div>
-        <div class="wave-bar"></div>
-        <div class="wave-bar"></div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <div class="listening-wave">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+        </div>
+        <button type="button" id="btn-assistant-stop-listen" class="btn-banner-stop">
+          <i class="fas fa-stop"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- AI Processing Banner -->
+    <div id="assistant-processing-banner" class="assistant-processing-banner" style="display: none;">
+      <i class="fas fa-spinner fa-spin"></i>
+      <span data-i18n="assistantProcessing">AI तुमच्या शेताची माहिती तपासत आहे...</span>
+    </div>
+
+    <!-- AI Speaking Banner with Stop Speaking Control -->
+    <div id="assistant-speaking-banner" class="assistant-speaking-banner" style="display: none;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <i class="fas fa-volume-high"></i>
+        <span data-i18n="assistantSpeaking">शेतीसाथी AI बोलत आहे...</span>
+      </div>
+      <button type="button" id="btn-assistant-banner-stop-speak" class="btn-banner-stop-speak">
+        <i class="fas fa-stop"></i> <span data-i18n="assistantStopSpeakingBtn">थांबवा</span>
+      </button>
+    </div>
+
+    <!-- Recognized Voice Transcript Preview & Retry Bar -->
+    <div id="assistant-transcript-preview" class="assistant-transcript-preview" style="display: none;">
+      <div class="transcript-preview-top">
+        <span><i class="fas fa-waveform-lines"></i> <span data-i18n="assistantTranscriptLabel">शेतीसाथी AI – ओळखलेला आवाज (गरज असल्यास तपासा / बदला):</span></span>
+      </div>
+      <div id="assistant-transcript-preview-text" class="transcript-preview-text"></div>
+      <div class="transcript-preview-actions">
+        <button type="button" id="btn-assistant-retry-mic" class="btn-preview-action">
+          <i class="fas fa-rotate-right"></i> <span data-i18n="assistantRetryBtn">पुन्हा बोला</span>
+        </button>
+        <button type="button" id="btn-assistant-clear-input" class="btn-preview-action">
+          <i class="fas fa-eraser"></i> <span data-i18n="assistantClearInputBtn">साफ करा</span>
+        </button>
+        <button type="button" id="btn-assistant-confirm-transcript" class="btn-preview-action is-primary">
+          <i class="fas fa-paper-plane"></i> <span data-i18n="assistantReviewSendBtn">पाठवा / तपासा</span>
+        </button>
       </div>
     </div>
 
@@ -5529,7 +5377,7 @@
           type="text"
           id="assistant-text-input"
           class="assistant-input"
-          placeholder="मराठीत विचारा किंवा बोला..." data-i18n-placeholder="assistantPlaceholder"
+          placeholder="मराठीत विचारा किंवा बोला..."
           data-i18n-placeholder="assistantPlaceholder"
           autocomplete="off"
         />
@@ -5537,7 +5385,8 @@
           type="button"
           id="btn-assistant-mic"
           class="btn-input-action btn-mic"
-          title="माइक दाबून मराठीत बोला"
+          title="शेतीसाथी AI – माइक दाबून मराठीत बोला"
+          data-i18n-title="assistantMicBtnTitle"
         >
           <i class="fas fa-microphone"></i>
         </button>

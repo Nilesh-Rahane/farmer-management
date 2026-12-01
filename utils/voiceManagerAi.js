@@ -883,8 +883,83 @@ async function extractVoiceTransaction({ transcript, farmerId, lang = 'mr', refe
   };
 }
 
+function detectLanguageFromText(text, fallbackLang = 'mr') {
+  const s = String(text || '').trim();
+  if (!s) return fallbackLang === 'en' ? 'en' : 'mr';
+  if (/[\u0900-\u097F]/.test(s)) return 'mr';
+  if (/[a-zA-Z]/.test(s)) {
+    // Check Romanized Marathi words
+    if (/\b(aaj|kal|parwa|kit[iī]|kharch|majuri|hajeri|vikri|sheta|pik|khat|biyane|shetkari|taleband|paus|havaman|favarni|sanga)\b/i.test(s)) {
+      return 'mr';
+    }
+    return 'en';
+  }
+  return fallbackLang === 'en' ? 'en' : 'mr';
+}
+
+/**
+ * Determine whether the user's sentence is a write action request (expense, sale, payment, attendance)
+ * rather than a question, report request, or advisory query.
+ */
+function isActionCommand(transcript) {
+  const raw = String(transcript || '').trim();
+  if (!raw) return false;
+  const norm = normalizeDevanagariDigits(raw).toLowerCase();
+
+  // Explicit question / report / advice markers -> always treat as Query/Summary, NEVER write draft
+  if (
+    /[?？]/.test(raw) ||
+    /(किती|कोण|कोणाचे|कोणत्या|केव्हा|कधी|कुठे|कसे|कसा|कशी|का\b|सांगा|सांग\b|दाखवा|यादी|तपशील|अहवाल|रिपोर्ट|report|summary|history|how\s+much|how\s+many|what\s+is|show\s+me|tell\s+me|compare|when\s|who\s|which\s|remaining|pending|due|balance|weather|forecast|पाऊस|हवामान|तापमान|फवारणी|रोग|लक्षणे|पीक\s*डॉक्टर|crop\s*doctor)/i.test(
+      norm
+    )
+  ) {
+    return false;
+  }
+
+  const nums = parseNumericOccurrences(raw);
+  const hasAnyNumber = nums.length > 0;
+
+  // Attendance write command: "रमेशची हजेरी लावा", "mark Ramesh present", "सुनील आज गैरहजर आहे"
+  if (
+    /(हजेरी\s*(लावा|लाव|नोंदवा|नोंद|करा)|mark\s+.*\s*(present|absent|half\s*day|overtime)|गैरहजर\s*(लावा|आहे|नोंदवा)|अर्धा\s*दिवस\s*(लावा|नोंदवा)|ओव्हरटाईम\s*(लावा|नोंदवा))/i.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
+  // Worker wage payment write command: "रामला आज 500 रुपये मजुरी दिली", "paid Ram 500"
+  if (
+    hasAnyNumber &&
+    /(मजुरी\s*(दिली|दिला|दिले|देयक\s*करा|जमा\s*करा|नोंदवा)|पगार\s*(दिला|दिली|दिले|नोंदवा)|पैसे\s*(दिले|दिली)|उचल\s*(दिली|दिला)|paid\s+.*(wage|salary|rs|rupee|₹)|record\s+payment|pay\s+\w+)/i.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
+  // Crop sale write command: "आज 20 क्विंटल सोयाबीन विकले", "sold 10 quintal soybean for 20000"
+  if (/(विकले|विकली|विकला|sold\s+\d+|record\s+sale|add\s+sale)/i.test(norm) && (hasAnyNumber || /(क्विंटल|किलो|टन|क्रेट|गोणी|quintal|kg|ton)/i.test(norm))) {
+    return true;
+  }
+
+  // Expense write command: "आज खतावर 5 हजार रुपये खर्च झाले", "आज 5 हजार रुपयांचे खत घेतले", "spent 5000 on fertilizer"
+  if (
+    hasAnyNumber &&
+    /(खर्च\s*(झाले|झाला|झाली|करा|नोंदवा)|घेतले|घेतली|घेतला|आणले|आणली|भरले|भरली|खरेदी\s*(केले|केली|केला)|bought|purchased|spent\s+|add\s+expense|record\s+expense)/i.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 module.exports = {
   extractVoiceTransaction,
+  isActionCommand,
+  detectLanguageFromText,
   normalizeDevanagariDigits,
   transliterateDevanagari,
 };

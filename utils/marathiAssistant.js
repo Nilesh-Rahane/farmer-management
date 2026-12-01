@@ -5,6 +5,17 @@ const CropExpense = require('../models/CropExpense');
 const CropSale = require('../models/CropSale');
 const Crop = require('../models/Crop');
 const { getFarmerWeatherContext, formatWeatherExplanationMarathi } = require('./weatherService');
+const {
+  getConnectedFarmerWorkers,
+  getCropExpenses,
+  getCropSalesAndIncome,
+  getWorkerWagesAndDues,
+  getMonthlyFinancialComparison,
+  getDailyFarmSummary,
+  getCropDoctorHistory,
+  getRegisteredCrops,
+} = require('./assistantTools');
+const { detectLanguageFromText, normalizeDevanagariDigits } = require('./voiceManagerAi');
 
 /**
  * Format currency in Indian Numbering System (e.g. ₹1,25,000)
@@ -14,9 +25,6 @@ function formatCurrency(amount) {
   return '₹' + num.toLocaleString('en-IN');
 }
 
-/**
- * Category names mapping to Marathi
- */
 const CATEGORY_MAP = {
   seeds: 'बियाणे',
   fertilizers: 'रासायनिक व सेंद्रिय खते',
@@ -30,9 +38,37 @@ const CATEGORY_MAP = {
   worker_wages: 'मजुरांची हजेरी मजुरी',
 };
 
-/**
- * Extensive crop aliases (Marathi Devanagari, English, and phonetic transliterations)
- */
+const CATEGORY_MAP_EN = {
+  seeds: 'Seeds',
+  fertilizers: 'Fertilizers',
+  pesticides: 'Pesticides & Spraying',
+  irrigation: 'Irrigation & Water',
+  fuel: 'Fuel & Diesel',
+  machinery: 'Machinery & Tractor',
+  labor_misc: 'Misc. Labor',
+  transport: 'Transport & Freight',
+  other: 'Other Expenses',
+  worker_wages: 'Worker Wages',
+};
+
+const PERIOD_LABELS_MR = {
+  today: 'आजचा',
+  yesterday: 'कालचा',
+  this_month: 'या महिन्यातील',
+  last_month: 'मागील महिन्यातील',
+  this_year: 'या वर्षातील',
+  all: 'एकूण',
+};
+
+const PERIOD_LABELS_EN = {
+  today: "today's",
+  yesterday: "yesterday's",
+  this_month: 'this month',
+  last_month: 'last month',
+  this_year: 'this year',
+  all: 'overall',
+};
+
 const CROP_ALIASES = {
   'कापूस': ['कापूस', 'कपाशी', 'कापसाचा', 'कापसावर', 'कापसाचे', 'कापसाची', 'cotton', 'kapus', 'kapas', 'kapsacha'],
   'सोयाबीन': ['सोयाबीन', 'सोया', 'सोयाबीनचा', 'सोयाबीनचे', 'सोयाबीनची', 'soybean', 'soya', 'soyabean', 'soyabeanache'],
@@ -40,7 +76,7 @@ const CROP_ALIASES = {
   'ऊस': ['ऊस', 'उसाचा', 'उसाचे', 'उसाची', 'उसावर', 'sugarcane', 'us', 'oosa', 'usacha'],
   'गहू': ['गहू', 'गव्हाचा', 'गव्हाचे', 'गव्हाची', 'wheat', 'gahu', 'gehu', 'gavhacha'],
   'मका': ['मका', 'मक्याचा', 'मक्याचे', 'मक्याची', 'maize', 'corn', 'maka', 'makyacha'],
-  'हरभरा': ['हरभरा', 'चना', 'हरभऱ्याचा', 'हरभऱ्याचे', 'gram', 'harbhara', 'chana'],
+  'हरभरा': ['हरभरा', 'चना', 'हरभऱ्याचा', 'हरभऱ्याचे', 'gram', 'chickpea', 'harbhara', 'chana'],
   'टोमॅटो': ['टोमॅटो', 'टोमॅटोचा', 'टोमॅटोचे', 'tomato', 'tamatar'],
   'डाळिंब': ['डाळिंब', 'डाळिंबाचा', 'डाळिंबाचे', 'pomegranate', 'dalimb'],
   'द्राक्षे': ['द्राक्षे', 'द्राक्ष', 'द्राक्षांचा', 'grapes', 'draksh'],
@@ -50,187 +86,149 @@ const CROP_ALIASES = {
   'ज्वारी': ['ज्वारी', 'ज्वारीचा', 'ज्वारीचे', 'jowar', 'jwari'],
 };
 
-/**
- * Category aliases for flexible expense query matching
- */
 const CATEGORY_ALIASES = {
   fertilizers: [
-    'खत', 'खते', 'खतांचा', 'खतांवर', 'खताचे', 'खतांची', 'युरिया', 'डीएपी', 'खतपाणी', 'सेंद्रिय', 'रासायनिक',
-    'fertilizer', 'fertilizers', 'khat', 'kht'
+    'खत', 'खते', 'खतांचा', 'खतांवर', 'खतावर', 'खताचे', 'खतांची', 'युरिया', 'डीएपी', 'खतपाणी', 'सेंद्रिय', 'रासायनिक',
+    'fertilizer', 'fertilizers', 'urea', 'dap', 'khat', 'kht',
   ],
   seeds: [
     'बियाणे', 'बियाण्यांचा', 'बियाण्यांचे', 'बियाण्यावर', 'बी-बियाणे', 'बी', 'बियाण', 'बियाण्या',
-    'seed', 'seeds', 'biyane', 'beej'
+    'seed', 'seeds', 'biyane', 'beej',
   ],
   pesticides: [
-    'औषध', 'औषधे', 'औषधांचा', 'औषधांवर', 'फवारणी', 'कीटकनाशक', 'कीटकनाशके', 'कीटकनाशकांचा', 'कीड', 'बुरशीनाशक',
-    'pesticide', 'pesticides', 'spray', 'aushadh', 'favarni'
+    'औषध', 'औषधे', 'औषधांचा', 'औषधांवर', 'औषधावर', 'कीटकनाशक', 'कीटकनाशके', 'कीटकनाशकांचा', 'बुरशीनाशक',
+    'pesticide', 'pesticides', 'insecticide', 'aushadh',
   ],
   fuel: [
-    'डिझेल', 'डिझेलचा', 'डिझेलचे', 'पेट्रोल', 'इंधन', 'तेल',
-    'fuel', 'diesel', 'petrol', 'indhan'
+    'डिझेल', 'डिझेलचा', 'डिझेलवर', 'डिझेलचे', 'पेट्रोल', 'इंधन', 'तेल',
+    'fuel', 'diesel', 'petrol', 'indhan',
   ],
   machinery: [
-    'ट्रॅक्टर', 'ट्रॅक्टरचा', 'ट्रॅक्टरचे', 'नांगरणी', 'रोटाव्हेटर', 'मशिनरी', 'अवजारे', 'यंत्रे', 'भाडे',
-    'machinery', 'tractor', 'yantra', 'rotavator', 'nangarni'
+    'ट्रॅक्टर', 'ट्रॅक्टरचा', 'ट्रॅक्टरवर', 'ट्रॅक्टरचे', 'नांगरणी', 'रोटाव्हेटर', 'मशिनरी', 'अवजारे', 'यंत्रे',
+    'machinery', 'tractor', 'yantra', 'rotavator', 'nangarni',
   ],
   irrigation: [
     'पाणी', 'पाण्याचा', 'पाण्याचे', 'सिंचन', 'ठिबक', 'तुषार', 'विहीर', 'मोटर', 'लाइट बिल', 'वीज बिल',
-    'irrigation', 'water', 'drip', 'pani', 'light bill', 'electricity'
+    'irrigation', 'water', 'drip', 'pani', 'electricity',
   ],
   transport: [
-    'वाहतूक', 'वाहतुकीचा', 'वाहतुकीचे', 'गाडीभाडे', 'हमाली', 'टेंपो', 'भाडे',
-    'transport', 'hamali', 'tempo', 'vahtuk'
+    'वाहतूक', 'वाहतुकीचा', 'वाहतुकीचे', 'गाडीभाडे', 'हमाली', 'टेंपो',
+    'transport', 'hamali', 'tempo', 'freight', 'vahtuk',
   ],
   labor_misc: [
     'निंदणी', 'खुरपणी', 'छाटणी', 'तोडणी', 'इतर काम', 'श्रम',
-    'labor', 'weeding', 'khurpani', 'todani'
-  ]
+    'weeding', 'khurpani', 'todani',
+  ],
 };
 
-/**
- * Normalized text cleaner for flexible phrasing comparison
- */
 function normalizeQuery(text) {
   if (!text) return '';
-  return text
+  return normalizeDevanagariDigits(String(text))
     .toLowerCase()
     .replace(/[?!,.:;"'(){}[\]\-–—/\\@#$%^&*+=<>~`]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
+function detectDatePeriod(normalizedQuery) {
+  const q = normalizedQuery || '';
+  if (/(मागील\s*महिन|मागच्या\s*महिन|गेल्या\s*महिन|last\s*month|previous\s*month)/i.test(q)) {
+    return 'last_month';
+  }
+  if (/(या\s*महिन|ह्या\s*महिन|हा\s*महिना|चालू\s*महिन|this\s*month|current\s*month)/i.test(q)) {
+    return 'this_month';
+  }
+  if (/(या\s*वर्षा|ह्या\s*वर्षी|चालू\s*वर्ष|this\s*year|current\s*year)/i.test(q)) {
+    return 'this_year';
+  }
+  if (/(कालचा|कालची|कालचे|काल\b|yesterday)/i.test(q)) {
+    return 'yesterday';
+  }
+  if (/(आजचा|आजची|आजचे|आज\b|today)/i.test(q)) {
+    return 'today';
+  }
+  return null;
+}
+
 /**
- * Fetch complete live financial context for a farmer from MongoDB
- * NEVER INVENT FINANCIAL DATA - ONLY LIVE AGGREGATED DB RECORDS!
+ * Fetch complete live financial context for a farmer from MongoDB.
  */
 async function getFarmerDatabaseContext(farmerId) {
-  // 1. Sales / Revenue Aggregation
-  const salesAgg = await CropSale.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: null,
-        totalRevenue: { $sum: '$totalRevenue' },
-        totalReceived: { $sum: '$amountReceived' },
-        totalSalesCount: { $sum: 1 },
-      },
-    },
-  ]);
+  const [salesAgg, cropSales, expensesAgg, categoryExpenses, cropExpenses, attendanceAgg, paymentsAgg, connectedWorkers, activeCrops] =
+    await Promise.all([
+      CropSale.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: null, totalRevenue: { $sum: '$totalRevenue' }, totalReceived: { $sum: '$amountReceived' }, totalSalesCount: { $sum: 1 } } },
+      ]),
+      CropSale.aggregate([
+        { $match: { farmer: farmerId } },
+        {
+          $group: {
+            _id: '$cropName',
+            totalRevenue: { $sum: '$totalRevenue' },
+            totalReceived: { $sum: '$amountReceived' },
+            totalQuantity: { $sum: '$quantity' },
+            unit: { $first: '$unit' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { totalRevenue: -1 } },
+      ]),
+      CropExpense.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: null, totalAmount: { $sum: '$amount' }, count: { $sum: 1 } } },
+      ]),
+      CropExpense.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: '$category', total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        { $sort: { total: -1 } },
+      ]),
+      CropExpense.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: '$cropName', total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        { $sort: { total: -1 } },
+      ]),
+      Attendance.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: null, totalWagesEarned: { $sum: '$dailyWage' }, totalDaysWorked: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 0, 1] } } } },
+      ]),
+      Payment.aggregate([
+        { $match: { farmer: farmerId } },
+        { $group: { _id: null, totalPaid: { $sum: '$amount' }, count: { $sum: 1 } } },
+      ]),
+      getConnectedFarmerWorkers(farmerId),
+      Crop.find({ farmer: farmerId }).sort({ areaAcres: -1 }).lean(),
+    ]);
+
   const totalRevenue = salesAgg[0]?.totalRevenue || 0;
   const totalReceived = salesAgg[0]?.totalReceived || 0;
   const pendingFromBuyers = Math.max(0, totalRevenue - totalReceived);
-
-  // Crop-wise sales breakdown
-  const cropSales = await CropSale.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: '$cropName',
-        totalRevenue: { $sum: '$totalRevenue' },
-        totalReceived: { $sum: '$amountReceived' },
-        totalQuantity: { $sum: '$quantity' },
-        unit: { $first: '$unit' },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { totalRevenue: -1 } },
-  ]);
-
-  // 2. Crop Expenses Aggregation
-  const expensesAgg = await CropExpense.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: null,
-        totalAmount: { $sum: '$amount' },
-        count: { $sum: 1 },
-      },
-    },
-  ]);
   const totalCropExpenses = expensesAgg[0]?.totalAmount || 0;
-
-  // Category breakdown
-  const categoryExpenses = await CropExpense.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: '$category',
-        total: { $sum: '$amount' },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { total: -1 } },
-  ]);
-
-  // Crop-wise expenses
-  const cropExpenses = await CropExpense.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: '$cropName',
-        total: { $sum: '$amount' },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { total: -1 } },
-  ]);
-
-  // 3. Worker Attendance & Wages Incurred
-  const attendanceAgg = await Attendance.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: null,
-        totalWagesEarned: { $sum: '$dailyWage' },
-        totalDaysWorked: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 0, 1] } },
-      },
-    },
-  ]);
   const totalWagesIncurred = attendanceAgg[0]?.totalWagesEarned || 0;
   const totalDaysWorked = attendanceAgg[0]?.totalDaysWorked || 0;
-
-  // 4. Worker Payments Actually Paid
-  const paymentsAgg = await Payment.aggregate([
-    { $match: { farmer: farmerId } },
-    {
-      $group: {
-        _id: null,
-        totalPaid: { $sum: '$amount' },
-        count: { $sum: 1 },
-      },
-    },
-  ]);
   const totalWagesPaid = paymentsAgg[0]?.totalPaid || 0;
   const pendingWorkerDues = Math.max(0, totalWagesIncurred - totalWagesPaid);
 
-  // 5. Worker-wise breakdown for all registered workers of this farmer
-  const workers = await User.find({ farmerId, role: 'worker' }).lean();
   const workerBalances = await Promise.all(
-    workers.map(async (worker) => {
-      const attData = await Attendance.aggregate([
-        { $match: { worker: worker._id, farmer: farmerId } },
-        {
-          $group: {
-            _id: null,
-            totalEarned: { $sum: '$dailyWage' },
-            daysWorked: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 0, 1] } },
+    connectedWorkers.map(async (worker) => {
+      const [attData, payData] = await Promise.all([
+        Attendance.aggregate([
+          { $match: { worker: worker._id, farmer: farmerId } },
+          {
+            $group: {
+              _id: null,
+              totalEarned: { $sum: '$dailyWage' },
+              daysWorked: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 0, 1] } },
+            },
           },
-        },
-      ]);
-      const payData = await Payment.aggregate([
-        { $match: { worker: worker._id, farmer: farmerId } },
-        {
-          $group: {
-            _id: null,
-            totalPaid: { $sum: '$amount' },
-            lastDate: { $max: '$date' },
-          },
-        },
+        ]),
+        Payment.aggregate([
+          { $match: { worker: worker._id, farmer: farmerId } },
+          { $group: { _id: null, totalPaid: { $sum: '$amount' }, lastDate: { $max: '$date' } } },
+        ]),
       ]);
       const earned = attData[0]?.totalEarned || 0;
       const paid = payData[0]?.totalPaid || 0;
-      const pending = earned - paid;
       return {
         id: worker._id,
         name: worker.name,
@@ -240,18 +238,13 @@ async function getFarmerDatabaseContext(farmerId) {
         daysWorked: attData[0]?.daysWorked || 0,
         totalEarned: earned,
         totalPaid: paid,
-        pendingWages: pending,
+        pendingWages: earned - paid,
         lastPaymentDate: payData[0]?.lastDate || null,
       };
     })
   );
 
   const workersWithPending = workerBalances.filter((w) => w.pendingWages > 0);
-
-  // 6. Registered Crops
-  const activeCrops = await Crop.find({ farmer: farmerId }).sort({ acreage: -1 }).lean();
-
-  // 7. Overall Financial Standing
   const totalOperationalExpenses = totalCropExpenses + totalWagesIncurred;
   const netProfitLoss = totalRevenue - totalOperationalExpenses;
   const profitMargin = totalRevenue > 0 ? ((netProfitLoss / totalRevenue) * 100).toFixed(1) : 0;
@@ -278,60 +271,87 @@ async function getFarmerDatabaseContext(farmerId) {
 }
 
 /**
- * Intelligent Rule-Based Intent Detector Supporting Flexible Natural Phrasings
+ * Intent Detector with period filters and multi-turn conversation follow-up resolution.
  */
-function detectIntent(rawQuery, context) {
+function detectIntent(rawQuery, context, previousContext = null) {
   const q = normalizeQuery(rawQuery);
+  const explicitPeriod = detectDatePeriod(q);
+  const isFollowUpPhrase =
+    /(त्यामध्ये|त्यापैकी|त्यात|यातील|त्यावर|त्याचा|त्याची|त्यांचे|आणि त्या|out of that|in that|of those|among them|and on|how about|what about)/i.test(
+      q
+    );
 
-  // 1. Check for Greeting or Help
+  // 0. Daily Farm Summary / Daily Report ("माझा आजचा शेती Report सांग")
+  if (
+    /(आजचा\s*(शेती|शेत|दैनिक|एकूण)?\s*(रिपोर्ट|अहवाल|सारांश|report|summary)|दैनिक\s*(रिपोर्ट|अहवाल|report)|daily\s*(farm\s*)?(report|summary))/i.test(
+      q
+    ) ||
+    ((q.includes('report') || q.includes('अहवाल') || q.includes('रिपोर्ट')) && (q.includes('आज') || q.includes('शेती') || q.includes('daily')))
+  ) {
+    return { type: 'daily_summary', period: 'today' };
+  }
+
+  // 0.25 Monthly Financial Comparison
+  if (/(तुलना|मागील महिन्यापेक्षा|मागच्या महिन्यापेक्षा|compare|comparison|month over month|vs last month)/i.test(q)) {
+    return { type: 'monthly_comparison' };
+  }
+
+  // 0.5 Crop Doctor History / Disease Diagnosis query
+  if (
+    /(पीक\s*डॉक्टर|रोग\s*निदान|निदान\s*इतिहास|मागील\s*निदान|crop\s*doctor|diagnosis\s*history|past\s*diagnos|leaf\s*disease\s*history)/i.test(
+      q
+    )
+  ) {
+    return { type: 'crop_doctor' };
+  }
+
+  // 1. Greeting or Help
   const greetingKeywords = [
-    'नमस्कार', 'राम राम', 'हॅलो', 'हाय', 'शंभू', 'गणेश', 'जय', 'मदत', 'काय विचारू', 'पर्याय', 'मदतनीस', 'धन्यवाद', 'थँक्यू', 'आभार',
-    'namaskar', 'ram ram', 'hello', 'hi', 'help', 'madat', 'thanks', 'dhanyawad'
+    'नमस्कार', 'राम राम', 'हॅलो', 'हाय', 'मदत', 'काय विचारू', 'पर्याय', 'मदतनीस', 'धन्यवाद', 'थँक्यू', 'आभार',
+    'namaskar', 'ram ram', 'hello', 'hi', 'help', 'madat', 'thanks', 'thank you', 'dhanyawad',
   ];
-  if (greetingKeywords.some((k) => q.includes(k)) && q.split(' ').length <= 4 && !q.includes('खर्च') && !q.includes('मजुरी') && !q.includes('उत्पन्न')) {
+  if (
+    greetingKeywords.some((k) => q.includes(k)) &&
+    q.split(' ').length <= 4 &&
+    !q.includes('खर्च') &&
+    !q.includes('मजुरी') &&
+    !q.includes('उत्पन्न') &&
+    !q.includes('expense')
+  ) {
     return { type: 'greeting' };
   }
 
-  // 1.5 Check for Weather / Meteorological / Spraying advice queries
+  // 1.5 Weather Queries
   const weatherTerms = [
     'हवामान', 'अंदाज', 'पाऊस', 'पावसाची', 'पावसाचा', 'पावसाबद्दल', 'पावसाचे', 'पाऊस पडणार',
     'तापमान', 'उष्णता', 'थंडी', 'ऊन', 'आर्द्रता', 'दमट', 'ओलावा', 'वाऱ्याचा', 'वारा', 'वादळ',
     'फवारणी', 'फवारू', 'फवारावे', 'औषध फवारणी', 'वातावरण', 'हवामानाचा',
-    'weather', 'forecast', 'rain', 'temperature', 'humidity', 'wind', 'spray', 'spraying'
+    'weather', 'forecast', 'rain', 'temperature', 'humidity', 'wind', 'spray', 'spraying',
   ];
-  const isFinancialExpenseQuery = q.includes('खर्च') || q.includes('बिल') || q.includes('रुपये गेले') || q.includes('पैसे गेले') || q.includes('विक्री') || q.includes('मजुरी') || q.includes('ताळेबंद') || q.includes('बाकी');
+  const isFinancialExpenseQuery =
+    q.includes('खर्च') || q.includes('बिल') || q.includes('रुपये गेले') || q.includes('पैसे गेले') ||
+    q.includes('विक्री') || q.includes('मजुरी') || q.includes('ताळेबंद') || q.includes('बाकी') ||
+    q.includes('expense') || q.includes('sale') || q.includes('wage');
 
-  const hasWeatherTerm = weatherTerms.some((term) => q.includes(term));
-  if (hasWeatherTerm && !isFinancialExpenseQuery) {
+  if (weatherTerms.some((term) => q.includes(term)) && !isFinancialExpenseQuery) {
     let subIntent = 'general';
-    if (q.includes('फवारणी') || q.includes('फवारू') || q.includes('फवारावे') || q.includes('spray')) {
-      subIntent = 'spray';
-    } else if (q.includes('उद्या') || q.includes('उद्याचे') || q.includes('उद्याचा') || q.includes('tomorrow')) {
-      subIntent = 'tomorrow';
-    } else if (q.includes('पाऊस') || q.includes('पावसाची') || q.includes('पावसाचा') || q.includes('rain')) {
-      subIntent = 'rain';
-    } else if (q.includes('तापमान') || q.includes('उष्णता') || q.includes('थंडी') || q.includes('ऊन') || q.includes('temperature') || q.includes('heat') || q.includes('cold')) {
-      subIntent = 'temperature';
-    } else if (q.includes('पिक') || q.includes('पिकावर') || q.includes('पिकासाठी') || q.includes('crop')) {
-      subIntent = 'crops';
-    }
-    return {
-      type: 'weather',
-      subIntent,
-    };
+    if (q.includes('फवारणी') || q.includes('फवारू') || q.includes('फवारावे') || q.includes('spray')) subIntent = 'spray';
+    else if (q.includes('उद्या') || q.includes('उद्याचे') || q.includes('उद्याचा') || q.includes('tomorrow')) subIntent = 'tomorrow';
+    else if (q.includes('पाऊस') || q.includes('पावसाची') || q.includes('पावसाचा') || q.includes('rain')) subIntent = 'rain';
+    else if (q.includes('तापमान') || q.includes('उष्णता') || q.includes('थंडी') || q.includes('ऊन') || q.includes('temperature')) subIntent = 'temperature';
+    else if (q.includes('पिक') || q.includes('पिकावर') || q.includes('पिकासाठी') || q.includes('crop')) subIntent = 'crops';
+    return { type: 'weather', subIntent };
   }
 
-  // 2. Extract Worker Entity (Flexible matching on first name, last name, or full name)
+  // 2. Worker Entity
   let matchedWorker = null;
   if (context.workerBalances && context.workerBalances.length > 0) {
     for (const w of context.workerBalances) {
-      const fullName = w.name.toLowerCase();
-      const parts = fullName.split(' ');
+      const parts = w.name.toLowerCase().split(' ');
       for (const part of parts) {
         if (part.length >= 3) {
-          // Check if query contains worker's name stem (e.g., 'प्रणव', 'प्रणवला', 'pranav', 'pranavla')
           const cleanPart = part.replace(/[^\w\u0900-\u097F]/g, '');
-          if (q.includes(cleanPart)) {
+          if (cleanPart && q.includes(cleanPart)) {
             matchedWorker = w;
             break;
           }
@@ -341,11 +361,9 @@ function detectIntent(rawQuery, context) {
     }
   }
 
-  // 3. Extract Crop Entity (Matches against database crops and standard alias map)
+  // 3. Crop Entity
   let matchedCropName = null;
   let matchedCropDisplay = null;
-
-  // Check alias dictionary
   for (const [cropDisplay, aliases] of Object.entries(CROP_ALIASES)) {
     for (const alias of aliases) {
       if (q.includes(alias.toLowerCase())) {
@@ -356,25 +374,17 @@ function detectIntent(rawQuery, context) {
     }
     if (matchedCropName) break;
   }
-
-  // Also check database crops if not found in dictionary
   if (!matchedCropName && context.activeCrops) {
     for (const c of context.activeCrops) {
-      const cName = c.cropName.toLowerCase();
-      if (q.includes(cName)) {
+      if (c.cropName && q.includes(c.cropName.toLowerCase())) {
         matchedCropName = c.cropName;
         matchedCropDisplay = c.cropName;
         break;
       }
     }
   }
-
-  // Also check crop expenses and sales names from database
   if (!matchedCropName) {
-    const allDBCropNames = [
-      ...context.cropExpenses.map((e) => e._id),
-      ...context.cropSales.map((s) => s._id),
-    ];
+    const allDBCropNames = [...context.cropExpenses.map((e) => e._id), ...context.cropSales.map((s) => s._id)];
     for (const dbName of allDBCropNames) {
       if (dbName && q.includes(dbName.toLowerCase())) {
         matchedCropName = dbName;
@@ -384,7 +394,7 @@ function detectIntent(rawQuery, context) {
     }
   }
 
-  // 4. Extract Category Entity (for expenses)
+  // 4. Category Entity
   let matchedCategory = null;
   for (const [catKey, aliases] of Object.entries(CATEGORY_ALIASES)) {
     for (const alias of aliases) {
@@ -396,218 +406,251 @@ function detectIntent(rawQuery, context) {
     if (matchedCategory) break;
   }
 
-  // 5. Calculate Intent Match Scores for Flexible Phrasings
-
-  // Score A: Worker Wages & Labor Dues
+  // 5. Intent Scores
   let workerScore = 0;
   const workerTerms = [
     'मजुरी', 'मजूर', 'मजुरांचे', 'मजुरांना', 'मजुराला', 'कामगार', 'कामगारांचे', 'कामगारांना', 'कामगाराला',
-    'हजेरी', 'हजेरीचे', 'रोजंदारी', 'रोज', 'वेतन', 'पगार', 'पगाराचे', 'बाकी', 'देणे', 'देणी', 'राहिले',
-    'द्यायचे', 'द्यायचेत', 'द्यायचे बाकी', 'पैसे बाकी', 'रुपये बाकी', 'शिल्लक मजुरी', 'कोणाचे पैसे', 'कोणाचे बाकी',
-    'majuri', 'majur', 'kamgar', 'hajeri', 'pagar', 'baki', 'dene', 'rahile', 'dyayche', 'worker', 'wage', 'salary'
+    'हजेरी', 'हजेरीचे', 'रोजंदारी', 'वेतन', 'पगार', 'पगाराचे', 'बाकी', 'देणे', 'देणी', 'राहिले',
+    'द्यायचे', 'पैसे बाकी', 'रुपये बाकी', 'शिल्लक मजुरी',
+    'majuri', 'majur', 'kamgar', 'hajeri', 'pagar', 'baki', 'worker', 'workers', 'wage', 'wages', 'salary', 'attendance', 'payment history',
   ];
-  workerTerms.forEach((term) => {
-    if (q.includes(term)) workerScore += 2;
-  });
-  if (q.includes('पैसे बाकी') || q.includes('देणे राहिले') || q.includes('द्यायचे राहिले') || q.includes('बाकी मजुरी')) {
-    workerScore += 4;
-  }
-  if (matchedWorker) workerScore += 5; // Strongly boost worker intent if a worker's name is found
+  workerTerms.forEach((term) => { if (q.includes(term)) workerScore += 2; });
+  if (q.includes('पैसे बाकी') || q.includes('देणे राहिले') || q.includes('बाकी मजुरी') || q.includes('pending wage') || q.includes('pending salary')) workerScore += 4;
+  if (matchedWorker) workerScore += 5;
 
-  // Score B: Crop Expenses & Inputs
   let expenseScore = 0;
   const expenseTerms = [
     'खर्च', 'खर्चाचा', 'खर्चाचे', 'खर्चाची', 'खर्चामध्ये', 'खर्चाबाबत', 'खर्चिले', 'लागले', 'गेले',
-    'रुपये गेले', 'पैसे गेले', 'निविष्ठा', 'भांडवल', 'गुंतवणूक', 'बिल', 'देयक', 'किती गेले', 'किती लागले',
-    'kharch', 'kharcha', 'kharche', 'kharchi', 'lagle', 'gele', 'expense', 'expenses', 'cost', 'spending'
+    'रुपये गेले', 'पैसे गेले', 'निविष्ठा', 'भांडवल', 'बिल', 'किती गेले', 'किती लागले',
+    'kharch', 'kharcha', 'expense', 'expenses', 'cost', 'spending', 'spent',
   ];
-  expenseTerms.forEach((term) => {
-    if (q.includes(term)) expenseScore += 2;
-  });
-  if (matchedCategory) expenseScore += 4; // Strongly boost expense if specific category found
-  // Score C: Income & Harvest Sales
+  expenseTerms.forEach((term) => { if (q.includes(term)) expenseScore += 2; });
+  if (matchedCategory) expenseScore += 4;
+
   let incomeScore = 0;
   const incomeTerms = [
-    'विक्री', 'विक्रीचे', 'विक्रीतून', 'विकले', 'विकला', 'विकली', 'विकलेत', 'विकलाय', 'उत्पन्न',
-    'उत्पन्नाचा', 'उत्पन्नाचे', 'उत्पन्नातून', 'शेतमाल', 'माल', 'माल विकला', 'मालाचे', 'पैसे आले',
-    'रुपये आले', 'मिळाले', 'कमाई', 'आवक', 'जमा', 'भाव', 'बाजारभाव', 'दर', 'मंडी', 'व्यापारी',
-    'व्यापाऱ्याकडून', 'व्यापाऱ्याने', 'आडत्या', 'पट्टी',
-    'vikri', 'vikla', 'vikli', 'vikle', 'utpanna', 'shetmal', 'paise ale', 'milale', 'bhav', 'mandi', 'income', 'sale', 'sales', 'revenue'
+    'विक्री', 'विक्रीचे', 'विक्रीतून', 'विकले', 'विकला', 'विकली', 'उत्पन्न', 'उत्पन्नाचा', 'उत्पन्नाचे',
+    'शेतमाल', 'माल विकला', 'पैसे आले', 'रुपये आले', 'मिळाले', 'कमाई', 'आवक', 'जमा', 'मंडी',
+    'vikri', 'utpanna', 'income', 'sale', 'sales', 'revenue',
   ];
-  incomeTerms.forEach((term) => {
-    if (q.includes(term)) incomeScore += 2;
-  })
-  if (
-    q.includes('पैसे आले') ||
-    q.includes('रुपये आले') ||
-    q.includes('पैसे मिळाले') ||
-    q.includes('विकून किती') ||
-    q.includes('विकून आले') ||
-    (q.includes('पैसे') && (q.includes('आले') || q.includes('मिळाले') || q.includes('जमा') || q.includes('आवक') || q.includes('किती आले')))
-  ) {
-    incomeScore += 5;
-  }
-  // Score D: Budget, Net Profit/Loss, Financial Balance
+  incomeTerms.forEach((term) => { if (q.includes(term)) incomeScore += 2; });
+  if (q.includes('पैसे आले') || q.includes('रुपये आले') || q.includes('पैसे मिळाले') || q.includes('विकून किती')) incomeScore += 5;
+
   let budgetScore = 0;
   const budgetTerms = [
-    'ताळेबंद', 'ताळेबंदाचा', 'ताळेबंदाचे', 'हिशोब', 'हिशोबाचा', 'शिल्लक', 'उरले', 'उरली', 'हातात',
-    'हातात किती', 'लेखाजोखा', 'अंदाजपत्रक', 'बजेट', 'नफा', 'नफ्याचा', 'नफ्यात', 'फायदा', 'फायद्यात',
-    'तोटा', 'तोट्यात', 'नुकसान', 'परवडली', 'परवडले', 'शेती कशी चालू', 'परिस्थिती', 'आर्थिक', 'तुलना',
-    'taleband', 'shillak', 'urle', 'andajpatrak', 'budget', 'nafa', 'fayda', 'tota', 'parvadli', 'profit', 'loss', 'balance'
+    'ताळेबंद', 'हिशोब', 'शिल्लक', 'उरले', 'बजेट', 'नफा', 'फायदा', 'तोटा', 'नुकसान', 'परवडली', 'आर्थिक',
+    'budget', 'profit', 'loss', 'net profit', 'balance', 'financial summary',
   ];
-  budgetTerms.forEach((term) => {
-    if (q.includes(term)) budgetScore += 2;
-  });
+  budgetTerms.forEach((term) => { if (q.includes(term)) budgetScore += 2; });
 
-  // 6. Contextual Decision Matrix
+  // Apply conversation context for follow-ups (e.g., "त्यामध्ये खतावर किती खर्च झाला?")
+  const effectivePeriod =
+    explicitPeriod ||
+    ((isFollowUpPhrase || (matchedCategory && !explicitPeriod)) && previousContext?.period ? previousContext.period : 'all');
 
-  // Case A: Specific Worker is addressed
-  if (matchedWorker) {
+  if (matchedWorker || (!matchedCategory && !matchedCropName && workerScore >= Math.max(expenseScore, incomeScore, budgetScore) && workerScore > 0)) {
     return {
       type: 'worker_wages',
       worker: matchedWorker,
-      workerName: matchedWorker.name,
+      workerName: matchedWorker?.name || previousContext?.workerName || null,
+      period: effectivePeriod,
+      askAttendance: /(हजेरी|attendance|present|absent|काम केले)/i.test(q),
+      askPayments: /(पेमेंट|दिली|दिला|history|इतिहास|दिलेली|payments)/i.test(q),
     };
   }
 
-  // Case B: Specific Crop is addressed
   if (matchedCropName) {
     if (incomeScore > expenseScore) {
-      // User is asking specifically about crop income/sale
-      return {
-        type: 'income_sales',
-        cropName: matchedCropName,
-        cropDisplayName: matchedCropDisplay,
-      };
-    } else if (expenseScore > incomeScore) {
-      // User is asking specifically about crop expense
-      return {
-        type: 'crop_expense',
-        cropName: matchedCropName,
-        cropDisplayName: matchedCropDisplay,
-        category: matchedCategory,
-      };
-    } else {
-      // User asked about the crop in general -> Provide complete 360° crop ledger
-      return {
-        type: 'crop_360_ledger',
-        cropName: matchedCropName,
-        cropDisplayName: matchedCropDisplay,
-      };
+      return { type: 'income_sales', cropName: matchedCropName, cropDisplayName: matchedCropDisplay, period: effectivePeriod };
     }
+    if (expenseScore > incomeScore || matchedCategory) {
+      return { type: 'crop_expense', cropName: matchedCropName, cropDisplayName: matchedCropDisplay, category: matchedCategory, period: effectivePeriod };
+    }
+    return { type: 'crop_360_ledger', cropName: matchedCropName, cropDisplayName: matchedCropDisplay, period: effectivePeriod };
   }
 
-  // Case C: Determine highest scoring domain for general queries
   const maxScore = Math.max(workerScore, expenseScore, incomeScore, budgetScore);
-
   if (maxScore > 0) {
-    if (maxScore === budgetScore) {
-      return { type: 'budget_summary' };
+    if (maxScore === budgetScore) return { type: 'budget_summary', period: effectivePeriod };
+    if (maxScore === workerScore) return { type: 'worker_wages', period: effectivePeriod };
+    if (maxScore === expenseScore) return { type: 'crop_expense', category: matchedCategory, period: effectivePeriod };
+    if (maxScore === incomeScore) return { type: 'income_sales', period: effectivePeriod };
+  }
+
+  // Pure follow-up inheriting topic + period (e.g. "आणि खतावर?", "in that, seeds?")
+  if (isFollowUpPhrase && previousContext?.topic) {
+    if (previousContext.topic === 'expenses' || matchedCategory) {
+      return { type: 'crop_expense', category: matchedCategory, cropName: previousContext.cropName || null, period: previousContext.period || 'all' };
     }
-    if (maxScore === workerScore) {
-      return { type: 'worker_wages' };
-    }
-    if (maxScore === expenseScore) {
-      return {
-        type: 'crop_expense',
-        category: matchedCategory,
-      };
-    }
-    if (maxScore === incomeScore) {
-      return { type: 'income_sales' };
+    if (previousContext.topic === 'sales') {
+      return { type: 'income_sales', cropName: previousContext.cropName || null, period: previousContext.period || 'all' };
     }
   }
 
-  // Case D: Crop acreage / info check
   if (q.includes('पीक') || q.includes('पिके') || q.includes('क्षेत्र') || q.includes('वाण') || q.includes('हंगाम') || q.includes('crop')) {
     return { type: 'crop_info' };
   }
 
-  // Fallback to overview with helpful guidance
   return { type: 'unknown' };
 }
 
-/**
- * Generate context-aware, non-restrictive suggested question shortcuts
- */
-function generateDynamicShortcuts(context, currentIntent) {
-  const shortcuts = [];
-
+function generateDynamicShortcuts(context, currentIntent, lang = 'mr') {
+  const isEn = lang === 'en';
   if (currentIntent === 'weather') {
-    shortcuts.push('🌧️ आज पाऊस पडणार आहे का?');
-    shortcuts.push('📅 उद्याचे हवामान कसे असेल?');
-    shortcuts.push('🌿 आज फवारणी करावी का?');
-    shortcuts.push('💰 एकूण शेती खर्च किती?');
-    shortcuts.push('👷 मजुरांची बाकी मजुरी');
-    return shortcuts;
+    return isEn
+      ? ['🌧️ Will it rain today?', '📅 Tomorrow forecast', '🌿 Safe to spray today?', '📋 Daily Farm Report', '💰 Total expenses']
+      : ['🌧️ आज पाऊस पडणार आहे का?', '📅 उद्याचे हवामान कसे असेल?', '🌿 आज फवारणी करावी का?', '📋 आजचा शेती Report', '💰 एकूण शेती खर्च किती?'];
   }
-
-  // Top dynamic suggestions based on real database entries
-  if (context.workersWithPending && context.workersWithPending.length > 0) {
-    const topWorker = context.workersWithPending[0];
-    shortcuts.push(`${topWorker.name.split(' ')[0]}चे बाकी पैसे किती?`);
+  const shortcuts = [];
+  if (context.workersWithPending?.length > 0) {
+    const first = context.workersWithPending[0].name.split(' ')[0];
+    shortcuts.push(isEn ? `${first}'s pending wages?` : `${first}चे बाकी पैसे किती?`);
   }
-
-  if (context.activeCrops && context.activeCrops.length > 0) {
+  if (context.activeCrops?.length > 0) {
     const topCrop = context.activeCrops[0].cropName;
-    shortcuts.push(`${topCrop} पिकाचा खर्च व नफा`);
+    shortcuts.push(isEn ? `${topCrop} performance` : `${topCrop} पिकाचा खर्च व नफा`);
   }
-
-  // Standard high-value financial & weather shortcuts
-  shortcuts.push('🌦️ आजचा हवामान अंदाज');
-  if (currentIntent !== 'crop_expense') {
-    shortcuts.push('💰 एकूण शेती खर्च किती?');
-  }
-  if (currentIntent !== 'worker_wages') {
-    shortcuts.push('👷 मजुरांची बाकी मजुरी');
-  }
-  if (currentIntent !== 'income_sales') {
-    shortcuts.push('🌾 शेतमाल विक्री व उत्पन्न');
-  }
-  if (currentIntent !== 'budget_summary') {
-    shortcuts.push('📊 संपूर्ण ताळेबंद व नफा');
-  }
-
+  shortcuts.push(isEn ? '📋 Daily Farm Report' : '📋 माझा आजचा शेती Report सांग');
+  shortcuts.push(isEn ? '💰 This month expenses' : '💰 या महिन्यात माझा खर्च किती झाला?');
+  shortcuts.push(isEn ? '👷 Pending worker dues' : '👷 मजुरांची बाकी मजुरी');
+  shortcuts.push(isEn ? '🌾 Crop sales income' : '🌾 शेतमाल विक्री व उत्पन्न');
   return shortcuts.slice(0, 5);
 }
 
 /**
- * Process any natural language Marathi query and generate database-grounded response
+ * Process natural language Marathi / English query using database-grounded tools.
  */
 async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg5 = {}) {
-  // Gracefully handle either (farmerId, rawQuery, farmerUser, options)
-  // or (farmerId, rawQuery, farmerUser, weatherContext, options)
-  let options = {};
-  let preloadedWeather = null;
-  if (arg4 && arg4.activeLocation) {
-    preloadedWeather = arg4;
-    options = arg5 || {};
-  } else if (arg4 && typeof arg4 === 'object') {
-    options = arg4;
-    preloadedWeather = arg4.weatherContext || null;
+  let options = arg5 && typeof arg5 === 'object' ? { ...arg5 } : {};
+  let preloadedWeather = options.weatherContext || null;
+  if (arg4 && typeof arg4 === 'object') {
+    if (arg4.activeLocation) {
+      preloadedWeather = arg4;
+    } else {
+      options = { ...arg4, ...options };
+      preloadedWeather = options.weatherContext || preloadedWeather;
+    }
   }
 
   const query = (rawQuery || '').trim();
+  const lang = detectLanguageFromText(query, options.lang === 'en' ? 'en' : 'mr');
+  const isEn = lang === 'en';
   const context = await getFarmerDatabaseContext(farmerId);
 
-  const farmerName = farmerUser?.name || 'शेतकरी मित्र';
-  const farmName = farmerUser?.farmName || 'आपले शेत';
+  const farmerName = farmerUser?.name || (isEn ? 'Farmer' : 'शेतकरी मित्र');
+  const farmName = farmerUser?.farmName || (isEn ? 'Your Farm' : 'आपले शेत');
 
-  // Detect intent using multi-keyword and semantic matching
-  const intent = detectIntent(query, context);
+  const intent = detectIntent(query, context, options.previousContext || null);
+  const period = intent.period || 'all';
+  const periodLabel = isEn ? (PERIOD_LABELS_EN[period] || 'overall') : (PERIOD_LABELS_MR[period] || 'एकूण');
 
   let reply = '';
   let speechText = '';
-  const quickReplies = generateDynamicShortcuts(context, intent.type);
-
-  // Friendly non-restrictive tip added to responses
-  const shortcutNotice = `\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे शॉर्टकट आहेत. आपण कोणताही शेतीविषयक प्रश्न आपल्या स्वतःच्या भाषेत टाईप करून किंवा बोलून विचारू शकता.*`;
+  const quickReplies = generateDynamicShortcuts(context, intent.type, lang);
+  let contextMeta = {
+    topic: null,
+    period,
+    cropName: intent.cropName || null,
+    category: intent.category || null,
+    workerName: intent.workerName || null,
+  };
 
   switch (intent.type) {
-    // ----------------------------------------------------
-    // CASE 0: WEATHER FORECAST (हवामान अंदाज व शेती सल्ला)
-    // ----------------------------------------------------
+    case 'daily_summary': {
+      const report = await getDailyFarmSummary(farmerId, { date: options.clientDate });
+      contextMeta.topic = 'daily_summary';
+
+      if (isEn) {
+        reply = `📋 **Daily Farm Report (${report.date}):**\n\n`;
+        reply += `• 🌾 **Today's Sales:** ${formatCurrency(report.sales.totalAmount)} (${report.sales.count} records)\n`;
+        reply += `• 💰 **Today's Expenses:** ${formatCurrency(report.expenses.totalAmount)} (${report.expenses.count} records)\n`;
+        reply += `• 👷 **Today's Attendance:** ${report.attendance.presentCount} present, ${report.attendance.absentCount} absent (${report.attendance.totalMarked} marked)\n`;
+        reply += `• 💵 **Worker Payments:** ${formatCurrency(report.payments.totalAmount)} (${report.payments.count} payments)\n`;
+        if (report.weather?.tempC !== null && report.weather?.tempC !== undefined) {
+          reply += `• 🌦️ **Weather (${report.weather.locationName}):** ${report.weather.tempC}°C, ${report.weather.conditionEn || ''}, Rain chance ${report.weather.rainChancePercent ?? 0}%\n`;
+        }
+        if (report.weather?.activeAlerts?.length > 0) {
+          reply += `• ⚠️ **Weather Alerts:** ${report.weather.activeAlerts.map((a) => a.titleEn || a.titleMr).join('; ')}\n`;
+        }
+        if (report.pendingTasks.pendingAttendanceCorrections > 0) {
+          reply += `• 📌 **Pending Tasks:** ${report.pendingTasks.pendingAttendanceCorrections} attendance correction request(s)\n`;
+        }
+        speechText = `Today's farm report: Sales ${formatCurrency(report.sales.totalAmount)}, expenses ${formatCurrency(report.expenses.totalAmount)}, ${report.attendance.presentCount} workers present, and payments recorded ${formatCurrency(report.payments.totalAmount)}.`;
+      } else {
+        reply = `📋 **दैनिक शेती अहवाल (${report.date}):**\n\n`;
+        reply += `• 🌾 **आजची पीक विक्री:** **${formatCurrency(report.sales.totalAmount)}** (${report.sales.count} नोंदी)\n`;
+        reply += `• 💰 **आजचा शेती खर्च:** **${formatCurrency(report.expenses.totalAmount)}** (${report.expenses.count} नोंदी)\n`;
+        reply += `• 👷 **आजची कामगार हजेरी:** **${report.attendance.presentCount} हजर**, ${report.attendance.absentCount} गैरहजर (एकूण ${report.attendance.totalMarked})\n`;
+        reply += `• 💵 **आज दिलेली मजुरी:** **${formatCurrency(report.payments.totalAmount)}** (${report.payments.count} देयके)\n`;
+        if (report.weather?.tempC !== null && report.weather?.tempC !== undefined) {
+          reply += `• 🌦️ **हवामान (${report.weather.locationName}):** ${report.weather.tempC}°C, ${report.weather.conditionMr || ''}, पाऊस शक्यता ${report.weather.rainChancePercent ?? 0}%\n`;
+        }
+        if (report.weather?.activeAlerts?.length > 0) {
+          reply += `• ⚠️ **हवामान इशारे:** ${report.weather.activeAlerts.map((a) => a.titleMr).join('; ')}\n`;
+        } else {
+          reply += `• ✅ **हवामान इशारे:** सध्या कोणताही गंभीर इशारा नाही.\n`;
+        }
+        if (report.pendingTasks.pendingAttendanceCorrections > 0 || report.pendingTasks.upcomingHarvests.length > 0) {
+          const parts = [];
+          if (report.pendingTasks.pendingAttendanceCorrections > 0) {
+            parts.push(`${report.pendingTasks.pendingAttendanceCorrections} हजेरी दुरुस्ती विनंत्या प्रलंबित`);
+          }
+          if (report.pendingTasks.upcomingHarvests.length > 0) {
+            parts.push(`पीक काढणी नियोजन: ${report.pendingTasks.upcomingHarvests.map((c) => c.cropName).join(', ')}`);
+          }
+          reply += `• 📌 **प्रलंबित कामे:** ${parts.join(' | ')}\n`;
+        }
+        speechText = `आजचा शेती अहवाल: आजची पीक विक्री ${formatCurrency(report.sales.totalAmount)}, खर्च ${formatCurrency(report.expenses.totalAmount)}, ${report.attendance.presentCount} कामगार हजर आणि मजुरी वाटप ${formatCurrency(report.payments.totalAmount)} झाले आहे.`;
+      }
+      break;
+    }
+
+    case 'monthly_comparison': {
+      contextMeta.topic = 'budget';
+      const cmp = await getMonthlyFinancialComparison(farmerId);
+      if (isEn) {
+        reply = `📊 **Monthly Performance Comparison:**\n\n`;
+        reply += `• **This Month:** Revenue ${formatCurrency(cmp.thisMonth.revenue)}, Expenses ${formatCurrency(cmp.thisMonth.totalExpenses)}, Net ${formatCurrency(cmp.thisMonth.netProfitLoss)}\n`;
+        reply += `• **Last Month:** Revenue ${formatCurrency(cmp.lastMonth.revenue)}, Expenses ${formatCurrency(cmp.lastMonth.totalExpenses)}, Net ${formatCurrency(cmp.lastMonth.netProfitLoss)}\n`;
+        speechText = `This month revenue is ${formatCurrency(cmp.thisMonth.revenue)} and expenses are ${formatCurrency(cmp.thisMonth.totalExpenses)}, compared to last month revenue ${formatCurrency(cmp.lastMonth.revenue)} and expenses ${formatCurrency(cmp.lastMonth.totalExpenses)}.`;
+      } else {
+        reply = `📊 **मासिक आर्थिक तुलना (हा महिना वि. मागील महिना):**\n\n`;
+        reply += `• **चालू महिना:** विक्री **${formatCurrency(cmp.thisMonth.revenue)}** | खर्च **${formatCurrency(cmp.thisMonth.totalExpenses)}** | निव्वळ **${formatCurrency(cmp.thisMonth.netProfitLoss)}**\n`;
+        reply += `• **मागील महिना:** विक्री **${formatCurrency(cmp.lastMonth.revenue)}** | खर्च **${formatCurrency(cmp.lastMonth.totalExpenses)}** | निव्वळ **${formatCurrency(cmp.lastMonth.netProfitLoss)}**\n`;
+        speechText = `या महिन्यात उत्पन्न ${formatCurrency(cmp.thisMonth.revenue)} व खर्च ${formatCurrency(cmp.thisMonth.totalExpenses)} आहे, तर मागील महिन्यात उत्पन्न ${formatCurrency(cmp.lastMonth.revenue)} व खर्च ${formatCurrency(cmp.lastMonth.totalExpenses)} होता.`;
+      }
+      break;
+    }
+
+    case 'crop_doctor': {
+      contextMeta.topic = 'crop_doctor';
+      const history = await getCropDoctorHistory(farmerId, { cropName: intent.cropName, limit: 5 });
+      if (history.count > 0) {
+        reply = isEn
+          ? `🩺 **Recorded Crop Doctor Diagnoses (${history.count}):**\n\n`
+          : `🩺 **पीक डॉक्टर मधील मागील निदान नोंदी (${history.count}):**\n\n`;
+        history.diagnoses.forEach((d, idx) => {
+          const dt = d.date ? new Date(d.date).toLocaleDateString(isEn ? 'en-IN' : 'mr-IN') : '';
+          reply += `${idx + 1}. **${d.cropName}** (${dt}) — ${d.possibleIssues || d.symptoms || '-'}\n`;
+        });
+        reply += isEn
+          ? `\n💡 *For new leaf diagnosis, please upload a fresh leaf photo in the Crop Doctor AI tab.*`
+          : `\n💡 *नवीन पानाची तपासणी करण्यासाठी 'Crop Doctor AI' टॅबमधून पानाचा फोटो अपलोड करा.*`;
+        const latest = history.diagnoses[0];
+        speechText = isEn
+          ? `Found ${history.count} saved Crop Doctor record. Latest is for ${latest.cropName}.`
+          : `आपल्या खात्यात ${history.count} पीक निदान नोंदी उपलब्ध आहेत. शेवटचे निदान ${latest.cropName} पिकासाठी आहे.`;
+      } else {
+        reply = isEn
+          ? `🩺 No saved Crop Doctor diagnoses found for your farm yet. Open **Crop Doctor AI** to upload a leaf photo for real AI visual diagnosis.`
+          : `🩺 आपल्या खात्यात अद्याप पीक डॉक्टर निदानाची कोणतीही नोंद नाही. पानावरील रोगाची तपासणी करण्यासाठी **Crop Doctor AI** टॅबमध्ये पानाचा फोटो अपलोड करा.`;
+        speechText = isEn ? 'No saved Crop Doctor diagnoses found.' : 'सध्या कोणतीही पीक निदान नोंद डेटाबेसमध्ये नाही.';
+      }
+      break;
+    }
+
     case 'weather': {
+      contextMeta.topic = 'weather';
       let wContext = preloadedWeather || options?.weatherContext;
       if (!wContext) {
         try {
@@ -623,13 +666,16 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
 
       if (wContext) {
         reply = formatWeatherExplanationMarathi(wContext, intent.subIntent || 'general');
-
-        // Natural speech text for voice synthesis
         const locName = wContext.activeLocation?.displayName || wContext.activeLocation?.name || farmName;
         const cur = wContext.current || {};
         const daily = wContext.daily || {};
         const temp = cur.temperature !== undefined ? `${Math.round(cur.temperature)} अंश सेल्सिअस` : '';
-        const rainProb = cur.precipitationProbability !== undefined ? `${cur.precipitationProbability}%` : (daily.precipitationProbabilityMax?.[0] !== undefined ? `${daily.precipitationProbabilityMax[0]}%` : 'कमी');
+        const rainProb =
+          cur.precipitationProbability !== undefined
+            ? `${cur.precipitationProbability}%`
+            : daily.precipitationProbabilityMax?.[0] !== undefined
+              ? `${daily.precipitationProbabilityMax[0]}%`
+              : 'कमी';
 
         if (intent.subIntent === 'spray') {
           const wind = cur.windSpeed ? `${Math.round(cur.windSpeed)} किमी प्रति तास` : '';
@@ -645,343 +691,246 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
           speechText = `${locName} येथील हवामान अंदाज: सध्या तापमान ${temp} असून पावसाची शक्यता ${rainProb} आहे.`;
         }
       } else {
-        reply = `⚠️ **हवामान अंदाज मिळवण्यात अडचण:**\n\nसध्या आपल्या शेताचे हवामान अपडेट उपलब्ध होऊ शकले नाही. कृपया 'Weather Dashboard' तपासा किंवा इंटरनेट कनेक्शन व जीपीएस लोकेशन तपासून पुन्हा प्रयत्न करा.\n`;
-        speechText = 'सध्या आपल्या शेताचे हवामान अंदाज उपलब्ध होऊ शकले नाही.';
+        reply = isEn
+          ? `⚠️ Could not retrieve live weather data right now. Please check your Weather Dashboard or farm location settings.`
+          : `⚠️ **हवामान अंदाज मिळवण्यात अडचण:**\n\nसध्या आपल्या शेताचे हवामान अपडेट उपलब्ध होऊ शकले नाही. कृपया 'Weather Dashboard' तपासा किंवा शेताचे लोकेशन सेट करून पुन्हा प्रयत्न करा.\n`;
+        speechText = isEn ? 'Live weather data is unavailable right now.' : 'सध्या आपल्या शेताचे हवामान अंदाज उपलब्ध होऊ शकले नाही.';
       }
-
-      reply += shortcutNotice;
       break;
     }
-    // ----------------------------------------------------
-    // CASE 1: 360° CROP FINANCIAL LEDGER (संपूर्ण पीक हिशोब)
-    // ----------------------------------------------------
+
     case 'crop_360_ledger': {
+      contextMeta.topic = 'crop_info';
       const cropName = intent.cropDisplayName || intent.cropName;
-
-      // 1. Fetch live DB expenses for this crop
-      const matchedExpense = context.cropExpenses.find((c) =>
-        c._id.toLowerCase().includes(intent.cropName.toLowerCase())
-      );
-      const expAmount = matchedExpense?.total || 0;
-
-      // Detailed category breakdown from database
-      const specificCategories = await CropExpense.aggregate([
-        { $match: { farmer: farmerId, cropName: new RegExp(intent.cropName, 'i') } },
-        { $group: { _id: '$category', total: { $sum: '$amount' } } },
-        { $sort: { total: -1 } },
+      const [expRes, saleRes] = await Promise.all([
+        getCropExpenses(farmerId, { cropName: intent.cropName, period }),
+        getCropSalesAndIncome(farmerId, { cropName: intent.cropName, period }),
       ]);
-
-      // 2. Fetch live DB sales for this crop
-      const matchedSale = context.cropSales.find((s) =>
-        s._id.toLowerCase().includes(intent.cropName.toLowerCase())
-      );
-      const saleRevenue = matchedSale?.totalRevenue || 0;
-      const saleQty = matchedSale?.totalQuantity || 0;
-      const saleUnit = matchedSale?.unit || '';
-
-      // 3. Registered Crop details from database
-      const registeredCrop = context.activeCrops.find((c) =>
-        c.cropName.toLowerCase().includes(intent.cropName.toLowerCase())
-      );
-
+      const expAmount = expRes.totalExpenseAmount || 0;
+      const saleRevenue = saleRes.totalSalesRevenue || 0;
       const netCropProfit = saleRevenue - expAmount;
 
-      reply = `🌱 **${cropName} – संपूर्ण पीक ताळेबंद व हिशोब:**\n\n`;
-
-      if (registeredCrop) {
-        reply += `📋 **लागवड तपशील:** क्षेत्र: **${registeredCrop.acreage} एकर** | वाण: **${registeredCrop.variety || 'नोंद नाही'}** | हंगाम: **${registeredCrop.season}**\n\n`;
-      }
-
-      reply += `💰 **पिकाचा एकूण खर्च:** **${formatCurrency(expAmount)}**\n`;
-      if (specificCategories.length > 0) {
-        specificCategories.forEach((cat) => {
-          reply += `   ↳ ${CATEGORY_MAP[cat._id] || cat._id}: ${formatCurrency(cat.total)}\n`;
+      if (isEn) {
+        reply = `🌱 **${cropName} (${periodLabel}) Summary:**\n\n• **Expenses:** ${formatCurrency(expAmount)}\n• **Sales Revenue:** ${formatCurrency(saleRevenue)}\n• **Net Balance:** ${formatCurrency(netCropProfit)}`;
+        speechText = `For ${cropName} (${periodLabel}), expenses are ${formatCurrency(expAmount)}, sales are ${formatCurrency(saleRevenue)}, and net balance is ${formatCurrency(netCropProfit)}.`;
+      } else {
+        reply = `🌱 **${cropName} (${periodLabel}) – पीक हिशोब:**\n\n`;
+        reply += `• 💰 **पिकाचा खर्च:** **${formatCurrency(expAmount)}**\n`;
+        expRes.categoryBreakdown.forEach((c) => {
+          reply += `   ↳ ${CATEGORY_MAP[c.category] || c.category}: ${formatCurrency(c.amount)}\n`;
         });
-      } else {
-        reply += `   ↳ या पिकाचा कोणताही खर्च अद्याप डेटाबेसमध्ये नोंदवलेला नाही.\n`;
+        reply += `• 🌾 **विक्री उत्पन्न:** **${formatCurrency(saleRevenue)}** (${saleRes.salesCount} नोंदी)\n`;
+        reply += `• 📈 **निव्वळ नफा / शिल्लक:** **${formatCurrency(netCropProfit)}**\n`;
+        speechText = `${cropName} पिकाचा ${periodLabel} खर्च ${formatCurrency(expAmount)} आणि विक्री उत्पन्न ${formatCurrency(saleRevenue)} आहे.`;
       }
-
-      reply += `\n🌾 **शेतमाल विक्री उत्पन्न:** **${formatCurrency(saleRevenue)}**\n`;
-      if (matchedSale) {
-        reply += `   ↳ विकलेला माल: **${saleQty} ${saleUnit}** | जमा: **${formatCurrency(matchedSale.totalReceived)}**\n`;
-      } else {
-        reply += `   ↳ या पिकाची विक्री अद्याप झालेली नाही किंवा नोंदवलेली नाही.\n`;
-      }
-
-      reply += `━━━━━━━━━━━━━━━━━━━━━\n`;
-      reply += `${netCropProfit >= 0 ? '📈' : '📉'} **या पिकाचा निव्वळ नफा / शिल्लक:** **${formatCurrency(netCropProfit)}** (${netCropProfit >= 0 ? 'नफ्यात' : 'तोट्यात'})\n`;
-
-      speechText = `${cropName} पिकाचा एकूण खर्च ${formatCurrency(expAmount)} आणि विक्री उत्पन्न ${formatCurrency(saleRevenue)} आहे. सध्या या पिकातून ${formatCurrency(netCropProfit)} निव्वळ नफा झाला आहे.`;
-
-      reply += shortcutNotice;
       break;
     }
 
-    // ----------------------------------------------------
-    // CASE 2: CROP EXPENSES (पिकांचा खर्च)
-    // ----------------------------------------------------
     case 'crop_expense': {
-      if (intent.cropName) {
-        // Specific crop expenses
-        const matchedCropExpense = context.cropExpenses.find((c) =>
-          c._id.toLowerCase().includes(intent.cropName.toLowerCase())
-        );
-        const expAmount = matchedCropExpense?.total || 0;
-        const expCount = matchedCropExpense?.count || 0;
+      contextMeta.topic = 'expenses';
+      const expRes = await getCropExpenses(farmerId, {
+        cropName: intent.cropName,
+        category: intent.category,
+        period,
+      });
 
-        const specificCategories = await CropExpense.aggregate([
-          { $match: { farmer: farmerId, cropName: new RegExp(intent.cropName, 'i') } },
-          { $group: { _id: '$category', total: { $sum: '$amount' } } },
-          { $sort: { total: -1 } },
-        ]);
-
-        reply = `🌱 **${intent.cropDisplayName || intent.cropName} पिकाचा एकूण खर्च:**\n\n`;
-        reply += `• एकूण झालेला खर्च: **${formatCurrency(expAmount)}** (${expCount} नोंदी)\n`;
-
-        if (specificCategories.length > 0) {
-          reply += `\n**खर्चाचे घटक (तपशील):**\n`;
-          specificCategories.forEach((cat) => {
-            reply += `• ${CATEGORY_MAP[cat._id] || cat._id}: **${formatCurrency(cat.total)}**\n`;
-          });
+      if (intent.category) {
+        const catName = isEn ? (CATEGORY_MAP_EN[intent.category] || intent.category) : (CATEGORY_MAP[intent.category] || intent.category);
+        const amount = expRes.totalExpenseAmount || 0;
+        if (isEn) {
+          reply = `🧪 **${catName} Expenses (${periodLabel}):**\n\n• **Total Spent:** ${formatCurrency(amount)} (${expRes.recordsCount} records)`;
+          speechText = `Your ${catName.toLowerCase()} expenses for ${periodLabel} total ${formatCurrency(amount)}.`;
         } else {
-          reply += `\n(या पिकाचा कोणताही खर्च अद्याप नोंदवलेला नाही.)\n`;
-        }
-
-        speechText = `${intent.cropDisplayName || intent.cropName} पिकाचा एकूण खर्च ${formatCurrency(expAmount)} आहे.`;
-
-      } else if (intent.category) {
-        // Specific expense category (e.g. fertilizers, seeds, fuel, machinery)
-        const matchedCat = context.categoryExpenses.find((c) => c._id === intent.category);
-        const catName = CATEGORY_MAP[intent.category] || intent.category;
-        const amount = matchedCat?.total || 0;
-        const count = matchedCat?.count || 0;
-
-        reply = `🧪 **${catName} वरील प्रत्यक्ष खर्च:**\n\n`;
-        reply += `• एकूण झालेली रक्कम: **${formatCurrency(amount)}**\n`;
-        reply += `• एकूण व्यवहारांची संख्या: **${count} वेळा**\n\n`;
-        reply += `हा खर्च आपल्या एकूण पिकांच्या खर्चाच्या **${context.totalCropExpenses > 0 ? Math.round((amount / context.totalCropExpenses) * 100) : 0}%** आहे.`;
-
-        speechText = `${catName} वर आतापर्यंत एकूण ${formatCurrency(amount)} खर्च झाला आहे.`;
-
-      } else {
-        // Overall farm expenses
-        reply = `💰 **आपल्या शेतीतील संपूर्ण खर्च तपशील:**\n\n`;
-        reply += `• **पिकांचा निविष्ठा खर्च:** **${formatCurrency(context.totalCropExpenses)}**\n`;
-        reply += `• **कामगारांची मजुरी (हजेरीनुसार):** **${formatCurrency(context.totalWagesIncurred)}**\n`;
-        reply += `• **एकूण एकत्रित शेती खर्च:** **${formatCurrency(context.totalOperationalExpenses)}**\n\n`;
-
-        reply += `📌 **प्रकारानुसार खर्चाचे वर्गीकरण:**\n`;
-        if (context.categoryExpenses.length > 0) {
-          context.categoryExpenses.forEach((item) => {
-            reply += `• ${CATEGORY_MAP[item._id] || item._id}: **${formatCurrency(item.total)}**\n`;
-          });
-        } else {
-          reply += `• अद्याप कोणताही खर्च डेटाबेसमध्ये नोंदवलेला नाही.\n`;
-        }
-
-        if (context.cropExpenses.length > 0) {
-          reply += `\n🌱 **पिकांनुसार खर्च:**\n`;
-          context.cropExpenses.forEach((crop) => {
-            reply += `• ${crop._id}: **${formatCurrency(crop.total)}**\n`;
-          });
-        }
-
-        speechText = `आपल्या शेतीचा पिकांचा एकूण खर्च ${formatCurrency(context.totalCropExpenses)} आहे, आणि कामगारांची मजुरी ${formatCurrency(context.totalWagesIncurred)} मिळून एकूण शेती खर्च ${formatCurrency(context.totalOperationalExpenses)} झाला आहे.`;
-      }
-
-      reply += shortcutNotice;
-      break;
-    }
-
-    // ----------------------------------------------------
-    // CASE 3: WORKER WAGES & PENDING DUES (मजुरी व कामगार बाकी)
-    // ----------------------------------------------------
-    case 'worker_wages': {
-      if (intent.worker) {
-        // Specific worker dues from database
-        const w = intent.worker;
-        const lastPayText = w.lastPaymentDate ? new Date(w.lastPaymentDate).toLocaleDateString('mr-IN') : 'अद्याप भरणा नाही';
-
-        reply = `👷 **कामगार हिशोब – ${w.name}:**\n\n`;
-        reply += `• उपस्थिती: **${w.daysWorked} कामाचे दिवस**\n`;
-        reply += `• रोजंदारी दर: **${formatCurrency(w.dailyWageRate)} / दिवस**\n`;
-        reply += `• एकूण झालेली मजुरी: **${formatCurrency(w.totalEarned)}**\n`;
-        reply += `• दिलेली रक्कम: **${formatCurrency(w.totalPaid)}** (शेवटचा भरणा: ${lastPayText})\n`;
-        reply += `• **बाकी शिल्लक: ${w.pendingWages > 0 ? `₹${w.pendingWages.toLocaleString('en-IN')}` : '₹0 (पूर्ण अदा केले)'}**\n`;
-
-        if (w.pendingWages > 0) {
-          speechText = `${w.name} यांचे एकूण ${formatCurrency(w.pendingWages)} देणे बाकी आहे.`;
-        } else {
-          speechText = `${w.name} यांची सर्व मजुरी पूर्ण दिलेली आहे, कोणतेही पैसे बाकी नाहीत.`;
-        }
-
-      } else {
-        // Overall workforce pending wages
-        reply = `👷 **कामगार मजुरी व बाकी हिशोब:**\n\n`;
-        reply += `• **एकूण मजुरी बाकी (देणे):** **${formatCurrency(context.pendingWorkerDues)}**\n`;
-        reply += `• मजुरांनी केलेले एकूण काम: **${context.totalDaysWorked} दिवस**\n`;
-        reply += `• एकूण झालेली मजुरी: **${formatCurrency(context.totalWagesIncurred)}**\n`;
-        reply += `• प्रत्यक्षात अदा केलेली रक्कम: **${formatCurrency(context.totalWagesPaid)}**\n\n`;
-
-        if (context.workersWithPending.length > 0) {
-          reply += `📋 **कोणत्या मजुरांचे किती पैसे बाकी आहेत?**\n`;
-          context.workersWithPending.forEach((w, idx) => {
-            reply += `${idx + 1}. **${w.name}**: बाकी **${formatCurrency(w.pendingWages)}** (${w.daysWorked} दिवस काम)\n`;
-          });
-          speechText = `आपल्या शेतातील मजुरांची एकूण बाकी मजुरी ${formatCurrency(context.pendingWorkerDues)} आहे. एकूण ${context.workersWithPending.length} कामगारांचे पैसे देणे बाकी आहे.`;
-        } else {
-          reply += `✅ **सर्व मजुरांची मजुरी पूर्ण भरलेली आहे. कोणाचेही पैसे बाकी नाहीत.** 👍\n`;
-          speechText = `अभिनंदन! आपल्या सर्व कामगारांची मजुरी पूर्ण दिलेली आहे. कोणतीही बाकी शिल्लक नाही.`;
-        }
-      }
-
-      reply += shortcutNotice;
-      break;
-    }
-
-    // ----------------------------------------------------
-    // CASE 4: INCOME & HARVEST SALES (उत्पन्न व शेतमाल विक्री)
-    // ----------------------------------------------------
-    case 'income_sales': {
-      if (intent.cropName) {
-        const cropName = intent.cropDisplayName || intent.cropName;
-        const matchedSale = context.cropSales.find((s) =>
-          s._id.toLowerCase().includes(intent.cropName.toLowerCase())
-        );
-
-        if (matchedSale) {
-          const pending = Math.max(0, matchedSale.totalRevenue - matchedSale.totalReceived);
-          reply = `🌾 **${cropName} – शेतमाल विक्री व उत्पन्न:**\n\n`;
-          reply += `• एकूण विक्री उत्पन्न: **${formatCurrency(matchedSale.totalRevenue)}**\n`;
-          reply += `• विकलेला एकूण माल: **${matchedSale.totalQuantity} ${matchedSale.unit}**\n`;
-          reply += `• जमा झालेली रक्कम: **${formatCurrency(matchedSale.totalReceived)}**\n`;
-          if (pending > 0) {
-            reply += `• व्यापाऱ्याकडून बाकी येणे: **${formatCurrency(pending)}**\n`;
+          reply = `🧪 **${periodLabel} ${catName} खर्च:**\n\n• **एकूण रक्कम:** **${formatCurrency(amount)}** (${expRes.recordsCount} नोंदी)\n`;
+          if (amount === 0) {
+            reply += `• या कालावधीत या प्रकारचा कोणताही खर्च नोंदवलेला नाही.`;
+            speechText = `${periodLabel} कालावधीत ${catName} वर कोणताही खर्च नोंदवलेला नाही.`;
           } else {
-            reply += `• सर्व रक्कम पूर्ण जमा झाली आहे.\n`;
+            speechText = `${periodLabel} कालावधीत ${catName} वर ${formatCurrency(amount)} खर्च झाला आहे.`;
           }
-
-          speechText = `${cropName} पिकाची एकूण विक्री ${formatCurrency(matchedSale.totalRevenue)} झाली आहे. यातून ${formatCurrency(matchedSale.totalReceived)} जमा झाले आहेत.`;
+        }
+      } else if (period !== 'all' || intent.cropName) {
+        const amount = expRes.totalExpenseAmount || 0;
+        if (isEn) {
+          reply = `💰 **Farm Input Expenses (${periodLabel}${intent.cropName ? ` - ${intent.cropName}` : ''}):**\n\n• **Total:** ${formatCurrency(amount)} (${expRes.recordsCount} records)\n`;
+          expRes.categoryBreakdown.forEach((c) => {
+            reply += `• ${CATEGORY_MAP_EN[c.category] || c.category}: ${formatCurrency(c.amount)}\n`;
+          });
+          speechText = `Your ${periodLabel} farm expenses are ${formatCurrency(amount)}.`;
         } else {
-          reply = `🌾 '${cropName}' या पिकाची विक्री अद्याप डेटाबेसमध्ये नोंदवलेली नाही.\n\nआपल्या इतर पिकांची विक्री खालीलप्रमाणे आहे:\n`;
-          if (context.cropSales.length > 0) {
-            context.cropSales.forEach((s) => {
-              reply += `• ${s._id}: ${formatCurrency(s.totalRevenue)} (${s.totalQuantity} ${s.unit})\n`;
+          reply = `💰 **${periodLabel} शेती खर्च तपशील${intent.cropName ? ` (${intent.cropDisplayName || intent.cropName})` : ''}:**\n\n`;
+          reply += `• **एकूण खर्च:** **${formatCurrency(amount)}** (${expRes.recordsCount} नोंदी)\n\n`;
+          if (expRes.categoryBreakdown.length > 0) {
+            reply += `📌 **प्रकारानुसार खर्च:**\n`;
+            expRes.categoryBreakdown.forEach((c) => {
+              reply += `• ${CATEGORY_MAP[c.category] || c.category}: **${formatCurrency(c.amount)}**\n`;
             });
           } else {
-            reply += `(अद्याप कोणत्याही पिकाची विक्री नोंदवलेली नाही.)\n`;
+            reply += `• या कालावधीत कोणताही खर्च नोंदवलेला नाही.`;
           }
-          speechText = `${cropName} ची विक्री अद्याप झालेली नाही.`;
+          speechText = `आपला ${periodLabel} एकूण शेती खर्च ${formatCurrency(amount)} झाला आहे.`;
         }
-
       } else {
-        // Overall harvest sales and income
-        reply = `🌾 **शेतमाल विक्री व एकूण उत्पन्न:**\n\n`;
-        reply += `• **एकूण शेतमाल विक्री महसूल:** **${formatCurrency(context.totalRevenue)}**\n`;
-        reply += `• **प्रत्यक्ष खात्यावर / रोख जमा:** **${formatCurrency(context.totalReceived)}**\n`;
-        if (context.pendingFromBuyers > 0) {
-          reply += `• **व्यापाऱ्यांकडे बाकी येणे:** **${formatCurrency(context.pendingFromBuyers)}**\n`;
+        // Overall all-time operational expenses (crop inputs + wages)
+        if (isEn) {
+          reply = `💰 **Overall Farm Expenses:**\n\n• **Crop Input Expenses:** ${formatCurrency(context.totalCropExpenses)}\n• **Worker Wages Incurred:** ${formatCurrency(context.totalWagesIncurred)}\n• **Total Operational Expenses:** ${formatCurrency(context.totalOperationalExpenses)}\n`;
+          speechText = `Your total crop expenses are ${formatCurrency(context.totalCropExpenses)} and worker wages are ${formatCurrency(context.totalWagesIncurred)}.`;
+        } else {
+          reply = `💰 **आपल्या शेतीतील संपूर्ण खर्च तपशील:**\n\n`;
+          reply += `• **पिकांचा निविष्ठा खर्च:** **${formatCurrency(context.totalCropExpenses)}**\n`;
+          reply += `• **कामगारांची मजुरी (हजेरीनुसार):** **${formatCurrency(context.totalWagesIncurred)}**\n`;
+          reply += `• **एकूण एकत्रित शेती खर्च:** **${formatCurrency(context.totalOperationalExpenses)}**\n\n`;
+          if (context.categoryExpenses.length > 0) {
+            reply += `📌 **प्रकारानुसार वर्गीकरण:**\n`;
+            context.categoryExpenses.forEach((item) => {
+              reply += `• ${CATEGORY_MAP[item._id] || item._id}: **${formatCurrency(item.total)}**\n`;
+            });
+          }
+          speechText = `आपल्या शेतीचा एकूण निविष्ठा खर्च ${formatCurrency(context.totalCropExpenses)} आणि मजुरी ${formatCurrency(context.totalWagesIncurred)} मिळून ${formatCurrency(context.totalOperationalExpenses)} आहे.`;
         }
+      }
+      break;
+    }
 
-        reply += `\n📊 **पिकांनुसार विक्री तपशील:**\n`;
-        if (context.cropSales.length > 0) {
-          context.cropSales.forEach((s) => {
-            reply += `• **${s._id}:** **${formatCurrency(s.totalRevenue)}** (${s.totalQuantity} ${s.unit})\n`;
+    case 'worker_wages': {
+      contextMeta.topic = 'worker_wages';
+      const wData = await getWorkerWagesAndDues(farmerId, { workerName: intent.workerName, period });
+
+      if (intent.worker || (intent.workerName && wData.workers.length === 1)) {
+        const w = wData.workers[0] || intent.worker;
+        if (w) {
+          if (isEn) {
+            reply = `👷 **Worker Summary – ${w.name}:**\n\n• **Days Worked:** ${w.daysWorked}\n• **Daily Rate:** ${formatCurrency(w.dailyWageRate)}/day\n• **Earned:** ${formatCurrency(w.totalEarnedWages)}\n• **Paid:** ${formatCurrency(w.totalPaidWages)}\n• **Pending Dues:** ${formatCurrency(Math.max(0, w.pendingDues))}`;
+            speechText = `${w.name} has worked ${w.daysWorked} days with ${formatCurrency(Math.max(0, w.pendingDues))} pending dues.`;
+          } else {
+            reply = `👷 **कामगार हिशोब – ${w.name} (${periodLabel}):**\n\n`;
+            reply += `• उपस्थिती: **${w.daysWorked} दिवस**\n`;
+            reply += `• रोजंदारी दर: **${formatCurrency(w.dailyWageRate)} / दिवस**\n`;
+            reply += `• एकूण मजुरी: **${formatCurrency(w.totalEarnedWages)}**\n`;
+            reply += `• दिलेली रक्कम: **${formatCurrency(w.totalPaidWages)}**\n`;
+            reply += `• **बाकी शिल्लक: ${w.pendingDues > 0 ? formatCurrency(w.pendingDues) : '₹0 (पूर्ण अदा)'}**\n`;
+            speechText = w.pendingDues > 0
+              ? `${w.name} यांचे ${formatCurrency(w.pendingDues)} देणे बाकी आहे.`
+              : `${w.name} यांची सर्व मजुरी पूर्ण दिलेली आहे.`;
+          }
+        }
+      } else {
+        if (isEn) {
+          reply = `👷 **Workforce Summary (${periodLabel}):**\n\n• **Total Workers:** ${wData.workersCount}\n• **Earned Wages:** ${formatCurrency(wData.totalWorkforceEarned)}\n• **Paid Wages:** ${formatCurrency(wData.totalWorkforcePaid)}\n• **Pending Dues:** ${formatCurrency(wData.totalWorkforcePending)}`;
+          speechText = `You have ${wData.workersCount} workers. Total wages paid ${formatCurrency(wData.totalWorkforcePaid)}, pending dues ${formatCurrency(wData.totalWorkforcePending)}.`;
+        } else {
+          reply = `👷 **कामगार मजुरी व उपस्थिती माहिती (${periodLabel}):**\n\n`;
+          reply += `• **एकूण कामगार:** **${wData.workersCount}**\n`;
+          reply += `• **एकूण झालेली मजुरी:** **${formatCurrency(wData.totalWorkforceEarned)}**\n`;
+          reply += `• **अदा केलेली मजुरी:** **${formatCurrency(wData.totalWorkforcePaid)}**\n`;
+          reply += `• **बाकी मजुरी देणे:** **${formatCurrency(wData.totalWorkforcePending)}**\n`;
+          if (wData.recentPayments.length > 0 && intent.askPayments) {
+            reply += `\n📋 **अलीकडील मजुरी देयके:**\n`;
+            wData.recentPayments.slice(0, 4).forEach((p) => {
+              reply += `• ${p.workerName}: **${formatCurrency(p.amount)}** (${p.paymentMode})\n`;
+            });
+          }
+          speechText = `आपल्याकडे ${wData.workersCount} कामगार असून एकूण बाकी मजुरी ${formatCurrency(wData.totalWorkforcePending)} आहे.`;
+        }
+      }
+      break;
+    }
+
+    case 'income_sales': {
+      contextMeta.topic = 'sales';
+      const salesRes = await getCropSalesAndIncome(farmerId, { cropName: intent.cropName, period });
+      if (isEn) {
+        reply = `🌾 **Crop Sales (${periodLabel}${intent.cropName ? ` - ${intent.cropName}` : ''}):**\n\n• **Total Revenue:** ${formatCurrency(salesRes.totalSalesRevenue)} (${salesRes.salesCount} sales)\n• **Cash Received:** ${formatCurrency(salesRes.totalCashReceived)}\n• **Pending from Buyers:** ${formatCurrency(salesRes.pendingFromBuyers)}`;
+        speechText = `Total crop sales revenue for ${periodLabel} is ${formatCurrency(salesRes.totalSalesRevenue)}.`;
+      } else {
+        reply = `🌾 **${periodLabel} शेतमाल विक्री व उत्पन्न${intent.cropName ? ` (${intent.cropDisplayName || intent.cropName})` : ''}:**\n\n`;
+        reply += `• **एकूण विक्री महसूल:** **${formatCurrency(salesRes.totalSalesRevenue)}** (${salesRes.salesCount} नोंदी)\n`;
+        reply += `• **प्रत्यक्ष जमा रक्कम:** **${formatCurrency(salesRes.totalCashReceived)}**\n`;
+        if (salesRes.pendingFromBuyers > 0) {
+          reply += `• **व्यापाऱ्यांकडून बाकी येणे:** **${formatCurrency(salesRes.pendingFromBuyers)}**\n`;
+        }
+        if (salesRes.cropSummary.length > 0) {
+          reply += `\n📊 **पिकांनुसार विक्री:**\n`;
+          salesRes.cropSummary.forEach((s) => {
+            reply += `• **${s.cropName}:** ${formatCurrency(s.revenue)} (${s.quantity} ${s.unit})\n`;
+          });
+        }
+        speechText = `${periodLabel} शेतमाल विक्रीतून एकूण ${formatCurrency(salesRes.totalSalesRevenue)} उत्पन्न झाले आहे.`;
+      }
+      break;
+    }
+
+    case 'budget_summary': {
+      contextMeta.topic = 'budget';
+      const isProfit = context.netProfitLoss >= 0;
+      if (isEn) {
+        reply = `📊 **${farmName} Financial Summary:**\n\n• **Total Revenue:** ${formatCurrency(context.totalRevenue)}\n• **Total Expenses (Inputs + Wages):** ${formatCurrency(context.totalOperationalExpenses)}\n• **Net Profit/Loss:** ${formatCurrency(context.netProfitLoss)} (${context.profitMargin}%)\n• **Pending Worker Dues:** ${formatCurrency(context.pendingWorkerDues)}`;
+        speechText = `Your farm revenue is ${formatCurrency(context.totalRevenue)}, total expenses ${formatCurrency(context.totalOperationalExpenses)}, and net balance ${formatCurrency(context.netProfitLoss)}.`;
+      } else {
+        reply = `📊 **${farmName} – संपूर्ण आर्थिक ताळेबंद:**\n\n`;
+        reply += `🟢 **एकूण उत्पन्न:** **${formatCurrency(context.totalRevenue)}**\n`;
+        reply += `🔴 **एकूण खर्च (निविष्ठा + मजुरी):** **${formatCurrency(context.totalOperationalExpenses)}**\n`;
+        reply += `   ↳ पिकांचा निविष्ठा खर्च: ${formatCurrency(context.totalCropExpenses)}\n`;
+        reply += `   ↳ मजुरांची एकूण मजुरी: ${formatCurrency(context.totalWagesIncurred)}\n`;
+        reply += `━━━━━━━━━━━━━━━━━━━━━\n`;
+        reply += `${isProfit ? '📈' : '📉'} **निव्वळ नफा / शिल्लक:** **${formatCurrency(context.netProfitLoss)}** (${context.profitMargin}%)\n`;
+        reply += `• मजुरांना देणे बाकी: **${formatCurrency(context.pendingWorkerDues)}**\n`;
+        speechText = `आपल्या शेतीचे एकूण उत्पन्न ${formatCurrency(context.totalRevenue)}, एकूण खर्च ${formatCurrency(context.totalOperationalExpenses)} आणि निव्वळ शिल्लक ${formatCurrency(context.netProfitLoss)} आहे.`;
+      }
+      break;
+    }
+
+    case 'crop_info': {
+      contextMeta.topic = 'crop_info';
+      const cropPerf = await getRegisteredCrops(farmerId);
+      if (isEn) {
+        reply = `🌱 **Registered Crops (${cropPerf.cropsCount}):**\n\n`;
+        if (cropPerf.cropsCount > 0) {
+          cropPerf.crops.forEach((c, idx) => {
+            reply += `${idx + 1}. **${c.cropName}** (${c.acreage} acres, ${c.status}) — Exp ${formatCurrency(c.totalExpense)}, Sales ${formatCurrency(c.totalRevenue)}\n`;
           });
         } else {
-          reply += `• अद्याप कोणत्याही पिकाची विक्री नोंदवलेली नाही.\n`;
+          reply += `No crops registered yet.`;
         }
-
-        speechText = `आपल्या शेतमालाची एकूण विक्री ${formatCurrency(context.totalRevenue)} झाली आहे, ज्यापैकी ${formatCurrency(context.totalReceived)} जमा झाले आहेत.`;
-      }
-
-      reply += shortcutNotice;
-      break;
-    }
-
-    // ----------------------------------------------------
-    // CASE 5: BUDGET & FINANCIAL BALANCE (संपूर्ण ताळेबंद व नफा-तोटा)
-    // ----------------------------------------------------
-    case 'budget_summary': {
-      const isProfit = context.netProfitLoss >= 0;
-
-      reply = `📊 **${farmName} – संपूर्ण आर्थिक ताळेबंद व शिल्लक:**\n\n`;
-      reply += `🟢 **एकूण उत्पन्न (शेतमाल विक्री):** **${formatCurrency(context.totalRevenue)}**\n`;
-      reply += `🔴 **एकूण खर्च (पिके + मजुरी):** **${formatCurrency(context.totalOperationalExpenses)}**\n`;
-      reply += `   ↳ पिकांचा निविष्ठा खर्च: ${formatCurrency(context.totalCropExpenses)}\n`;
-      reply += `   ↳ मजुरांची एकूण मजुरी: ${formatCurrency(context.totalWagesIncurred)}\n`;
-      reply += `━━━━━━━━━━━━━━━━━━━━━\n`;
-      reply += `${isProfit ? '📈' : '📉'} **निव्वळ नफा / शिल्लक:** **${formatCurrency(context.netProfitLoss)}**\n`;
-      reply += `• नफा प्रमाण (Profit Margin): **${context.profitMargin}%**\n\n`;
-
-      reply += `💵 **प्रत्यक्ष रोख स्थिती (Cash Flow Status):**\n`;
-      reply += `• विक्रीतून प्रत्यक्षात जमा: ${formatCurrency(context.totalReceived)}\n`;
-      reply += `• मजुरांना प्रत्यक्षात दिलेली रक्कम: ${formatCurrency(context.totalWagesPaid)}\n`;
-      reply += `• मजुरांना देणे बाकी: **${formatCurrency(context.pendingWorkerDues)}**\n`;
-      if (context.pendingFromBuyers > 0) {
-        reply += `• व्यापाऱ्यांकडून येणे बाकी: **${formatCurrency(context.pendingFromBuyers)}**\n`;
-      }
-
-      reply += `\n💡 **शेती सल्ला:** ${isProfit
-        ? 'आपली शेती सध्या चांगल्या नफ्यात आहे! खर्च व उत्पन्न नियंत्रित ठेवल्याने फायदा कायम राहील.'
-        : 'सध्या खर्च उत्पन्नापेक्षा जास्त दिसत आहे. खते, औषधे व अनावश्यक खर्चावर नियंत्रण ठेवा.'
-        }`;
-
-      speechText = `आपल्या शेतीचा एकूण ताळेबंद असा आहे: एकूण उत्पन्न ${formatCurrency(context.totalRevenue)}, एकूण खर्च ${formatCurrency(context.totalOperationalExpenses)}, आणि निव्वळ शिल्लक ${formatCurrency(context.netProfitLoss)} आहे.`;
-
-      reply += shortcutNotice;
-      break;
-    }
-
-    // ----------------------------------------------------
-    // CASE 6: CROP INFORMATION (उभी पिके व लागवड)
-    // ----------------------------------------------------
-    case 'crop_info': {
-      reply = `🌱 **${farmName} – शेतातील पिके व लागवड तपशील:**\n\n`;
-      if (context.activeCrops.length > 0) {
-        context.activeCrops.forEach((c, idx) => {
-          reply += `${idx + 1}. **${c.cropName}** ${c.variety ? `(${c.variety})` : ''}\n`;
-          reply += `   • क्षेत्र: **${c.acreage} एकर** | हंगाम: **${c.season}** | स्थिती: **${c.status}**\n`;
-        });
+        speechText = `You have ${cropPerf.cropsCount} registered crop records.`;
       } else {
-        reply += `शेतात अद्याप पिकांची नोंद झालेली नाही. आपण 'Crop Records' मधून नवीन पीक नोंदवू शकता.\n`;
+        reply = `🌱 **${farmName} – नोंदवलेली पिके व कामगिरी (${cropPerf.cropsCount}):**\n\n`;
+        if (cropPerf.cropsCount > 0) {
+          cropPerf.crops.forEach((c, idx) => {
+            reply += `${idx + 1}. **${c.cropName}** (${c.acreage} एकर, ${c.status}) — खर्च ${formatCurrency(c.totalExpense)}, विक्री ${formatCurrency(c.totalRevenue)}\n`;
+          });
+        } else {
+          reply += `शेतात अद्याप पिकांची नोंद झालेली नाही.\n`;
+        }
+        speechText = `आपल्या शेतात एकूण ${cropPerf.cropsCount} पिकांची नोंद आहे.`;
       }
-
-      speechText = `आपल्या शेतात एकूण ${context.activeCrops.length} पिकांची लागवड नोंदवलेली आहे.`;
-      reply += shortcutNotice;
       break;
     }
 
-    // ----------------------------------------------------
-    // CASE 7: GREETING & GUIDANCE (नमस्कार व मदत)
-    // ----------------------------------------------------
     case 'greeting': {
-      reply = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे सर्व हिशोब, पिकांचा खर्च, कामगारांची मजुरी, उत्पन्न आणि ताळेबंद मी मराठीत सांगू शकतो.\n\n`;
-      reply += `**आपण मला कोणताही प्रश्न आपल्या नेहमीच्या भाषेत विचारू शकता किंवा बोलू शकता, उदाहरणार्थ:**\n`;
-      reply += `• "माझे किती पैसे खर्च झाले?"\n`;
-      reply += `• "कामगारांचे काही देणे राहिले का?"\n`;
-      reply += `• "सोयाबीन विकून किती पैसे आले?"\n`;
-      reply += `• "कापसाचा संपूर्ण हिशोब सांगा"\n`;
-      reply += `• "शेती परवडली का? नफा किती झाला?"\n`;
-
-      speechText = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला खर्च, मजुरांची बाकी मजुरी, उत्पन्न किंवा ताळेबंदाबद्दल काहीही विचारू शकता.`;
-      reply += shortcutNotice;
+      if (isEn) {
+        reply = `🙏 **Hello, ${farmerName}!** I am your unified **Shetkari Mitra AI 2.0**. Ask me in English or Marathi about monthly expenses, sales, worker wages, weather, Crop Doctor history, Daily Farm Reports, or speak/type transactions like *"Spent ₹5,000 on fertilizers today"*.`;
+        speechText = `Hello ${farmerName}! I am your Smart Farm AI Assistant. How can I help you today?`;
+      } else {
+        reply = `🙏 **राम राम, ${farmerName}!** मी आपला एकत्रित **शेतकरी मित्र AI 2.0** सहाय्यक आहे. आपण मला बोलून किंवा टाइप करून खर्च, पीक विक्री, मजुरी, हवामान, आजचा शेती रिपोर्ट विचारू शकता, किंवा थेट नवीन नोंद (उदा. *"आज खतावर 5 हजार रुपये खर्च झाले"*) तयार करू शकता.`;
+        speechText = `राम राम ${farmerName}! मी आपला शेतकरी मित्र एआय सहाय्यक आहे. आपण प्रश्न विचारू शकता किंवा नवीन शेती व्यवहार नोंदवू शकता.`;
+      }
       break;
     }
 
-    // ----------------------------------------------------
-    // CASE 8: INTELLIGENT FALLBACK (तथ्यनिष्ठ माहिती)
-    // ----------------------------------------------------
     default: {
-      reply = `मी आपल्या प्रश्नाचा अभ्यास केला. आपल्या शेताचा थेट डेटाबेसवरील सारांश खालीलप्रमाणे आहे:\n\n`;
-      reply += `• 🌾 **एकूण शेतमाल विक्री:** ${formatCurrency(context.totalRevenue)}\n`;
-      reply += `• 💰 **एकूण शेती खर्च:** ${formatCurrency(context.totalOperationalExpenses)}\n`;
-      reply += `• 👷 **मजुरांची बाकी मजुरी:** ${formatCurrency(context.pendingWorkerDues)}\n`;
-      reply += `• 📊 **निव्वळ नफा / शिल्लक:** **${formatCurrency(context.netProfitLoss)}**\n\n`;
-      reply += `आपण खर्च, मजुरी, विक्री, विशिष्ट पीक (उदा. कापूस, सोयाबीन, कांदा) किंवा कामगाराचे नाव विचारू शकता.`;
-
-      speechText = `आपल्या शेताचा एकूण खर्च ${formatCurrency(context.totalOperationalExpenses)}, उत्पन्न ${formatCurrency(context.totalRevenue)}, आणि मजुरांची बाकी मजुरी ${formatCurrency(context.pendingWorkerDues)} आहे.`;
-      reply += shortcutNotice;
+      if (isEn) {
+        reply = `Here is your live **${farmName}** snapshot:\n\n• Revenue: ${formatCurrency(context.totalRevenue)}\n• Total Expenses: ${formatCurrency(context.totalOperationalExpenses)}\n• Pending Worker Dues: ${formatCurrency(context.pendingWorkerDues)}\n• Net Balance: ${formatCurrency(context.netProfitLoss)}\n\nAsk about monthly expenses, daily report, weather, or speak a new expense/sale/payment entry.`;
+        speechText = `Your live farm summary: revenue ${formatCurrency(context.totalRevenue)}, expenses ${formatCurrency(context.totalOperationalExpenses)}, pending worker dues ${formatCurrency(context.pendingWorkerDues)}.`;
+      } else {
+        reply = `आपल्या **${farmName}** चा थेट डेटाबेस सारांश खालीलप्रमाणे आहे:\n\n`;
+        reply += `• 🌾 **एकूण विक्री:** ${formatCurrency(context.totalRevenue)}\n`;
+        reply += `• 💰 **एकूण खर्च:** ${formatCurrency(context.totalOperationalExpenses)}\n`;
+        reply += `• 👷 **बाकी मजुरी:** ${formatCurrency(context.pendingWorkerDues)}\n`;
+        reply += `• 📊 **निव्वळ नफा / शिल्लक:** **${formatCurrency(context.netProfitLoss)}**\n\n`;
+        reply += `आपण *"या महिन्यात माझा खर्च किती झाला?"*, *"माझा आजचा शेती Report सांग"*, किंवा *"आज खतावर 5 हजार रुपये खर्च झाले"* असे बोलून किंवा टाइप करून विचारू शकता.`;
+        speechText = `आपल्या शेताचा एकूण खर्च ${formatCurrency(context.totalOperationalExpenses)}, उत्पन्न ${formatCurrency(context.totalRevenue)} आणि मजुरांची बाकी मजुरी ${formatCurrency(context.pendingWorkerDues)} आहे.`;
+      }
       break;
     }
   }
@@ -990,6 +939,8 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
     reply,
     speechText,
     intent: intent.type,
+    lang,
+    contextMeta,
     quickReplies,
     metrics: {
       totalRevenue: context.totalRevenue,
@@ -1004,4 +955,5 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
 module.exports = {
   getFarmerDatabaseContext,
   processFarmerQuery,
+  detectIntent,
 };

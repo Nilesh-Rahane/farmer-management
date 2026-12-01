@@ -506,6 +506,9 @@ const App = (() => {
       if (typeof VoiceManager !== 'undefined' && typeof VoiceManager.resetState === 'function') {
         VoiceManager.resetState();
       }
+      if (window.MarathiAssistant && typeof MarathiAssistant.resetState === 'function') {
+        MarathiAssistant.resetState();
+      }
       dismissGoogleWelcome();
       activeGoogleWelcomeUser = null;
       document.documentElement.classList.remove('is-authenticated');

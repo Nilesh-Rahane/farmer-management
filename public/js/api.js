@@ -400,11 +400,17 @@ const API = (() => {
           method: 'PUT',
           body: JSON.stringify(data),
         }),
-      // Marathi AI Farmer Assistant
+      // Unified Smart Farm AI Assistant 2.0
       askAssistant: (query, extra = {}) =>
         request('/api/farmer/assistant/query', {
           method: 'POST',
           body: JSON.stringify({ query, ...extra }),
+          timeoutMs: 20000,
+        }),
+      getAssistantHistory: () => request('/api/farmer/assistant/history'),
+      newAssistantConversation: () =>
+        request('/api/farmer/assistant/new', {
+          method: 'POST',
         }),
       getAssistantContext: () => request('/api/farmer/assistant/context'),
       // Offline Sync endpoints

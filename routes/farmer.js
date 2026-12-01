@@ -4129,39 +4129,162 @@ router.put('/corrections/:id', async (req, res) => {
 });
 
 // ==========================================
-// 10. MARATHI AI FARMER ASSISTANT (LLM with Tool Calling & Rule-based Fallback)
+// 10. UNIFIED SMART FARM AI ASSISTANT 2.0 (Text + Voice + Action Drafts + History)
 // ==========================================
+const AssistantConversation = require('../models/AssistantConversation');
 const { processAssistantQuery } = require('../utils/llmAssistant');
 const { getFarmerDatabaseContext } = require('../utils/marathiAssistant');
 
-// POST /api/farmer/assistant/query - Process natural language Marathi voice/text question
+async function getOrCreateActiveConversation(farmerId) {
+  let conv = await AssistantConversation.findOne({ farmer: farmerId, isActive: true }).sort({ updatedAt: -1 });
+  if (!conv) {
+    conv = await AssistantConversation.create({
+      farmer: farmerId,
+      isActive: true,
+      title: 'शेतकरी संवाद',
+      messages: [],
+    });
+  }
+  return conv;
+}
+
+// POST /api/farmer/assistant/query - Unified handler for Text & Voice queries, follow-ups, daily summary & action drafts
 router.post('/assistant/query', async (req, res) => {
   try {
-    const { query, locationId, alertLocationMode } = req.body;
+    const {
+      query,
+      locationId,
+      alertLocationMode,
+      inputMode,
+      lang,
+      clientDate,
+      history,
+      forceAction,
+    } = req.body || {};
     const farmerId = req.user._id;
 
-    if (!query || typeof query !== 'string') {
+    if (!query || typeof query !== 'string' || !query.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'कृपया आपला प्रश्न विचारणे आवश्यक आहे.',
+        message: 'कृपया आपला प्रश्न किंवा व्यवहार बोला अथवा टाइप करा.',
       });
     }
 
-    const result = await processAssistantQuery(farmerId, query, req.user, {
+    const cleanQuery = query.trim().slice(0, 600);
+    const conv = await getOrCreateActiveConversation(farmerId);
+    const dbHistory = Array.isArray(conv.messages) ? conv.messages.slice(-10) : [];
+    const conversationHistory =
+      dbHistory.length > 0 ? dbHistory : Array.isArray(history) ? history.slice(-8) : [];
+
+    const result = await processAssistantQuery(farmerId, cleanQuery, req.user, {
       locationId,
       alertLocationMode,
+      inputMode: inputMode === 'voice' ? 'voice' : 'text',
+      lang,
+      clientDate,
+      conversationHistory,
+      previousContext: conv.lastContext || null,
+      forceAction: forceAction === true,
     });
 
-    res.json({
+    // Save sanitized conversation turn strictly scoped to authenticated farmerId (zero raw audio stored)
+    const normalizedMode = inputMode === 'voice' ? 'voice' : 'text';
+    conv.messages.push({
+      role: 'user',
+      text: cleanQuery,
+      inputMode: normalizedMode,
+      lang: result.lang || 'mr',
+      intent: result.intent || 'query',
+      contextMeta: result.contextMeta || {},
+      createdAt: new Date(),
+    });
+    conv.messages.push({
+      role: 'assistant',
+      text: String(result.reply || '').slice(0, 5800),
+      speechText: String(result.speechText || '').slice(0, 1800),
+      inputMode: normalizedMode,
+      lang: result.lang || 'mr',
+      kind: result.kind || 'answer',
+      intent: result.intent || 'answer',
+      contextMeta: result.contextMeta || {},
+      createdAt: new Date(),
+    });
+    if (conv.messages.length > 40) {
+      conv.messages = conv.messages.slice(-40);
+    }
+    if (result.contextMeta && (result.contextMeta.topic || result.contextMeta.period)) {
+      conv.lastContext = {
+        topic: result.contextMeta.topic || conv.lastContext?.topic || null,
+        period: result.contextMeta.period || conv.lastContext?.period || null,
+        cropName: result.contextMeta.cropName || null,
+        category: result.contextMeta.category || null,
+        workerName: result.contextMeta.workerName || null,
+      };
+    }
+    conv.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await conv.save();
+
+    return res.json({
       success: true,
+      conversationId: conv._id,
       data: result,
     });
   } catch (error) {
-    console.error('Marathi AI Assistant query error:', error);
-    res.status(500).json({
+    console.error('[Unified AI Assistant query error]', {
+      farmerId: req.user?._id?.toString(),
+      message: error.message,
+      stack: error.stack,
+    });
+    return res.status(500).json({
       success: false,
-      message: 'मदतनीस प्रक्रियेमध्ये त्रुटी आली. कृपया पुन्हा प्रयत्न करा.',
-      error: error.message,
+      code: 'ASSISTANT_QUERY_FAILED',
+      message: 'माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.',
+    });
+  }
+});
+
+// GET /api/farmer/assistant/history - Load active unified conversation for authenticated farmer
+router.get('/assistant/history', async (req, res) => {
+  try {
+    const conv = await getOrCreateActiveConversation(req.user._id);
+    return res.json({
+      success: true,
+      conversationId: conv._id,
+      messages: conv.messages || [],
+      lastContext: conv.lastContext || null,
+    });
+  } catch (error) {
+    console.error('[Assistant history error]', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'संभाषण इतिहास लोड करता आला नाही.',
+    });
+  }
+});
+
+// POST /api/farmer/assistant/new - Start a fresh conversation for authenticated farmer
+router.post('/assistant/new', async (req, res) => {
+  try {
+    await AssistantConversation.updateMany(
+      { farmer: req.user._id, isActive: true },
+      { $set: { isActive: false } }
+    );
+    const conv = await AssistantConversation.create({
+      farmer: req.user._id,
+      isActive: true,
+      title: 'नवीन संवाद',
+      messages: [],
+    });
+    return res.json({
+      success: true,
+      conversationId: conv._id,
+      messages: [],
+    });
+  } catch (error) {
+    console.error('[Assistant new conversation error]', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'नवीन संवाद सुरू करता आला नाही.',
     });
   }
 });
@@ -4186,11 +4309,8 @@ router.get('/assistant/context', async (req, res) => {
 });
 
 // ==========================================
-// 11. VOICE-BASED FARM MANAGER (PARSE & VALIDATE ONLY - NO AUTO SAVE)
+// 11. VOICE-BASED FARM MANAGER (Routes through Shared Unified AI Engine - NO AUTO SAVE)
 // ==========================================
-const crypto = require('crypto');
-const { extractVoiceTransaction } = require('../utils/voiceManagerAi');
-
 router.post('/voice-manager/parse', async (req, res) => {
   try {
     const rawTranscript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim() : '';
@@ -4211,20 +4331,18 @@ router.post('/voice-manager/parse', async (req, res) => {
       });
     }
 
-    const result = await extractVoiceTransaction({
-      transcript: rawTranscript,
-      farmerId: req.user._id,
+    const unified = await processAssistantQuery(req.user._id, rawTranscript, req.user, {
       lang,
-      referenceDate: clientDate,
+      clientDate,
+      inputMode: 'voice',
+      forceAction: true,
     });
-
-    const clientTxId = `voice_${req.user._id}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 
     return res.json({
       success: true,
-      extracted: result.extracted,
-      clientTxId,
-      aiMeta: result.aiMeta,
+      extracted: unified.extracted,
+      clientTxId: unified.clientTxId,
+      aiMeta: unified.aiMeta,
     });
   } catch (error) {
     console.error('[Voice Farm Manager parse error]', {

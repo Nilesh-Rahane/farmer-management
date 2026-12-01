@@ -1,32 +1,126 @@
 /**
- * Farm Ledger - Marathi AI Farmer Assistant Controller
- * Features:
- * - Text & Voice Query Input in Marathi
- * - Marathi Text & Speech Synthesis (TTS)
- * - Live Database Insights for Crop Expenses, Worker Wages, Income & Budget
- * - Offline Rule-Based Engine (No External API Keys)
- * - Farmer-Wise Data Security & Responsive Floating Interface
+ * Farm Ledger - Unified Smart Farm AI Assistant 2.0
+ * Combines Shetkari Mitra AI + Marathi Voice-Based Farm Manager into ONE assistant:
+ * - Bilingual Marathi / English Speech-to-Text (with editable transcript preview & retry)
+ * - Modular Text-to-Speech (Marathi / English, mute & Stop Speaking controls, safe fallback)
+ * - Unified per-farmer conversation history (text + voice) with follow-up context
+ * - Live Farm Ledger Q&A, Daily Farm Report, Weather & Crop Doctor history
+ * - Interactive Transaction Confirmation & Edit cards (NEVER auto-saves)
  */
 
 const MarathiAssistant = (() => {
-  // State
   let isOpen = false;
   let isListening = false;
+  let isProcessing = false;
   let isSpeaking = false;
+  let isSavingAction = false;
   let isMuted = localStorage.getItem('farm_assistant_muted') === 'true';
+  let voiceLang = localStorage.getItem('farm_assistant_voice_lang') === 'en-IN' ? 'en-IN' : 'mr-IN';
+  let pendingInputMode = 'text';
+  let isVoiceBrandMode = false;
+  let loadedFarmerId = null;
   let recognition = null;
-  let availableVoice = null;
-  let chatHistory = [];
+  let speechSupported = false;
+  const savedClientTxIds = new Set();
 
-  // DOM Elements cache
   let dom = {};
+
+  // =========================================================================
+  // MODULAR TEXT-TO-SPEECH ADAPTER (Browser Web Speech API; easily swappable)
+  // =========================================================================
+  const VoiceTTS = (() => {
+    let voices = [];
+
+    const refreshVoices = () => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        voices = window.speechSynthesis.getVoices() || [];
+      } catch (e) {
+        voices = [];
+      }
+    };
+
+    const pickVoiceForLang = (targetLang) => {
+      refreshVoices();
+      if (!voices.length) return null;
+      const isEn = String(targetLang || '').toLowerCase().startsWith('en');
+      if (isEn) {
+        return (
+          voices.find((v) => v.lang === 'en-IN' || v.lang === 'en_IN') ||
+          voices.find((v) => v.lang?.startsWith('en-')) ||
+          voices[0]
+        );
+      }
+      return (
+        voices.find((v) => v.lang === 'mr-IN' || v.lang === 'mr_IN' || v.lang?.startsWith('mr')) ||
+        voices.find((v) => v.lang === 'hi-IN' || v.lang === 'hi_IN' || v.lang?.startsWith('hi')) ||
+        voices.find((v) => v.lang === 'en-IN' || v.lang === 'en_IN') ||
+        voices[0]
+      );
+    };
+
+    const isAvailable = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+    const stop = () => {
+      if (!isAvailable()) return;
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
+      setSpeakingState(false);
+    };
+
+    const speak = (rawText, langCode = 'mr') => {
+      if (isMuted || !isAvailable()) return false;
+      const cleanSpeech = cleanTextForSpeech(rawText);
+      if (!cleanSpeech) return false;
+
+      stop();
+      try {
+        const utterance = new SpeechSynthesisUtterance(cleanSpeech);
+        const preferredVoice = pickVoiceForLang(langCode);
+        utterance.lang = preferredVoice?.lang || (langCode === 'en' ? 'en-IN' : 'mr-IN');
+        if (preferredVoice) utterance.voice = preferredVoice;
+        utterance.rate = 0.95;
+        utterance.pitch = 1.0;
+
+        utterance.onstart = () => setSpeakingState(true);
+        utterance.onend = () => setSpeakingState(false);
+        utterance.onerror = () => setSpeakingState(false);
+
+        window.speechSynthesis.speak(utterance);
+        return true;
+      } catch (e) {
+        setSpeakingState(false);
+        return false;
+      }
+    };
+
+    if (isAvailable()) {
+      refreshVoices();
+      if (window.speechSynthesis.onvoiceschanged !== undefined) {
+        window.speechSynthesis.onvoiceschanged = refreshVoices;
+      }
+    }
+
+    return { isAvailable, speak, stop };
+  })();
+
+  const isEnUi = () => {
+    if (voiceLang === 'en-IN') return true;
+    return typeof I18n !== 'undefined' && I18n.getLanguage() === 'en';
+  };
+
+  const getLocalTodayIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
 
   const init = () => {
     cacheDom();
     if (!dom.fab || !dom.window) return;
-
     setupSpeechRecognition();
-    setupSpeechSynthesis();
+    updateVoiceLangUI();
+    updateMuteUI();
     bindEvents();
     loadInitialGreeting();
   };
@@ -35,7 +129,10 @@ const MarathiAssistant = (() => {
     dom = {
       fab: document.getElementById('marathi-assistant-fab'),
       window: document.getElementById('marathi-assistant-window'),
+      headerTitle: document.getElementById('assistant-header-title'),
       closeBtn: document.getElementById('btn-assistant-close'),
+      voiceLangBtn: document.getElementById('btn-assistant-voice-lang'),
+      stopSpeakBtn: document.getElementById('btn-assistant-stop-speak'),
       muteBtn: document.getElementById('btn-assistant-mute-toggle'),
       clearBtn: document.getElementById('btn-assistant-clear'),
       body: document.getElementById('assistant-chat-body'),
@@ -45,29 +142,72 @@ const MarathiAssistant = (() => {
       sendBtn: document.getElementById('btn-assistant-send'),
       quickChips: document.getElementById('assistant-quick-chips'),
       listeningBanner: document.getElementById('assistant-listening-banner'),
+      stopListenBtn: document.getElementById('btn-assistant-stop-listen'),
+      processingBanner: document.getElementById('assistant-processing-banner'),
+      speakingBanner: document.getElementById('assistant-speaking-banner'),
+      bannerStopSpeakBtn: document.getElementById('btn-assistant-banner-stop-speak'),
+      transcriptPreview: document.getElementById('assistant-transcript-preview'),
+      transcriptPreviewText: document.getElementById('assistant-transcript-preview-text'),
+      retryMicBtn: document.getElementById('btn-assistant-retry-mic'),
+      clearInputBtn: document.getElementById('btn-assistant-clear-input'),
+      confirmTranscriptBtn: document.getElementById('btn-assistant-confirm-transcript'),
       statusText: document.getElementById('assistant-status-text'),
+      dashboardVoiceBtn: document.getElementById('btn-open-voice-manager'),
     };
   };
 
-  // ========================================================
-  // 1. SPEECH RECOGNITION (Voice to Text in Marathi)
-  // ========================================================
+  const setSpeakingState = (speaking) => {
+    isSpeaking = speaking;
+    if (dom.speakingBanner) dom.speakingBanner.style.display = speaking ? 'flex' : 'none';
+    if (dom.stopSpeakBtn) dom.stopSpeakBtn.style.display = speaking ? 'flex' : 'none';
+    if (dom.statusText && !isListening && !isProcessing) {
+      dom.statusText.textContent = speaking
+        ? isEnUi() ? '🔊 Speaking...' : '🔊 बोलत आहे...'
+        : isEnUi() ? 'Online' : 'ऑनलाइन';
+    }
+  };
+
+  const setProcessingState = (processing) => {
+    isProcessing = processing;
+    if (dom.processingBanner) dom.processingBanner.style.display = processing ? 'flex' : 'none';
+    if (dom.sendBtn) dom.sendBtn.disabled = processing;
+    if (dom.statusText && !isListening) {
+      dom.statusText.textContent = processing
+        ? isEnUi() ? '⏳ Processing...' : '⏳ तपासत आहे...'
+        : isEnUi() ? 'Online' : 'ऑनलाइन';
+    }
+  };
+
+  const hideTranscriptPreview = () => {
+    if (dom.transcriptPreview) dom.transcriptPreview.style.display = 'none';
+    if (dom.transcriptPreviewText) dom.transcriptPreviewText.textContent = '';
+  };
+
+  const showTranscriptPreview = (text) => {
+    if (!text) return hideTranscriptPreview();
+    if (dom.transcriptPreviewText) dom.transcriptPreviewText.textContent = text;
+    if (dom.transcriptPreview) dom.transcriptPreview.style.display = 'flex';
+  };
+
+  // =========================================================================
+  // 1. SPEECH RECOGNITION (mr-IN / en-IN, Explicit User Trigger Only)
+  // =========================================================================
   const setupSpeechRecognition = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
     if (!SpeechRecognition) {
-      console.warn('SpeechRecognition API is not supported in this browser.');
+      speechSupported = false;
       if (dom.micBtn) {
-        dom.micBtn.title = 'या ब्राउझरमध्ये व्हॉइस इनपुट समर्थित नाही (कृपया टाइप करा)';
+        dom.micBtn.title = 'या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही (कृपया टाइप करा)';
         dom.micBtn.style.opacity = '0.6';
       }
       return;
     }
 
+    speechSupported = true;
     try {
       recognition = new SpeechRecognition();
-      recognition.lang = 'mr-IN'; // Marathi (India)
-      recognition.continuous = false;
+      recognition.lang = voiceLang;
+      recognition.continuous = false; // Never keep mic continuously listening without explicit user action
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -77,39 +217,42 @@ const MarathiAssistant = (() => {
       };
 
       recognition.onresult = (event) => {
-        let interimTranscript = '';
-        let finalTranscript = '';
-
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
+        let interim = '';
+        let finalText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
           const item = event.results[i];
-          if (item.isFinal) {
-            finalTranscript += item[0].transcript;
-          } else {
-            interimTranscript += item[0].transcript;
-          }
+          if (item.isFinal) finalText += item[0].transcript;
+          else interim += item[0].transcript;
         }
-
-        const currentText = finalTranscript || interimTranscript;
-        if (dom.input && currentText) {
-          dom.input.value = currentText.trim();
+        const combined = (finalText || interim).trim();
+        if (combined) {
+          pendingInputMode = 'voice';
+          if (dom.input) dom.input.value = combined;
+          showTranscriptPreview(combined);
         }
-
-        // If final transcript captured, auto-submit after a brief pause
-        if (finalTranscript && finalTranscript.trim().length > 0) {
+        if (finalText && finalText.trim()) {
           stopListening();
-          setTimeout(() => {
-            handleSubmit(finalTranscript.trim());
-          }, 350);
+          // Display recognized transcript for user review/edit/retry BEFORE processing
+          if (dom.input) dom.input.focus();
         }
       };
 
       recognition.onerror = (event) => {
-        console.warn('Speech recognition error:', event.error);
         stopListening();
-        if (event.error === 'not-allowed') {
-          showBotMessage('⚠️ माइक वापरण्याची परवानगी नाकारली गेली आहे. कृपया ब्राउझरमध्ये मायक्रोफोनची परवानगी द्या किंवा प्रश्न टाईप करा.');
-        } else if (event.error !== 'no-speech') {
-          showBotMessage('⚠️ आवाज ओळखण्यात अडचण आली. कृपया पुन्हा बोला किंवा टाईप करा.');
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          showBotMessage(
+            '⚠️ माइक वापरण्याची परवानगी नाकारली आहे. कृपया ब्राउझर सेटिंगमध्ये माइक परवानगी द्या किंवा खाली प्रश्न / व्यवहार टाइप करा.',
+            null,
+            [],
+            { skipSpeak: true }
+          );
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          showBotMessage(
+            '⚠️ आवाज स्पष्ट ओळखला गेला नाही. कृपया **पुन्हा बोला** किंवा खाली मजकूर टाइप करा.',
+            null,
+            [],
+            { skipSpeak: true }
+          );
         }
       };
 
@@ -117,26 +260,31 @@ const MarathiAssistant = (() => {
         stopListening();
       };
     } catch (err) {
-      console.error('Failed to initialize SpeechRecognition:', err);
+      speechSupported = false;
+      console.warn('SpeechRecognition init warning:', err.message);
     }
   };
 
   const startListening = () => {
-    if (!recognition) {
-      if (window.App && App.showToast) {
-        App.showToast('आपल्या ब्राउझरमध्ये व्हॉइस इनपुट समर्थित नाही. कृपया प्रश्न टाईप करा.', 'warning');
-      }
+    if (!speechSupported || !recognition) {
+      showBotMessage(
+        'ℹ️ या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही. कृपया खाली प्रश्न किंवा व्यवहार टाइप करा.',
+        null,
+        [],
+        { skipSpeak: true }
+      );
+      if (dom.input) dom.input.focus();
       return;
     }
 
-    // Stop ongoing speech synthesis if any
-    stopSpeaking();
-
+    VoiceTTS.stop();
     try {
+      recognition.lang = voiceLang;
+      pendingInputMode = 'voice';
+      hideTranscriptPreview();
       if (dom.input) dom.input.value = '';
       recognition.start();
     } catch (e) {
-      console.warn('Recognition start caught error:', e);
       stopListening();
     }
   };
@@ -152,10 +300,18 @@ const MarathiAssistant = (() => {
   };
 
   const toggleListening = () => {
-    if (isListening) {
-      stopListening();
+    if (isListening) stopListening();
+    else startListening();
+  };
+
+  const applyBrandHeading = () => {
+    if (!dom.headerTitle) return;
+    const isEn = typeof I18n !== 'undefined' && I18n.getLanguage() === 'en';
+    if (isVoiceBrandMode) {
+      dom.headerTitle.textContent = isEn ? 'Shetisathi AI' : 'शेतीसाथी AI';
     } else {
-      startListening();
+      dom.headerTitle.textContent =
+        typeof I18n !== 'undefined' ? I18n.t('assistantModalTitle', 'शेतकरी मित्र AI') : 'शेतकरी मित्र AI';
     }
   };
 
@@ -163,299 +319,714 @@ const MarathiAssistant = (() => {
     if (dom.micBtn) {
       dom.micBtn.classList.toggle('is-listening', listening);
       dom.micBtn.innerHTML = listening ? '<i class="fas fa-stop"></i>' : '<i class="fas fa-microphone"></i>';
-      dom.micBtn.title = listening ? 'ऐकणे थांबवा' : 'माइक दाबून मराठीत बोला';
+      dom.micBtn.title = listening ? 'शेतीसाथी AI – ऐकणे थांबवा' : 'शेतीसाथी AI – माइक दाबून मराठीत बोला';
     }
-
-    if (dom.listeningBanner) {
-      dom.listeningBanner.style.display = listening ? 'flex' : 'none';
-    }
-
-    if (dom.statusText) {
-      dom.statusText.textContent = listening ? '🎙️ ऐकत आहे... बोला' : 'ऑनलाइन';
+    if (dom.listeningBanner) dom.listeningBanner.style.display = listening ? 'flex' : 'none';
+    if (dom.statusText && !isProcessing) {
+      dom.statusText.textContent = listening
+        ? isEnUi() ? '🎙️ Listening...' : '🎙️ ऐकत आहे... बोला'
+        : isEnUi() ? 'Online' : 'ऑनलाइन';
     }
   };
 
-  // ========================================================
-  // 2. TEXT-TO-SPEECH SYNTHESIS (Marathi Voice Replies)
-  // ========================================================
-  const setupSpeechSynthesis = () => {
-    if (!('speechSynthesis' in window)) {
-      console.warn('SpeechSynthesis is not supported in this browser.');
-      return;
+  const updateVoiceLangUI = () => {
+    if (dom.voiceLangBtn) {
+      dom.voiceLangBtn.textContent = voiceLang === 'en-IN' ? 'EN' : 'MR';
+      dom.voiceLangBtn.title =
+        voiceLang === 'en-IN' ? 'Voice: English (Click for Marathi)' : 'आवाज: मराठी (EN साठी क्लिक करा)';
     }
+    if (recognition) recognition.lang = voiceLang;
+  };
 
-    const selectVoice = () => {
-      const voices = window.speechSynthesis.getVoices();
-      if (!voices || voices.length === 0) return;
-
-      // 1. First priority: Exact Marathi Voice (mr-IN or mr)
-      availableVoice = voices.find(
-        (v) => v.lang === 'mr-IN' || v.lang === 'mr_IN' || v.lang.startsWith('mr')
+  const toggleVoiceLang = () => {
+    voiceLang = voiceLang === 'mr-IN' ? 'en-IN' : 'mr-IN';
+    localStorage.setItem('farm_assistant_voice_lang', voiceLang);
+    updateVoiceLangUI();
+    if (window.App && App.showToast) {
+      App.showToast(
+        voiceLang === 'en-IN' ? 'Speech language switched to English (en-IN)' : 'आवाज भाषा मराठी (mr-IN) निवडली आहे',
+        'info',
+        2000
       );
-
-      // 2. Second priority: Hindi Voice (hi-IN) - shares Devanagari phonology and speaks Marathi very naturally
-      if (!availableVoice) {
-        availableVoice = voices.find(
-          (v) => v.lang === 'hi-IN' || v.lang === 'hi_IN' || v.lang.startsWith('hi')
-        );
-      }
-
-      // 3. Third priority: Indian English (en-IN)
-      if (!availableVoice) {
-        availableVoice = voices.find((v) => v.lang === 'en-IN' || v.lang === 'en_IN');
-      }
-
-      // 4. Fallback default
-      if (!availableVoice) {
-        availableVoice = voices[0];
-      }
-    };
-
-    selectVoice();
-    if (window.speechSynthesis.onvoiceschanged !== undefined) {
-      window.speechSynthesis.onvoiceschanged = selectVoice;
-    }
-
-    updateMuteUI();
-  };
-
-  const speak = (rawText, onEndCallback) => {
-    if (isMuted || !('speechSynthesis' in window)) {
-      if (onEndCallback) onEndCallback();
-      return;
-    }
-
-    stopSpeaking();
-
-    // Clean text for natural speech (remove markdown asterisks, emojis, bullet symbols)
-    const cleanSpeech = cleanTextForSpeech(rawText);
-    if (!cleanSpeech) {
-      if (onEndCallback) onEndCallback();
-      return;
-    }
-
-    try {
-      const utterance = new SpeechSynthesisUtterance(cleanSpeech);
-      utterance.lang = availableVoice?.lang || 'mr-IN';
-      if (availableVoice) utterance.voice = availableVoice;
-      utterance.rate = 0.95; // Slightly measured pace for clear agricultural figures
-      utterance.pitch = 1.0;
-
-      utterance.onstart = () => {
-        isSpeaking = true;
-        if (dom.statusText) dom.statusText.textContent = '🔊 बोलत आहे...';
-      };
-
-      utterance.onend = () => {
-        isSpeaking = false;
-        if (dom.statusText) dom.statusText.textContent = 'ऑनलाइन';
-        if (onEndCallback) onEndCallback();
-      };
-
-      utterance.onerror = (err) => {
-        console.warn('SpeechSynthesis error:', err);
-        isSpeaking = false;
-        if (dom.statusText) dom.statusText.textContent = 'ऑनलाइन';
-        if (onEndCallback) onEndCallback();
-      };
-
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      console.warn('Speak error:', e);
-      isSpeaking = false;
-      if (onEndCallback) onEndCallback();
-    }
-  };
-
-  const stopSpeaking = () => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      isSpeaking = false;
-      if (dom.statusText && !isListening) {
-        dom.statusText.textContent = 'ऑनलाइन';
-      }
     }
   };
 
   const toggleMute = () => {
     isMuted = !isMuted;
-    localStorage.setItem('farm_assistant_muted', isMuted);
-    if (isMuted) stopSpeaking();
+    localStorage.setItem('farm_assistant_muted', String(isMuted));
+    if (isMuted) VoiceTTS.stop();
     updateMuteUI();
-
-    if (window.App && App.showToast) {
-      App.showToast(isMuted ? 'व्हॉइस आवाज बंद केला (Muted)' : 'व्हॉइस आवाज सुरू केला (Unmuted)', 'info', 2000);
-    }
   };
 
   const updateMuteUI = () => {
-    if (dom.muteBtn) {
-      dom.muteBtn.classList.toggle('is-muted', isMuted);
-      dom.muteBtn.innerHTML = isMuted
-        ? '<i class="fas fa-volume-xmark"></i>'
-        : '<i class="fas fa-volume-high"></i>';
-      dom.muteBtn.title = isMuted ? 'आवाज सुरू करा (Unmute)' : 'आवाज बंद करा (Mute)';
-    }
+    if (!dom.muteBtn) return;
+    dom.muteBtn.classList.toggle('is-muted', isMuted);
+    dom.muteBtn.innerHTML = isMuted ? '<i class="fas fa-volume-xmark"></i>' : '<i class="fas fa-volume-high"></i>';
+    dom.muteBtn.title = isMuted ? 'आवाज सुरू करा (Unmute)' : 'आवाज बंद करा (Mute)';
   };
 
   const cleanTextForSpeech = (text) => {
     if (!text) return '';
-    return text
-      .replace(/[*#_~`]/g, '') // remove markdown symbols
-      .replace(/[🌱🌾💰👷📊💡📌✅⚠️•↳━]/g, ' ') // remove emojis/bullet lines
+    return String(text)
+      .replace(/[*#_~`]/g, '')
+      .replace(/[🌱🌾💰👷📊💡📌✅⚠️•↳━ℹ️📋🩺🌦️🌧️📅🌿🌡️💵🟢🔴📈📉🙏🤖🎙️🔊]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   };
 
-  // ========================================================
-  // 3. UI RENDERING & CHAT FLOW
-  // ========================================================
+  // =========================================================================
+  // 2. EVENT WIRING
+  // =========================================================================
   const bindEvents = () => {
-    // Open/Close
-    if (dom.fab) {
-      dom.fab.addEventListener('click', toggleAssistant);
-    }
-    if (dom.closeBtn) {
-      dom.closeBtn.addEventListener('click', closeAssistant);
-    }
+    dom.fab?.addEventListener('click', toggleAssistant);
+    dom.dashboardVoiceBtn?.addEventListener('click', () => openAssistant({ fromVoiceButton: true }));
+    dom.closeBtn?.addEventListener('click', closeAssistant);
+    dom.voiceLangBtn?.addEventListener('click', toggleVoiceLang);
+    dom.muteBtn?.addEventListener('click', toggleMute);
+    dom.stopSpeakBtn?.addEventListener('click', () => VoiceTTS.stop());
+    dom.bannerStopSpeakBtn?.addEventListener('click', () => VoiceTTS.stop());
+    dom.clearBtn?.addEventListener('click', startNewConversation);
+    dom.micBtn?.addEventListener('click', toggleListening);
+    dom.stopListenBtn?.addEventListener('click', stopListening);
 
-    // Audio controls
-    if (dom.muteBtn) {
-      dom.muteBtn.addEventListener('click', toggleMute);
-    }
-    if (dom.clearBtn) {
-      dom.clearBtn.addEventListener('click', clearChat);
-    }
+    dom.retryMicBtn?.addEventListener('click', () => {
+      hideTranscriptPreview();
+      startListening();
+    });
 
-    // Mic Button
-    if (dom.micBtn) {
-      dom.micBtn.addEventListener('click', toggleListening);
-    }
+    dom.clearInputBtn?.addEventListener('click', () => {
+      pendingInputMode = 'text';
+      if (dom.input) dom.input.value = '';
+      hideTranscriptPreview();
+      dom.input?.focus();
+    });
 
-    // Form submit
-    if (dom.form) {
-      dom.form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const query = dom.input ? dom.input.value.trim() : '';
-        if (query) {
-          handleSubmit(query);
-        }
-      });
-    }
+    dom.confirmTranscriptBtn?.addEventListener('click', () => {
+      const q = dom.input ? dom.input.value.trim() : '';
+      if (q) handleSubmit(q, { inputMode: pendingInputMode || 'voice' });
+    });
 
-    // Quick Chips delegation
-    if (dom.quickChips) {
-      dom.quickChips.addEventListener('click', (e) => {
-        const btn = e.target.closest('.quick-chip-btn');
-        if (btn) {
-          const query = btn.dataset.query || btn.textContent.trim();
-          handleSubmit(query);
-        }
-      });
-    }
-
-    // Global keyboard shortcut: Escape to close
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        closeAssistant();
+    dom.input?.addEventListener('input', () => {
+      if (dom.transcriptPreview && dom.transcriptPreview.style.display !== 'none') {
+        if (dom.transcriptPreviewText) dom.transcriptPreviewText.textContent = dom.input.value;
       }
     });
 
-    // Check user auth state and update visibility
+    dom.form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const query = dom.input ? dom.input.value.trim() : '';
+      if (query) {
+        handleSubmit(query, { inputMode: pendingInputMode === 'voice' ? 'voice' : 'text' });
+      }
+    });
+
+    dom.quickChips?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.quick-chip-btn');
+      if (btn) {
+        pendingInputMode = 'text';
+        handleSubmit(btn.dataset.query || btn.textContent.trim(), { inputMode: 'text' });
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen) closeAssistant();
+    });
+
     syncUserRole();
-    window.addEventListener('auth:expired', syncUserRole);
+    window.addEventListener('auth:expired', resetState);
+    window.addEventListener('languageChanged', applyBrandHeading);
+  };
+
+  const resetState = () => {
+    stopListening();
+    VoiceTTS.stop();
+    setProcessingState(false);
+    hideTranscriptPreview();
+    pendingInputMode = 'text';
+    loadedFarmerId = null;
+    if (dom.input) dom.input.value = '';
+    if (dom.body) {
+      dom.body.innerHTML = '';
+      loadInitialGreeting();
+    }
+    if (isOpen) {
+      isOpen = false;
+      dom.window?.classList.add('minimized');
+    }
+    syncUserRole();
   };
 
   const syncUserRole = () => {
     const user = API.getUser();
+    const uid = user && (user._id || user.id);
     const canUse = API.isAuthenticated() && user && (user.role === 'farmer' || user.role === 'worker');
-    if (dom.fab) {
-      dom.fab.style.display = canUse && !isOpen ? 'flex' : 'none';
+    if (dom.fab) dom.fab.style.display = canUse && !isOpen ? 'flex' : 'none';
+
+    if (!canUse) {
+      if (isOpen) closeAssistant();
+      return;
     }
-    if (!canUse && isOpen) {
-      closeAssistant();
+
+    if (user.role === 'farmer' && uid && loadedFarmerId !== uid) {
+      loadedFarmerId = uid;
+      loadConversationHistory();
+    } else if (user.role === 'worker' && loadedFarmerId !== `w_${uid}`) {
+      loadedFarmerId = `w_${uid}`;
+      if (dom.body) {
+        dom.body.innerHTML = '';
+        loadInitialGreeting();
+      }
     }
   };
 
   const toggleAssistant = () => {
-    if (isOpen) {
-      closeAssistant();
-    } else {
-      openAssistant();
-    }
+    if (isOpen) closeAssistant();
+    else openAssistant();
   };
 
-  const openAssistant = () => {
+  const openAssistant = (opts = {}) => {
     const user = API.getUser();
-    if (!API.isAuthenticated() || !user || (user.role !== 'farmer' && user.role !== 'worker')) {
-      return;
-    }
+    if (!API.isAuthenticated() || !user || (user.role !== 'farmer' && user.role !== 'worker')) return;
     isOpen = true;
-    if (dom.window) dom.window.classList.remove('minimized');
+    isVoiceBrandMode = Boolean(opts.fromVoiceButton);
+    applyBrandHeading();
+    dom.window?.classList.remove('minimized');
     if (dom.fab) dom.fab.style.display = 'none';
-    if (dom.input) dom.input.focus();
+    // If only the default greeting is visible and user launched Voice Assistant ("शेतीसाथी AI"), show Shetisathi AI greeting
+    if (isVoiceBrandMode && dom.body && dom.body.children.length === 1 && dom.body.firstElementChild?.dataset?.greeting === '1') {
+      dom.body.innerHTML = '';
+      loadInitialGreeting();
+    }
+    if (opts.fromVoiceButton && !speechSupported) {
+      showBotMessage(
+        'ℹ️ शेतीसाथी AI: या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही. तुम्ही खाली मराठीत किंवा इंग्रजीत टाइप करू शकता.',
+        null,
+        [],
+        { skipSpeak: true, brandVoice: true }
+      );
+    }
+    dom.input?.focus();
     scrollToBottom();
   };
 
   const closeAssistant = () => {
     isOpen = false;
     stopListening();
-    stopSpeaking();
-    if (dom.window) dom.window.classList.add('minimized');
-    syncUserRole();
+    VoiceTTS.stop();
+    dom.window?.classList.add('minimized');
+    if (dom.fab) {
+      const user = API.getUser();
+      const canUse = API.isAuthenticated() && user && (user.role === 'farmer' || user.role === 'worker');
+      dom.fab.style.display = canUse ? 'flex' : 'none';
+    }
   };
 
-  const showUserMessage = (text) => {
-    const time = new Date().toLocaleTimeString('mr-IN', { hour: '2-digit', minute: '2-digit' });
+  // =========================================================================
+  // 3. CONVERSATION HISTORY (Persisted per Farmer, Zero Mixing)
+  // =========================================================================
+  const loadConversationHistory = async () => {
+    try {
+      const res = await API.farmer.getAssistantHistory();
+      if (!res?.success || !Array.isArray(res.messages) || res.messages.length === 0) {
+        if (dom.body) {
+          dom.body.innerHTML = '';
+          loadInitialGreeting();
+        }
+        return;
+      }
+      if (dom.body) dom.body.innerHTML = '';
+      res.messages.forEach((m) => {
+        if (m.role === 'user') {
+          showUserMessage(m.text, { inputMode: m.inputMode || 'text', timeOverride: m.createdAt });
+        } else {
+          showBotMessage(m.text, m.speechText || null, [], {
+            skipSpeak: true,
+            timeOverride: m.createdAt,
+            inputMode: m.inputMode || 'text',
+            lang: m.lang || 'mr',
+          });
+        }
+      });
+      renderQuickChips(getDefaultChipsForFarmer());
+    } catch (e) {
+      if (dom.body && dom.body.children.length === 0) loadInitialGreeting();
+    }
+  };
+
+  const startNewConversation = async () => {
+    stopListening();
+    VoiceTTS.stop();
+    hideTranscriptPreview();
+    const user = API.getUser();
+    if (user?.role === 'farmer' && API.isAuthenticated()) {
+      try {
+        await API.farmer.newAssistantConversation();
+      } catch (e) {}
+    }
+    if (dom.body) {
+      dom.body.innerHTML = '';
+      loadInitialGreeting();
+    }
+  };
+
+  const getDefaultChipsForFarmer = () => [
+    '📋 माझा आजचा शेती Report सांग',
+    '💰 या महिन्यात माझा खर्च किती झाला?',
+    '🌦️ आजचा हवामान अंदाज सांगा',
+    '👷 मजुरांची बाकी मजुरी',
+    '🌾 शेतमाल विक्री उत्पन्न',
+  ];
+
+  const loadInitialGreeting = () => {
+    const user = API.getUser();
+    if (user?.role === 'worker') {
+      const workerName = user?.name || 'कामगार मित्र';
+      const greetingText = `🙏 **राम राम, ${workerName}!**\n\nमी आपला **कामगार AI सहाय्यक** आहे. आपली हजेरी, कामाचे दिवस आणि शिल्लक मजुरी मी मराठीत सांगू शकतो.`;
+      showBotMessage(
+        greetingText,
+        null,
+        ['👷 माझी हजेरी व कामाचे दिवस', '💰 माझी शिल्लक मजुरी किती?', '📋 हजेरी दुरुस्ती कशी करावी?'],
+        { skipSpeak: true }
+      );
+      return;
+    }
+
+    const farmerName = user?.name || 'शेतकरी मित्र';
+    const farmName = user?.farmName || 'आपले शेत';
+    const greetingText = isVoiceBrandMode
+      ? `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतीसाथी AI** (व्हॉइस सहाय्यक) आहे. आपण **${farmName}** साठी माइकवर बोलून खर्च, पीक विक्री, मजुरी, हजेरी नोंदवू शकता किंवा **आजचा शेती Report** विचारू शकता.`
+      : `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपण **${farmName}** बद्दल प्रश्न विचारू शकता, **आजचा शेती Report** पाहू शकता, किंवा **शेतीसाथी AI** व्हॉइसद्वारे व्यवहार (खर्च, विक्री, मजुरी, हजेरी) पुष्टी नंतर जतन करू शकता.`;
+    showBotMessage(greetingText, null, getDefaultChipsForFarmer(), { skipSpeak: true, isGreeting: true, brandVoice: isVoiceBrandMode });
+  };
+
+  // =========================================================================
+  // 4. MESSAGE RENDERERS (With Voice Badge + Inline Transaction Cards)
+  // =========================================================================
+  const formatMsgTime = (dt) => {
+    const d = dt ? new Date(dt) : new Date();
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('mr-IN', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const showUserMessage = (text, opts = {}) => {
+    const time = formatMsgTime(opts.timeOverride);
+    const isVoice = opts.inputMode === 'voice';
     const msgEl = document.createElement('div');
     msgEl.className = 'chat-msg user';
     msgEl.innerHTML = `
       <div class="msg-bubble">${escapeHtml(text)}</div>
       <div class="msg-meta">
+        ${isVoice ? `<span class="msg-voice-badge"><i class="fas fa-microphone"></i> ${isEnUi() ? 'Shetisathi AI' : 'शेतीसाथी AI'}</span>` : ''}
         <span>${time}</span>
       </div>
     `;
-    dom.body.appendChild(msgEl);
+    dom.body?.appendChild(msgEl);
     scrollToBottom();
   };
 
-  const showBotMessage = (text, speechText = null, quickReplies = []) => {
-    const time = new Date().toLocaleTimeString('mr-IN', { hour: '2-digit', minute: '2-digit' });
+  const showBotMessage = (text, speechText = null, quickReplies = [], opts = {}) => {
+    const time = formatMsgTime(opts.timeOverride);
     const formattedHtml = formatMarkdown(text);
+    const speechToUse = speechText || cleanTextForSpeech(text);
+    const langCode = opts.lang === 'en' ? 'en' : 'mr';
+    const isVoiceBot = opts.brandVoice === true || opts.inputMode === 'voice' || isVoiceBrandMode;
+    const botBrandLabel = isVoiceBot
+      ? `🎙️ ${langCode === 'en' ? 'Shetisathi AI' : 'शेतीसाथी AI'}`
+      : `🤖 ${langCode === 'en' ? 'Shetkari Mitra AI' : 'शेतकरी मित्र AI'}`;
+
     const msgEl = document.createElement('div');
     msgEl.className = 'chat-msg bot';
-
-    const speechToUse = speechText || cleanTextForSpeech(text);
-
+    if (opts.isGreeting) msgEl.dataset.greeting = '1';
     msgEl.innerHTML = `
       <div class="msg-bubble">${formattedHtml}</div>
       <div class="msg-meta">
-        <span>🤖 शेतकरी AI • ${time}</span>
+        <span>${botBrandLabel} • ${time}</span>
         <button type="button" class="btn-speak-replay" title="पुन्हा ऐका">
-          <i class="fas fa-volume-high"></i> ऐका
+          <i class="fas fa-volume-high"></i> ${langCode === 'en' ? 'Listen' : 'ऐका'}
         </button>
       </div>
     `;
 
-    // Replay speech button listener
-    const replayBtn = msgEl.querySelector('.btn-speak-replay');
-    if (replayBtn) {
-      replayBtn.addEventListener('click', () => {
-        speak(speechToUse);
-      });
-    }
+    msgEl.querySelector('.btn-speak-replay')?.addEventListener('click', () => {
+      VoiceTTS.speak(speechToUse, langCode);
+    });
 
-    dom.body.appendChild(msgEl);
+    dom.body?.appendChild(msgEl);
     scrollToBottom();
 
-    // Render new quick chips if provided
-    if (quickReplies && quickReplies.length > 0) {
+    if (Array.isArray(quickReplies) && quickReplies.length > 0) {
       renderQuickChips(quickReplies);
     }
 
-    // Speak automatically if not muted
-    if (!isMuted && speechToUse) {
-      speak(speechToUse);
+    if (!opts.skipSpeak && !isMuted && speechToUse) {
+      VoiceTTS.speak(speechToUse, langCode);
+    }
+  };
+
+  const evaluateDraftValidation = (draft) => {
+    if (!draft) return { valid: false, missing: ['transcript'] };
+    const missing = [];
+    if (!draft.transactionType || draft.transactionType === 'unknown') {
+      missing.push('transactionType');
+    } else if (draft.transactionType === 'expense') {
+      if (!(Number(draft.amount) > 0)) missing.push('amount');
+      if (!draft.category) missing.push('category');
+    } else if (draft.transactionType === 'sale') {
+      if (!draft.cropName || !String(draft.cropName).trim()) missing.push('cropName');
+      if (!(Number(draft.quantity) > 0)) missing.push('quantity');
+      if (!(Number(draft.amount) > 0)) missing.push('amount');
+    } else if (draft.transactionType === 'payment') {
+      if (!draft.workerId) missing.push('workerId');
+      if (!(Number(draft.amount) > 0)) missing.push('amount');
+    } else if (draft.transactionType === 'attendance') {
+      if (!draft.workerId) missing.push('workerId');
+      if (!draft.attendanceStatus) missing.push('attendanceStatus');
+    }
+    return { valid: missing.length === 0, missing };
+  };
+
+  const renderActionDraftCard = (extracted, clientTxId, lang = 'mr') => {
+    if (!extracted || !dom.body) return;
+    const isMr = lang !== 'en';
+    const draft = JSON.parse(JSON.stringify(extracted));
+    let editOpen = Boolean(draft.requiresClarification && draft.transactionType !== 'unknown');
+
+    const cardWrap = document.createElement('div');
+    cardWrap.className = 'chat-msg bot';
+    cardWrap.style.maxWidth = '98%';
+
+    const card = document.createElement('div');
+    card.className = 'assistant-action-card';
+    card.dataset.clientTxId = clientTxId;
+    cardWrap.appendChild(card);
+    dom.body.appendChild(cardWrap);
+
+    const catMapMr = {
+      fertilizers: 'खते', seeds: 'बियाणे', pesticides: 'औषधे', irrigation: 'सिंचन',
+      fuel: 'इंधन', machinery: 'यंत्रसामग्री', transport: 'वाहतूक', other: 'इतर खर्च',
+    };
+    const typeMapMr = {
+      expense: 'शेती खर्च', sale: 'पीक विक्री', payment: 'मजुरी देयक', attendance: 'कामगार हजेरी',
+    };
+    const unitMapMr = { quintal: 'क्विंटल', kg: 'किलो', ton: 'टन', crates: 'क्रेट्स', bags: 'गोणी' };
+
+    const renderCardInner = () => {
+      const validation = evaluateDraftValidation(draft);
+      const needsClarify = !validation.valid || Boolean(draft.requiresClarification);
+      const pct = Math.round((Number(draft.confidence) || 0.9) * 100);
+      const t = draft.transactionType || 'expense';
+
+      const rows = [[isMr ? 'व्यवहार' : 'Type', isMr ? (typeMapMr[t] || t) : t]];
+      if (t === 'expense') {
+        rows.push([isMr ? 'खर्च प्रकार' : 'Category', isMr ? (catMapMr[draft.category] || draft.category) : (draft.category || '-')]);
+        rows.push([isMr ? 'रक्कम' : 'Amount', draft.amount > 0 ? `₹${Number(draft.amount).toLocaleString('en-IN')}` : (isMr ? 'आवश्यक आहे' : 'Required')]);
+      } else if (t === 'sale') {
+        rows.push([isMr ? 'पीक' : 'Crop', draft.cropName || (isMr ? 'आवश्यक आहे' : 'Required')]);
+        rows.push([isMr ? 'प्रमाण' : 'Quantity', draft.quantity > 0 ? `${draft.quantity} ${isMr ? (unitMapMr[draft.unit] || draft.unit) : draft.unit}` : (isMr ? 'आवश्यक आहे' : 'Required')]);
+        if (draft.rate > 0) rows.push([isMr ? 'दर' : 'Rate', `₹${Number(draft.rate).toLocaleString('en-IN')}`]);
+        rows.push([isMr ? 'एकूण रक्कम' : 'Total Amount', draft.amount > 0 ? `₹${Number(draft.amount).toLocaleString('en-IN')}` : (isMr ? 'आवश्यक आहे' : 'Required')]);
+      } else if (t === 'payment') {
+        rows.push([isMr ? 'कामगार' : 'Worker', draft.workerId ? draft.workerName : (isMr ? 'निवड आवश्यक' : 'Required')]);
+        rows.push([isMr ? 'रक्कम' : 'Amount', draft.amount > 0 ? `₹${Number(draft.amount).toLocaleString('en-IN')}` : (isMr ? 'आवश्यक आहे' : 'Required')]);
+      } else if (t === 'attendance') {
+        rows.push([isMr ? 'कामगार' : 'Worker', draft.workerId ? draft.workerName : (isMr ? 'निवड आवश्यक' : 'Required')]);
+        rows.push([isMr ? 'स्थिती' : 'Status', draft.attendanceStatus || 'present']);
+      }
+      rows.push([isMr ? 'तारीख' : 'Date', draft.transactionDate || getLocalTodayIso()]);
+
+      const clarifyHtml = needsClarify
+        ? `<div class="action-clarify-banner">
+            <div><i class="fas fa-triangle-exclamation"></i> ${escapeHtml(isMr ? (draft.clarificationMessageMr || 'कृपया आवश्यक तपशील पूर्ण करा.') : (draft.clarificationMessageEn || 'Please complete missing details.'))}</div>
+            ${
+              validation.missing.includes('workerId')
+                ? `<div class="action-worker-chips">
+                    ${((draft.workerCandidates && draft.workerCandidates.length > 0 ? draft.workerCandidates : draft.availableWorkers) || [])
+                      .map((w) => `<button type="button" class="action-worker-chip" data-wid="${escapeHtml(w.workerId)}" data-wname="${escapeHtml(w.name)}">${escapeHtml(w.name)}</button>`)
+                      .join('')}
+                  </div>`
+                : ''
+            }
+          </div>`
+        : '';
+
+      const workersOpts = `<option value="">-- ${isMr ? 'कामगार निवडा' : 'Select Worker'} --</option>` +
+        (draft.availableWorkers || []).map((w) => `<option value="${escapeHtml(w.workerId)}" ${w.workerId === draft.workerId ? 'selected' : ''}>${escapeHtml(w.name)}</option>`).join('');
+
+      card.innerHTML = `
+        <div class="assistant-action-card-header">
+          <h4><i class="fas fa-clipboard-check text-success"></i> ${isMr ? 'तुमची नोंद तपासा' : 'Review Your Entry'}</h4>
+          <span class="action-conf-badge">${isMr ? `अचूकता ${pct}%` : `${pct}% match`}</span>
+        </div>
+        ${clarifyHtml}
+        <div class="action-summary-rows">
+          ${rows.map(([l, v]) => `<div class="action-summary-row"><span class="action-summary-label">${escapeHtml(l)}</span><span class="action-summary-val">${escapeHtml(v)}</span></div>`).join('')}
+        </div>
+        <div class="action-edit-fields" style="display: ${editOpen ? 'flex' : 'none'};">
+          <div class="action-edit-grid">
+            <div class="action-edit-field">
+              <label>${isMr ? 'प्रकार' : 'Type'}</label>
+              <select class="edit-type">
+                <option value="expense" ${t === 'expense' ? 'selected' : ''}>${isMr ? 'शेती खर्च' : 'Expense'}</option>
+                <option value="sale" ${t === 'sale' ? 'selected' : ''}>${isMr ? 'पीक विक्री' : 'Sale'}</option>
+                <option value="payment" ${t === 'payment' ? 'selected' : ''}>${isMr ? 'मजुरी देयक' : 'Payment'}</option>
+                <option value="attendance" ${t === 'attendance' ? 'selected' : ''}>${isMr ? 'हजेरी' : 'Attendance'}</option>
+              </select>
+            </div>
+            <div class="action-edit-field">
+              <label>${isMr ? 'तारीख' : 'Date'}</label>
+              <input type="date" class="edit-date" value="${escapeHtml(draft.transactionDate || getLocalTodayIso())}">
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'attendance' ? 'none' : 'block'};">
+              <label>${isMr ? 'रक्कम (₹)' : 'Amount (₹)'}</label>
+              <input type="number" class="edit-amount" min="1" step="0.01" value="${draft.amount || ''}">
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'expense' ? 'block' : 'none'};">
+              <label>${isMr ? 'खर्च प्रकार' : 'Category'}</label>
+              <select class="edit-category">
+                ${['fertilizers', 'seeds', 'pesticides', 'irrigation', 'fuel', 'machinery', 'transport', 'other']
+                  .map((c) => `<option value="${c}" ${draft.category === c ? 'selected' : ''}>${isMr ? catMapMr[c] : c}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'sale' ? 'block' : 'none'};">
+              <label>${isMr ? 'पीक' : 'Crop'}</label>
+              <input type="text" class="edit-crop" value="${escapeHtml(draft.cropName || '')}">
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'sale' ? 'block' : 'none'};">
+              <label>${isMr ? 'प्रमाण' : 'Quantity'}</label>
+              <input type="number" class="edit-qty" min="0.01" step="0.01" value="${draft.quantity || ''}">
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'payment' || t === 'attendance' ? 'block' : 'none'};">
+              <label>${isMr ? 'कामगार' : 'Worker'}</label>
+              <select class="edit-worker">${workersOpts}</select>
+            </div>
+            <div class="action-edit-field" style="display: ${t === 'attendance' ? 'block' : 'none'};">
+              <label>${isMr ? 'हजेरी स्थिती' : 'Attendance'}</label>
+              <select class="edit-att-status">
+                ${['present', 'half_day', 'overtime', 'absent']
+                  .map((st) => `<option value="${st}" ${(draft.attendanceStatus || 'present') === st ? 'selected' : ''}>${st}</option>`)
+                  .join('')}
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="action-card-buttons">
+          <button type="button" class="btn-card-action is-cancel">${isMr ? 'रद्द करा' : 'Cancel'}</button>
+          <button type="button" class="btn-card-action is-edit-toggle">${isMr ? 'तपशील बदला' : 'Edit Details'}</button>
+          <button type="button" class="btn-card-action is-confirm" ${!validation.valid || isSavingAction ? 'disabled' : ''}>
+            <i class="fas fa-check"></i> ${isMr ? 'पुष्टी करा आणि जतन करा' : 'Confirm & Save'}
+          </button>
+        </div>
+      `;
+
+      // Worker chip click
+      card.querySelectorAll('.action-worker-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          draft.workerId = chip.dataset.wid;
+          draft.workerName = chip.dataset.wname;
+          draft.requiresClarification = false;
+          renderCardInner();
+        });
+      });
+
+      card.querySelector('.is-edit-toggle')?.addEventListener('click', () => {
+        editOpen = !editOpen;
+        renderCardInner();
+      });
+
+      card.querySelector('.is-cancel')?.addEventListener('click', () => {
+        cardWrap.remove();
+        showBotMessage(
+          isMr ? '❌ नोंद रद्द केली गेली. डेटाबेसमध्ये कोणताही बदल केलेला नाही.' : '❌ Draft cancelled. No database changes were made.',
+          isMr ? 'नोंद रद्द केली गेली.' : 'Draft cancelled.'
+        );
+      });
+
+      const syncFromInputs = () => {
+        draft.transactionType = card.querySelector('.edit-type')?.value || draft.transactionType;
+        draft.transactionDate = card.querySelector('.edit-date')?.value || getLocalTodayIso();
+        const amt = parseFloat(card.querySelector('.edit-amount')?.value);
+        draft.amount = Number.isFinite(amt) && amt > 0 ? Math.round(amt * 100) / 100 : null;
+        if (draft.transactionType === 'expense') {
+          draft.category = card.querySelector('.edit-category')?.value || 'other';
+        } else if (draft.transactionType === 'sale') {
+          draft.cropName = card.querySelector('.edit-crop')?.value?.trim() || '';
+          const qty = parseFloat(card.querySelector('.edit-qty')?.value);
+          draft.quantity = Number.isFinite(qty) && qty > 0 ? qty : null;
+          draft.rate = draft.amount && draft.quantity ? Math.round((draft.amount / draft.quantity) * 100) / 100 : null;
+        } else if (draft.transactionType === 'payment' || draft.transactionType === 'attendance') {
+          const sel = card.querySelector('.edit-worker');
+          draft.workerId = sel?.value || null;
+          draft.workerName = draft.workerId && sel?.selectedOptions?.[0] ? sel.selectedOptions[0].textContent : null;
+          draft.attendanceStatus = card.querySelector('.edit-att-status')?.value || 'present';
+        }
+        draft.requiresClarification = !evaluateDraftValidation(draft).valid;
+      };
+
+      card.querySelectorAll('.edit-type, .edit-date, .edit-category, .edit-worker, .edit-att-status').forEach((el) => {
+        el.addEventListener('change', () => { syncFromInputs(); renderCardInner(); });
+      });
+      card.querySelectorAll('.edit-amount, .edit-crop, .edit-qty').forEach((el) => {
+        el.addEventListener('input', () => {
+          syncFromInputs();
+          const btn = card.querySelector('.is-confirm');
+          if (btn) btn.disabled = !evaluateDraftValidation(draft).valid || isSavingAction;
+        });
+      });
+
+      card.querySelector('.is-confirm')?.addEventListener('click', async () => {
+        if (isSavingAction || savedClientTxIds.has(clientTxId)) return;
+        const v = evaluateDraftValidation(draft);
+        if (!v.valid) return;
+
+        isSavingAction = true;
+        const confirmBtn = card.querySelector('.is-confirm');
+        if (confirmBtn) confirmBtn.disabled = true;
+
+        try {
+          const dt = draft.transactionDate || getLocalTodayIso();
+          if (draft.transactionType === 'expense') {
+            await API.farmer.createExpense({
+              cropName: draft.cropName || 'General Farm',
+              category: draft.category || 'other',
+              amount: Number(draft.amount),
+              date: dt,
+              description: draft.description || '',
+              paymentMode: 'cash',
+              clientTxId,
+            });
+          } else if (draft.transactionType === 'sale') {
+            const qty = Number(draft.quantity);
+            const total = Number(draft.amount);
+            const unitPrice = Number(draft.rate) > 0 ? Number(draft.rate) : Math.round((total / qty) * 100) / 100;
+            await API.farmer.createSale({
+              cropName: draft.cropName,
+              quantity: qty,
+              unit: draft.unit || 'quintal',
+              unitPrice,
+              totalRevenue: total,
+              saleDate: dt,
+              paymentStatus: 'received',
+              amountReceived: total,
+              clientTxId,
+            });
+          } else if (draft.transactionType === 'payment') {
+            await API.farmer.createPayment({
+              workerId: draft.workerId,
+              amount: Number(draft.amount),
+              date: dt,
+              paymentMode: draft.paymentMode || 'cash',
+              notes: 'Recorded via Unified Smart Farm AI Assistant',
+              clientTxId,
+            });
+          } else if (draft.transactionType === 'attendance') {
+            await API.farmer.markAttendance({
+              workerId: draft.workerId,
+              date: dt,
+              status: draft.attendanceStatus || 'present',
+              clientTxId,
+            });
+          }
+
+          savedClientTxIds.add(clientTxId);
+          card.querySelector('.action-card-buttons').innerHTML = `<span class="text-success" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-circle-check"></i> ${isMr ? 'जतन केले गेले' : 'Saved'}</span>`;
+
+          if (typeof FarmerDashboard !== 'undefined') {
+            if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
+            if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
+          }
+
+          showBotMessage(
+            isMr ? '✅ तुमची नोंद यशस्वीरित्या जतन केली गेली आणि डॅशबोर्ड अपडेट केला आहे!' : '✅ Your entry has been saved and your dashboard has been updated!',
+            isMr ? 'तुमची नोंद यशस्वीरित्या जतन केली गेली.' : 'Your entry has been saved.',
+            [],
+            { lang }
+          );
+        } catch (err) {
+          showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+        } finally {
+          isSavingAction = false;
+          if (confirmBtn && !savedClientTxIds.has(clientTxId)) confirmBtn.disabled = false;
+        }
+      });
+    };
+
+    renderCardInner();
+    scrollToBottom();
+  };
+
+  // =========================================================================
+  // 5. ERROR HANDLING (No raw "Failed to fetch")
+  // =========================================================================
+  const formatAssistantError = (err, context = 'query') => {
+    const isEn = isEnUi();
+    const rawMsg = String(err?.message || '').trim();
+    const status = Number(err?.status || 0);
+
+    if (err?.isTimeout || status === 408 || status === 504 || /timeout|timed out|abort/i.test(rawMsg)) {
+      return isEn
+        ? 'Server took too long to respond. Please try again.'
+        : 'सर्व्हरकडून प्रतिसाद मिळण्यास वेळ लागला. कृपया पुन्हा प्रयत्न करा.';
+    }
+    if (
+      err?.isNetworkError ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+      /failed to fetch|networkerror|load failed|err_connection/i.test(rawMsg)
+    ) {
+      return isEn
+        ? 'Unable to connect to the server. Please check your connection and try again.'
+        : 'सर्व्हरशी संपर्क होत नाही. कृपया पुन्हा प्रयत्न करा.';
+    }
+    if (status === 401) {
+      return isEn ? 'Session expired. Please log in again.' : 'लॉगिन सत्र संपले आहे. कृपया पुन्हा लॉगिन करा.';
+    }
+    if (status === 503) {
+      return isEn ? 'AI service is currently unavailable.' : 'AI सेवा सध्या उपलब्ध नाही.';
+    }
+    if (err?.isInvalidResponse || status === 502 || status === 500 || status === 404) {
+      return isEn
+        ? 'An error occurred while checking details. Please try again.'
+        : 'माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.';
+    }
+    if (status === 400 && rawMsg) return rawMsg;
+    return context === 'save'
+      ? isEn ? 'Failed to save entry. Please try again.' : 'नोंद जतन करताना त्रुटी आली.'
+      : isEn ? 'Failed to process your request. Please try again.' : 'माहिती तपासताना त्रुटी आली.';
+  };
+
+  // =========================================================================
+  // 6. SUBMIT TO UNIFIED BACKEND (OR WORKER PORTAL)
+  // =========================================================================
+  const handleWorkerQuery = async (query) => {
+    const q = query.toLowerCase();
+    let reply = '';
+    let speech = '';
+    const quickReplies = ['👷 माझी हजेरी व कामाचे दिवस', '💰 माझी शिल्लक मजुरी किती?', '📋 हजेरी दुरुस्ती कशी करावी?'];
+    try {
+      const dash = await API.worker.getDashboard().catch(() => null);
+      const m = dash?.metrics || {};
+      const w = dash?.worker || {};
+
+      if (q.includes('मजुरी') || q.includes('पैसे') || q.includes('शिल्लक') || q.includes('बाकी') || q.includes('पगार') || q.includes('payment') || q.includes('earning')) {
+        const earned = m.totalEarned || 0;
+        const received = m.totalReceived || 0;
+        const pending = m.pendingWages || 0;
+        reply = `💰 **आपला मजुरी ताळेबंद:**\n\n• **एकूण मजुरी:** ₹${earned.toLocaleString('en-IN')}\n• **मिळालेले पैसे:** ₹${received.toLocaleString('en-IN')}\n• **बाकी मजुरी:** ₹${pending.toLocaleString('en-IN')}\n• **दैनिक दर:** ₹${w.dailyWageRate || 0}/दिवस`;
+        speech = `आपली एकूण मजुरी रुपये ${earned} असून रुपये ${pending} बाकी आहेत.`;
+      } else if (q.includes('हजेरी') || q.includes('दिवस') || q.includes('काम') || q.includes('attendance') || q.includes('hours')) {
+        const days = m.totalWorkdays || 0;
+        const hours = m.totalHours || 0;
+        reply = `👷 **आपली हजेरी माहिती:**\n\n• **कामाचे दिवस:** ${days} दिवस\n• **एकूण तास:** ${hours} तास`;
+        speech = `आपण एकूण ${days} दिवस आणि ${hours} तास काम केले आहे.`;
+      } else if (q.includes('दुरुस्ती') || q.includes('correction')) {
+        reply = `📋 **हजेरी दुरुस्ती विनंती:** 'Personal Ledger' टॅबमधील "+ New Correction Request" बटणावरून विनंती पाठवा.`;
+        speech = `हजेरी दुरुस्तीसाठी पर्सनल लेजर टॅबमधून विनंती पाठवा.`;
+      } else {
+        reply = `🙏 **कामगार सहाय्यक:** आपण मला हजेरी किंवा मजुरीविषयी प्रश्न विचारू शकता.`;
+        speech = `मी कामगार सहाय्यक आहे. आपण हजेरी किंवा मजुरीबद्दल विचारू शकता.`;
+      }
+      showBotMessage(reply, speech, quickReplies);
+    } catch (e) {
+      showBotMessage(`⚠️ ${formatAssistantError(e)}`, null, [], { skipSpeak: true });
     }
   };
 
@@ -463,21 +1034,12 @@ const MarathiAssistant = (() => {
     const typingEl = document.createElement('div');
     typingEl.id = 'assistant-typing-indicator';
     typingEl.className = 'chat-msg bot';
-    typingEl.innerHTML = `
-      <div class="typing-dots">
-        <div class="typing-dot"></div>
-        <div class="typing-dot"></div>
-        <div class="typing-dot"></div>
-      </div>
-    `;
-    dom.body.appendChild(typingEl);
+    typingEl.innerHTML = `<div class="typing-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+    dom.body?.appendChild(typingEl);
     scrollToBottom();
   };
 
-  const removeTypingIndicator = () => {
-    const indicator = document.getElementById('assistant-typing-indicator');
-    if (indicator) indicator.remove();
-  };
+  const removeTypingIndicator = () => document.getElementById('assistant-typing-indicator')?.remove();
 
   const renderQuickChips = (chips) => {
     if (!dom.quickChips) return;
@@ -494,113 +1056,24 @@ const MarathiAssistant = (() => {
 
   const scrollToBottom = () => {
     if (dom.body) {
-      setTimeout(() => {
-        dom.body.scrollTop = dom.body.scrollHeight;
-      }, 50);
+      setTimeout(() => { dom.body.scrollTop = dom.body.scrollHeight; }, 40);
     }
   };
 
-  const clearChat = () => {
-    if (dom.body) {
-      dom.body.innerHTML = '';
-      loadInitialGreeting();
-    }
-  };
+  const handleSubmit = async (queryText, opts = {}) => {
+    const query = String(queryText || '').trim();
+    if (!query || isProcessing) return;
 
-  const loadInitialGreeting = () => {
-    const user = API.getUser();
-    const isWorker = user?.role === 'worker';
-
-    if (isWorker) {
-      const workerName = user?.name || 'कामगार मित्र';
-      const greetingText = `🙏 **राम राम, ${workerName}!**\n\nमी आपला **कामगार AI सहाय्यक** आहे. आपली हजेरी, कामाचे दिवस आणि शिल्लक मजुरी मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न विचारू शकता (उदा. *"माझी शिल्लक मजुरी किती?"*, *"कामाचे दिवस किती झाले?"*).\n\n💡 *खालील पर्यायांवर क्लिक करूनही आपण थेट माहिती मिळवू शकता:*`;
-      const speech = `राम राम ${workerName}! मी आपला कामगार AI सहाय्यक आहे. आपली हजेरी किंवा मजुरीविषयी काहीही विचारू शकता.`;
-      const initialChips = [
-        '👷 माझी हजेरी व कामाचे दिवस',
-        '💰 माझी शिल्लक मजुरी किती?',
-        '📋 हजेरी दुरुस्ती कशी करावी?',
-      ];
-      showBotMessage(greetingText, speech, initialChips);
-      return;
-    }
-
-    const farmerName = user?.name || 'शेतकरी मित्र';
-    const farmName = user?.farmName || 'आपले शेत';
-
-    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपल्या **${farmName}** चे हिशोब, पिकांचा खर्च, मजुरी, उत्पन्न, **हवामान अंदाज (Weather Forecast)** आणि **पीक डॉक्टर (Crop Doctor)** सल्ला मी मराठीत सांगू शकतो.\n\nआपण कोणताही प्रश्न आपल्या नेहमीच्या भाषेत टाईप करून किंवा माइकवर बोलून विचारू शकता (उदा. *"मला हा आलेला हवामान अंदाज समजून सांग"*, *"आज पाऊस पडणार आहे का?"*, *"आज फवारणी करावी का?"*, *"माझे किती पैसे खर्च झाले?"*).\n\n💡 *टीप: खालील बटणे ही केवळ आपल्या सोयीसाठीचे ऐच्छिक शॉर्टकट आहेत.*`;
-    const speech = `राम राम ${farmerName}! मी आपला शेतकरी मित्र सहाय्यक आहे. आपण मला हवामान अंदाज, फवारणी सल्ला, खर्च, मजुरी किंवा उत्पन्नाबद्दल विचारू शकता.`;
-
-    const initialChips = [
-      '🌦️ आजचा हवामान अंदाज सांगा',
-      '🌧️ आज पाऊस पडणार आहे का?',
-      '🌿 आज फवारणी करावी का?',
-      '💰 एकूण खर्च किती?',
-      '👷 मजुरांची बाकी मजुरी',
-      '🌾 शेतमाल विक्री उत्पन्न',
-    ];
-
-    showBotMessage(greetingText, speech, initialChips);
-  };
-
-  const handleWorkerQuery = async (query) => {
-    const q = query.toLowerCase();
-    let reply = '';
-    let speech = '';
-    const quickReplies = [
-      '👷 माझी हजेरी व कामाचे दिवस',
-      '💰 माझी शिल्लक मजुरी किती?',
-      '📋 हजेरी दुरुस्ती कशी करावी?',
-    ];
-
-    try {
-      const dash = await API.worker.getDashboard().catch(() => null);
-      const m = dash?.metrics || {};
-      const w = dash?.worker || {};
-
-      if (q.includes('मजुरी') || q.includes('पैसे') || q.includes('शिल्लक') || q.includes('बाकी') || q.includes('पगार') || q.includes('payment') || q.includes('earning')) {
-        const earned = m.totalEarned || 0;
-        const received = m.totalReceived || 0;
-        const pending = m.pendingWages || 0;
-        reply = `💰 **आपला मजुरी ताळेबंद:**\n\n• **एकूण कमावलेली मजुरी:** ₹${earned.toLocaleString('en-IN')}\n• **मिळालेले पैसे:** ₹${received.toLocaleString('en-IN')}\n• **शिल्लक (बाकी) मजुरी:** ₹${pending.toLocaleString('en-IN')}\n• **दैनिक दर:** ₹${w.dailyWageRate || 0}/दिवस\n\n💡 *शेतमालकाने पेमेंट नोंदवल्यावर आपल्या खात्यात जमा दिसेल.*`;
-        speech = `आपली एकूण मजुरी रुपये ${earned} असून, त्यापैकी रुपये ${received} मिळाले आहेत आणि रुपये ${pending} शिल्लक बाकी आहेत.`;
-      } else if (q.includes('हजेरी') || q.includes('दिवस') || q.includes('काम') || q.includes('attendance') || q.includes('hours') || q.includes('तास')) {
-        const days = m.totalWorkdays || 0;
-        const hours = m.totalHours || 0;
-        const ot = m.overtimeDays || 0;
-        reply = `👷 **आपली हजेरी माहिती:**\n\n• **कामाचे एकूण दिवस:** ${days} दिवस\n• **एकूण भरलेले तास:** ${hours} तास\n• **ओव्हरटाईम शिफ्ट:** ${ot} वेळा\n\n📋 *आपली संपूर्ण दैनंदिन हजेरी पाहण्यासाठी डाव्या मेनूतील "My Attendance" टॅब पहा.*`;
-        speech = `आपण एकूण ${days} दिवस आणि ${hours} तास काम केले आहे.`;
-      } else if (q.includes('दुरुस्ती') || q.includes('तक्रार') || q.includes('correction') || q.includes('अर्ज')) {
-        reply = `📋 **हजेरी व पगार दुरुस्ती विनंती कशी करावी?**\n\n1. डाव्या मेनूतील **"Personal Ledger"** टॅब उघडा.\n2. **"+ New Correction Request"** बटणावर क्लिक करा.\n3. तारीख निवडून योग्य तास किंवा मजुरी नोंदवा व कारण लिहा.\n4. शेतकरी आपल्या विनंतीचे पुनरावलोकन करून ती मंजूर करतील.`;
-        speech = `हजेरी दुरुस्तीसाठी डाव्या मेनूतील पर्सनल लेजर मध्ये जाऊन नवीन करेक्शन विनंती सादर करा.`;
-      } else if (q.includes('डॉक्टर') || q.includes('doctor') || q.includes('पीक') || q.includes('रोग') || q.includes('कीड') || q.includes('फवारणी') || q.includes('खत')) {
-        reply = `ℹ️ **पीक डॉक्टर सल्ला (Crop Doctor):**\\n\\nपिकांच्या पानांचे रोग विश्लेषण व पीक डॉक्टर सुविधा आता **केवळ शेतकरी पोर्टल (Farmer Portal)** वर उपलब्ध आहे. आपल्या शेतातील पिकांवर कोणताही रोग किंवा कीड आढळल्यास कृपया शेतमालकाशी संपर्क साधा.`;
-        speech = `पीक डॉक्टर सुविधा केवळ शेतकरी पोर्टलवर उपलब्ध आहे.`;
-      } else {
-        reply = `🙏 **कामगार सहाय्यक:**\n\nआपण मला हजेरी, कामाचे तास किंवा मजुरीविषयी विचारू शकता. काही अडचण असल्यास **1800-FARM-LEDGER** या टोल-फ्री हेल्पलाइनवर संपर्क साधा.`;
-        speech = `मी कामगार सहाय्यक आहे. आपण हजेरी किंवा मजुरीबद्दल विचारू शकता.`;
-      }
-
-      showBotMessage(reply, speech, quickReplies);
-    } catch (e) {
-      showBotMessage('माहिती मिळवण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
-    }
-  };
-
-  // ========================================================
-  // 4. SUBMIT QUERY TO DATABASE-BACKED API
-  // ========================================================
-  const handleSubmit = async (queryText) => {
-    if (!queryText || queryText.trim().length === 0) return;
-
-    const query = queryText.trim();
+    const inputMode = opts.inputMode || pendingInputMode || 'text';
+    pendingInputMode = 'text';
+    hideTranscriptPreview();
     if (dom.input) dom.input.value = '';
 
-    showUserMessage(query);
+    showUserMessage(query, { inputMode });
     showTypingIndicator();
+    setProcessingState(true);
 
     try {
-      if (dom.sendBtn) dom.sendBtn.disabled = true;
-
       const user = API.getUser();
       if (user && user.role === 'worker') {
         removeTypingIndicator();
@@ -611,58 +1084,51 @@ const MarathiAssistant = (() => {
       let locationId = null;
       let alertLocationMode = null;
       if (window.FarmerDashboard) {
-        if (typeof window.FarmerDashboard.getSelectedLocationId === 'function') {
-          locationId = window.FarmerDashboard.getSelectedLocationId();
-        }
-        if (typeof window.FarmerDashboard.getActiveAlertLocationMode === 'function') {
-          alertLocationMode = window.FarmerDashboard.getActiveAlertLocationMode();
-        }
+        if (typeof window.FarmerDashboard.getSelectedLocationId === 'function') locationId = window.FarmerDashboard.getSelectedLocationId();
+        if (typeof window.FarmerDashboard.getActiveAlertLocationMode === 'function') alertLocationMode = window.FarmerDashboard.getActiveAlertLocationMode();
       }
 
-      const response = await API.farmer.askAssistant(query, { locationId, alertLocationMode });
+      const response = await API.farmer.askAssistant(query, {
+        locationId,
+        alertLocationMode,
+        inputMode,
+        lang: voiceLang === 'en-IN' ? 'en' : 'mr',
+        clientDate: getLocalTodayIso(),
+      });
 
       removeTypingIndicator();
 
       if (response && response.success && response.data) {
-        const { reply, speechText, quickReplies } = response.data;
-        showBotMessage(reply, speechText, quickReplies);
+        const { kind, reply, speechText, quickReplies, extracted, clientTxId, lang } = response.data;
+        showBotMessage(reply, speechText, quickReplies, { lang, inputMode });
+        if ((kind === 'action_draft' || kind === 'clarification') && extracted && extracted.transactionType !== 'unknown') {
+          renderActionDraftCard(extracted, clientTxId || `voice_${Date.now()}`, lang || 'mr');
+        }
       } else {
-        showBotMessage('माहिती मिळवण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
+        showBotMessage('माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.', null, [], { skipSpeak: true });
       }
     } catch (err) {
       removeTypingIndicator();
-      console.error('Assistant submission error:', err);
-      showBotMessage('⚠️ सर्व्हरशी संपर्क साधता आला नाही. कृपया इंटरनेट तपासा आणि पुन्हा प्रयत्न करा.');
+      console.error('[Unified Assistant] Error:', err);
+      showBotMessage(`⚠️ ${formatAssistantError(err)}`, null, [], { skipSpeak: true });
     } finally {
-      if (dom.sendBtn) dom.sendBtn.disabled = false;
+      setProcessingState(false);
     }
   };
 
-  // ========================================================
-  // 5. TEXT FORMATTING HELPERS
-  // ========================================================
   const escapeHtml = (str) => {
     const div = document.createElement('div');
-    div.textContent = str;
+    div.textContent = String(str ?? '');
     return div.innerHTML;
   };
 
   const formatMarkdown = (text) => {
     if (!text) return '';
     let html = escapeHtml(text);
-
-    // Bold (**text** -> <strong>text</strong>)
     html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-
-    // Convert bullet points (• item -> clean styled item)
     html = html.replace(/•\s*(.*?)(?=(\n|$))/g, '<div style="margin-left: 6px; margin-bottom: 3px;">• $1</div>');
-
-    // Horizontal dividers
     html = html.replace(/━+/g, '<hr style="border: none; border-top: 1px dashed #cbd5e1; margin: 8px 0;">');
-
-    // Line breaks
     html = html.replace(/\n/g, '<br>');
-
     return html;
   };
 
@@ -672,11 +1138,18 @@ const MarathiAssistant = (() => {
     close: closeAssistant,
     ask: handleSubmit,
     syncUserRole,
+    resetState,
+    stopSpeaking: () => VoiceTTS.stop(),
+    startListening,
+    stopListening,
+    newConversation: startNewConversation,
   };
 })();
 
-// Auto-initialize when DOM ready and farmer is active
+if (typeof window !== 'undefined') {
+  window.MarathiAssistant = MarathiAssistant;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  // If farmer view is visible or when user logs in, initialize assistant
   MarathiAssistant.init();
 });
