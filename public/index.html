@@ -679,10 +679,6 @@
           <span class="nav-text" data-i18n="navCropDoctor">AI Crop Doctor</span>
         </div>
 
-        <div class="nav-link btn-assistant-trigger" onclick="if(window.MarathiAssistant) MarathiAssistant.open();" title="मराठी शेतकरी सहाय्यक" style="cursor: pointer;">
-          <i class="fas fa-headset"></i>
-          <span class="nav-text" data-i18n="marathiAiAssistant">मराठी शेतकरी सहाय्यक</span>
-        </div>
 
         <div class="nav-link farmer-nav-btn" data-tab="weather" title="हवामान सूचना (Smart Weather)">
           <i class="fas fa-cloud-sun"></i>
@@ -780,9 +776,6 @@
             <span class="bell-dot"></span>
           </button>
 
-          <button type="button" class="btn btn-sm btn-assistant-pill btn-assistant-trigger" title="मराठी ai शेतकरी मदतनीस" data-i18n-title="assistantFabTitle" onclick="if(window.MarathiAssistant) MarathiAssistant.open();">
-            <i class="fas fa-microphone-lines text-success"></i> <span>मराठी AI</span>
-          </button>
 
           <button type="button" class="btn btn-sm btn-lang-toggle btn-lang-pill" title="Switch Language / भाषा बदला" data-i18n-title="switchLanguage">
             <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
@@ -820,9 +813,6 @@
             </div>
 
             <div class="dash-action-buttons">
-              <button type="button" id="btn-open-voice-manager" class="btn btn-action-pill btn-voice-manager-launch">
-                <i class="fas fa-microphone-lines"></i> <span data-i18n="voiceMgrBtnShort">शेतीसाथी AI</span>
-              </button>
               <button type="button" class="btn btn-action-pill" style="background: rgba(16, 185, 129, 0.12); color: var(--primary-700); border: 1px solid rgba(16, 185, 129, 0.35);" onclick="FarmerDashboard.switchTab('crop-doctor')">
                 <i class="fas fa-stethoscope"></i> <span data-i18n="navCropDoctor">Crop Doctor AI</span>
               </button>
@@ -5260,26 +5250,26 @@
   <!-- UNIFIED SMART FARM AI ASSISTANT 2.0 (शेतकरी मित्र AI + व्हॉइस व्यवस्थापक)    -->
   <!-- ========================================================================= -->
 
-  <!-- Floating Launcher Button (FAB) -->
-  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="शेतकरी मित्र AI व शेतीसाथी AI उघडा" data-i18n-title="assistantFabTitle">
+  <!-- Single Unified AI Entry Point (FAB) -->
+  <div id="marathi-assistant-fab" class="marathi-assistant-fab" title="शेतीसाथी AI उघडा" data-i18n-title="assistantFabTitle">
     <div class="fab-icon-box">
-      <i class="fas fa-robot"></i>
+      <i class="fas fa-microphone-lines"></i>
       <span class="fab-pulse-badge"></span>
     </div>
     <div class="fab-label-group">
-      <span class="fab-title" data-i18n="assistantFabTitleShort">शेतकरी AI</span>
-      <span class="fab-sub" data-i18n="assistantFabSub">शेतीसाथी AI व्हॉइस</span>
+      <span class="fab-title" data-i18n="assistantFabTitleShort">शेतीसाथी AI</span>
+      <span class="fab-sub" data-i18n="assistantFabSub">आवाज व चॅट सहाय्यक</span>
     </div>
   </div>
 
-  <!-- Unified Assistant Window -->
-  <div id="marathi-assistant-window" class="marathi-assistant-window minimized" role="dialog" aria-label="Unified Smart Farm AI Assistant">
+  <!-- Unified Shetisathi AI Window -->
+  <div id="marathi-assistant-window" class="marathi-assistant-window minimized" role="dialog" aria-label="Shetisathi AI Farm Management Assistant">
     <!-- Header -->
     <div class="assistant-header">
       <div class="assistant-brand">
         <div class="assistant-avatar">🌱</div>
         <div class="assistant-title-group">
-          <h3 id="assistant-header-title" data-i18n="assistantModalTitle">शेतकरी मित्र AI</h3>
+          <h3 id="assistant-header-title" data-i18n="assistantModalTitle">शेतीसाथी AI</h3>
           <div class="assistant-status">
             <span class="status-dot"></span>
             <span id="assistant-status-text" data-i18n="assistantStatusOnline">ऑनलाइन</span>

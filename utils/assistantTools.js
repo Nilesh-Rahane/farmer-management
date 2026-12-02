@@ -7,8 +7,10 @@ const Crop = require('../models/Crop');
 const CropDiagnosis = require('../models/CropDiagnosis');
 const CorrectionRequest = require('../models/CorrectionRequest');
 const WorkerConnection = require('../models/WorkerConnection');
+const FarmTask = require('../models/FarmTask');
 const { syncLegacyConnections } = require('./connectionHelper');
 const { escapeRegex } = require('../middleware/security');
+const { generateReportPDFBuffer, generateMarathiReportCSV } = require('./reportGenerator');
 
 /**
  * Resolve IST (+05:30) date boundaries cleanly for period filtering.
@@ -41,7 +43,25 @@ function resolveDateRange(period = 'all', startDate = null, endDate = null) {
     const prev = new Date(Date.UTC(year, month, day - 1));
     return { ...makeISTDayRange(prev.getUTCFullYear(), prev.getUTCMonth(), prev.getUTCDate()), label: 'yesterday' };
   }
-  if (normalized === 'this_month' || normalized === 'month') {
+  if (normalized === 'this_week' || normalized === 'week' || normalized === '7days') {
+    const todayUtc = new Date(Date.UTC(year, month, day));
+    const diffToMon = (todayUtc.getUTCDay() + 6) % 7;
+    const mon = new Date(Date.UTC(year, month, day - diffToMon));
+    const start = new Date(Date.UTC(mon.getUTCFullYear(), mon.getUTCMonth(), mon.getUTCDate(), 0, 0, 0, 0) - 330 * 60 * 1000);
+    const end = new Date(Date.UTC(year, month, day, 23, 59, 59, 999) - 330 * 60 * 1000);
+    return { start, end, label: 'this_week' };
+  }
+  if (normalized === 'last_week') {
+    const todayUtc = new Date(Date.UTC(year, month, day));
+    const diffToMon = (todayUtc.getUTCDay() + 6) % 7;
+    const thisMon = new Date(Date.UTC(year, month, day - diffToMon));
+    const prevMon = new Date(Date.UTC(thisMon.getUTCFullYear(), thisMon.getUTCMonth(), thisMon.getUTCDate() - 7));
+    const prevSun = new Date(Date.UTC(thisMon.getUTCFullYear(), thisMon.getUTCMonth(), thisMon.getUTCDate() - 1));
+    const start = new Date(Date.UTC(prevMon.getUTCFullYear(), prevMon.getUTCMonth(), prevMon.getUTCDate(), 0, 0, 0, 0) - 330 * 60 * 1000);
+    const end = new Date(Date.UTC(prevSun.getUTCFullYear(), prevSun.getUTCMonth(), prevSun.getUTCDate(), 23, 59, 59, 999) - 330 * 60 * 1000);
+    return { start, end, label: 'last_week' };
+  }
+  if (normalized === 'this_month' || normalized === 'month' || normalized === 'monthly') {
     const start = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0) - 330 * 60 * 1000);
     const end = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59, 999) - 330 * 60 * 1000);
     return { start, end, label: 'this_month' };
@@ -264,6 +284,30 @@ const MCP_TOOL_DEFINITIONS = [
       properties: {
         cropName: { type: 'string', description: 'Optional crop name filter' },
         limit: { type: 'number', description: 'Number of records (default 5)' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'get_farm_tasks',
+    description: 'Fetch farm tasks and upcoming reminders for the authenticated farmer.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: 'Optional: pending, completed, cancelled' },
+        taskType: { type: 'string', description: 'Optional: task, reminder' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'generate_farm_report_snapshot',
+    description: 'Compile a complete Farm Ledger financial/worker/crop report snapshot for a period (today, yesterday, this_week, last_week, this_month, last_month, this_year, all) along with verified PDF & Excel download endpoints.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', description: 'Period: today, yesterday, this_week, last_week, this_month, last_month, this_year, all' },
+        reportType: { type: 'string', description: 'Optional: financial, worker, sales, daily, monthly' },
       },
       required: [],
     },
@@ -582,7 +626,7 @@ async function getDailyFarmSummary(farmerId, args = {}) {
     dayRange = makeISTDayRange(parts.year, parts.month, parts.day);
   }
 
-  const [sales, expenses, attendance, payments, upcomingCrops, pendingCorrections, weatherData] = await Promise.all([
+  const [sales, expenses, attendance, payments, upcomingCrops, pendingCorrections, pendingFarmTasks, weatherData] = await Promise.all([
     CropSale.find({ farmer: farmerId, saleDate: { $gte: dayRange.start, $lte: dayRange.end } }).lean(),
     CropExpense.find({ farmer: farmerId, date: { $gte: dayRange.start, $lte: dayRange.end } }).lean(),
     Attendance.find({ farmer: farmerId, date: { $gte: dayRange.start, $lte: dayRange.end } })
@@ -596,6 +640,7 @@ async function getDailyFarmSummary(farmerId, args = {}) {
       .limit(3)
       .lean(),
     CorrectionRequest.countDocuments({ farmer: farmerId, status: 'pending' }),
+    FarmTask.find({ farmer: farmerId, status: 'pending' }).sort({ dueDate: 1 }).limit(5).lean(),
     (async () => {
       try {
         const { getFarmerWeatherContext } = require('./weatherService');
@@ -660,6 +705,8 @@ async function getDailyFarmSummary(farmerId, args = {}) {
       : { activeAlerts: [] },
     pendingTasks: {
       pendingAttendanceCorrections: pendingCorrections,
+      farmTasksCount: pendingFarmTasks.length,
+      farmTasks: pendingFarmTasks.map((t) => ({ id: t._id, title: t.title, taskType: t.taskType, dueDate: t.dueDate, cropName: t.cropName })),
       upcomingHarvests: upcomingCrops
         .filter((c) => c.expectedHarvestDate)
         .map((c) => ({ cropName: c.cropName, expectedHarvestDate: c.expectedHarvestDate })),
@@ -807,35 +854,277 @@ async function getCropDoctorHistory(farmerId, args = {}) {
   };
 }
 
+async function getFarmTasks(farmerId, args = {}) {
+  const match = { farmer: farmerId };
+  if (args.status && ['pending', 'completed', 'cancelled'].includes(args.status)) {
+    match.status = args.status;
+  }
+  if (args.taskType && ['task', 'reminder'].includes(args.taskType)) {
+    match.taskType = args.taskType;
+  }
+  const tasks = await FarmTask.find(match).sort({ status: 1, dueDate: 1, createdAt: -1 }).limit(20).lean();
+  return {
+    count: tasks.length,
+    pendingCount: tasks.filter((t) => t.status === 'pending').length,
+    tasks: tasks.map((t) => ({
+      id: t._id,
+      title: t.title,
+      taskType: t.taskType,
+      cropName: t.cropName,
+      dueDate: t.dueDate,
+      priority: t.priority,
+      status: t.status,
+    })),
+  };
+}
+
+async function generateFarmReportSnapshot(farmerId, args = {}) {
+  const period = String(args.period || 'this_month').toLowerCase().trim();
+  const reportType = String(args.reportType || 'financial').toLowerCase().trim();
+  const range = resolveDateRange(period, args.startDate, args.endDate);
+
+  const saleMatch = { farmer: farmerId, ...(range ? { saleDate: { $gte: range.start, $lte: range.end } } : {}) };
+  const expMatch = { farmer: farmerId, ...(range ? { date: { $gte: range.start, $lte: range.end } } : {}) };
+
+  const [farmer, sales, expenses, attendance, payments, crops] = await Promise.all([
+    User.findById(farmerId).select('name farmName farmLocation').lean(),
+    CropSale.find(saleMatch).sort({ saleDate: -1 }).lean(),
+    CropExpense.find(expMatch).sort({ date: -1 }).lean(),
+    Attendance.find(expMatch).populate('worker', 'name specialization').lean(),
+    Payment.find(expMatch).populate('worker', 'name').lean(),
+    Crop.find({ farmer: farmerId }).lean(),
+  ]);
+
+  const totalSalesRevenue = sales.reduce((s, r) => s + (r.totalRevenue || 0), 0);
+  const totalCropExpenses = expenses.reduce((s, r) => s + (r.amount || 0), 0);
+  const totalWagesIncurred = attendance.reduce((s, a) => s + (a.dailyWage || 0), 0);
+  const totalWagesPaid = payments.reduce((s, p) => s + (p.amount || 0), 0);
+  const totalWagesPending = Math.max(0, totalWagesIncurred - totalWagesPaid);
+  const totalCost = totalCropExpenses + totalWagesIncurred;
+  const netProfit = totalSalesRevenue - totalCost;
+  const profitMargin = totalSalesRevenue > 0 ? Number(((netProfit / totalSalesRevenue) * 100).toFixed(1)) : (totalCost > 0 ? -100 : 0);
+
+  const expenseSummary = {};
+  expenses.forEach((e) => {
+    expenseSummary[e.category] = (expenseSummary[e.category] || 0) + (e.amount || 0);
+  });
+
+  const cropPerfMap = {};
+  crops.forEach((c) => {
+    cropPerfMap[c.cropName.toLowerCase()] = { cropName: c.cropName, quantitySold: 0, unit: 'kg', salesRevenue: 0, cropExpenses: 0, netProfit: 0, profitMargin: 0, status: c.status || 'active' };
+  });
+  sales.forEach((s) => {
+    const k = String(s.cropName || 'Other').toLowerCase();
+    if (!cropPerfMap[k]) cropPerfMap[k] = { cropName: s.cropName || 'Other', quantitySold: 0, unit: s.unit || 'kg', salesRevenue: 0, cropExpenses: 0, netProfit: 0, profitMargin: 0, status: 'active' };
+    cropPerfMap[k].salesRevenue += s.totalRevenue || 0;
+    cropPerfMap[k].quantitySold += s.quantity || 0;
+  });
+  expenses.forEach((e) => {
+    const k = String(e.cropName || 'General Farm').toLowerCase();
+    if (!cropPerfMap[k]) cropPerfMap[k] = { cropName: e.cropName || 'General Farm', quantitySold: 0, unit: '-', salesRevenue: 0, cropExpenses: 0, netProfit: 0, profitMargin: 0, status: 'active' };
+    cropPerfMap[k].cropExpenses += e.amount || 0;
+  });
+  const cropPerformance = Object.values(cropPerfMap).map((c) => ({
+    ...c,
+    netProfit: c.salesRevenue - c.cropExpenses,
+    profitMargin: c.salesRevenue > 0 ? Number((((c.salesRevenue - c.cropExpenses) / c.salesRevenue) * 100).toFixed(1)) : 0,
+  }));
+
+  const reportPayload = {
+    farmer: farmer || { name: 'Farmer', farmName: 'My Farm' },
+    period: range?.label || period,
+    periodLabel: range?.label || period,
+    dateRange: range ? { start: range.start, end: range.end } : { start: new Date(2020, 0, 1), end: new Date() },
+    metrics: {
+      totalSalesRevenue,
+      totalCropExpenses,
+      totalWagesIncurred,
+      totalWagesPaid,
+      totalWagesPending,
+      totalCost,
+      netProfit,
+      isProfit: netProfit >= 0,
+      profitMargin,
+      salesCount: sales.length,
+      expenseCount: expenses.length,
+      workdaysCount: attendance.filter((a) => a.status !== 'absent').length,
+      paymentsCount: payments.length,
+    },
+    cropPerformance,
+    expenseSummary,
+    sales,
+    expenses,
+    attendance,
+    payments,
+  };
+
+  // Pre-verify PDF and CSV generation structurally (prevents broken/empty files)
+  let pdfVerified = false;
+  let csvVerified = false;
+  try {
+    const pdfBuf = generateReportPDFBuffer(reportPayload, `Farm Ledger ${reportPayload.periodLabel} Report`);
+    pdfVerified = Buffer.isBuffer(pdfBuf) && pdfBuf.length >= 150 && pdfBuf.slice(0, 5).toString('ascii') === '%PDF-';
+  } catch (e) {}
+  try {
+    const csvStr = generateMarathiReportCSV(reportPayload, reportType);
+    csvVerified = typeof csvStr === 'string' && csvStr.length >= 30;
+  } catch (e) {}
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const queryPeriod = range?.label || 'this_month';
+
+  return {
+    period: queryPeriod,
+    reportType,
+    metrics: reportPayload.metrics,
+    expenseSummary,
+    cropPerformance: cropPerformance.slice(0, 8),
+    pdfVerified,
+    csvVerified,
+    downloads: [
+      ...(pdfVerified
+        ? [{
+            format: 'pdf',
+            labelMr: '📄 PDF रिपोर्ट डाउनलोड करा',
+            labelEn: '📄 Download PDF Report',
+            filename: `shetisathi_report_${queryPeriod}_${dateTag}.pdf`,
+            endpoint: `/api/farmer/reports/export?format=pdf&period=${encodeURIComponent(queryPeriod)}&reportType=${encodeURIComponent(reportType)}`,
+          }]
+        : []),
+      ...(csvVerified
+        ? [{
+            format: 'excel',
+            labelMr: '📊 Excel / CSV डाउनलोड करा',
+            labelEn: '📊 Download Excel / CSV',
+            filename: `shetisathi_report_${queryPeriod}_${dateTag}.csv`,
+            endpoint: `/api/farmer/reports/export?format=excel&lang=mr&period=${encodeURIComponent(queryPeriod)}&reportType=${encodeURIComponent(reportType)}`,
+          }]
+        : []),
+    ],
+  };
+}
+
+async function findLatestRecordForDeletePreview(farmerId, args = {}) {
+  const entityType = String(args.entityType || 'expense').toLowerCase();
+  const limit = Math.min(Math.max(Number(args.limit) || 3, 1), 5);
+
+  if (entityType === 'sale') {
+    const rows = await CropSale.find({ farmer: farmerId }).sort({ saleDate: -1, createdAt: -1 }).limit(limit).lean();
+    return rows.map((r) => ({
+      entityType: 'sale',
+      targetId: r._id.toString(),
+      label: `${r.cropName || 'Crop'} (${r.quantity || 0} ${r.unit || 'kg'})`,
+      amount: r.totalRevenue || 0,
+      date: r.saleDate || r.createdAt,
+      endpoint: `/api/farmer/sales/${r._id.toString()}`,
+    }));
+  }
+
+  if (entityType === 'task' || entityType === 'reminder') {
+    const rows = await FarmTask.find({ farmer: farmerId }).sort({ createdAt: -1 }).limit(limit).lean();
+    return rows.map((r) => ({
+      entityType: 'task',
+      targetId: r._id.toString(),
+      label: r.title || 'Farm Task',
+      amount: 0,
+      date: r.dueDate || r.createdAt,
+      endpoint: `/api/farmer/tasks/${r._id.toString()}`,
+    }));
+  }
+
+  if (entityType === 'payment') {
+    const rows = await Payment.find({ farmer: farmerId }).populate('worker', 'name').sort({ date: -1, createdAt: -1 }).limit(limit).lean();
+    return rows.map((r) => ({
+      entityType: 'payment',
+      targetId: r._id.toString(),
+      label: r.worker?.name ? `Payment: ${r.worker.name}` : 'Worker Payment',
+      amount: r.amount || 0,
+      date: r.date || r.createdAt,
+      endpoint: `/api/farmer/payments/${r._id.toString()}`,
+    }));
+  }
+
+  const rows = await CropExpense.find({ farmer: farmerId }).sort({ date: -1, createdAt: -1 }).limit(limit).lean();
+  return rows.map((r) => ({
+    entityType: 'expense',
+    targetId: r._id.toString(),
+    label: `${r.category || 'expense'}${r.cropName ? ` (${r.cropName})` : ''}${r.description ? ` - ${r.description}` : ''}`,
+    amount: r.amount || 0,
+    date: r.date || r.createdAt,
+    endpoint: `/api/farmer/expenses/${r._id.toString()}`,
+  }));
+}
+
 /**
  * Dispatch allowlisted tool execution strictly scoped by authenticated farmerId.
+ * Supports canonical tool names AND Level 3 domain aliases cleanly.
  */
 async function executeTool(toolName, args, farmerId) {
   switch (toolName) {
     case 'get_financial_budget_summary':
+    case 'getProfitLossSummary':
+    case 'getFarmFinancialOverview':
       return await getFinancialBudgetSummary(farmerId, args);
     case 'get_crop_expenses':
+    case 'getTodayExpenses':
+      return await getCropExpenses(farmerId, toolName === 'getTodayExpenses' ? { ...args, period: 'today' } : args);
+    case 'getExpensesByDateRange':
+    case 'getExpenseSummary':
       return await getCropExpenses(farmerId, args);
     case 'get_worker_wages_and_dues':
+    case 'getWorkerAttendance':
+    case 'getAttendanceSummary':
+    case 'getWorkerSalary':
+    case 'getPendingSalary':
       return await getWorkerWagesAndDues(farmerId, args);
     case 'get_crop_sales_and_income':
+    case 'getCropSales':
+    case 'getSalesSummary':
       return await getCropSalesAndIncome(farmerId, args);
     case 'get_monthly_financial_comparison':
       return await getMonthlyFinancialComparison(farmerId);
     case 'get_daily_farm_summary':
+    case 'getFarmSummary':
       return await getDailyFarmSummary(farmerId, args);
     case 'get_registered_crops':
+    case 'getFarmCrops':
+    case 'getCropHistory':
       return await getRegisteredCrops(farmerId, args);
     case 'get_workers_directory':
+    case 'getWorkers':
       return await getWorkersDirectory(farmerId);
     case 'get_recent_transactions':
       return await getRecentTransactions(farmerId, args);
     case 'get_farmer_profile':
+    case 'getFarmProfile':
       return await getFarmerProfile(farmerId);
     case 'get_weather_and_forecast':
+    case 'getCurrentWeather':
+    case 'getWeatherForecast':
+    case 'getWeatherAlerts':
+    case 'getFarmWeather':
       return await getWeatherAndForecast(farmerId, args);
     case 'get_crop_doctor_history':
+    case 'getCropDoctorHistory':
+    case 'getCropAdvisory':
       return await getCropDoctorHistory(farmerId, args);
+    case 'get_farm_tasks':
+    case 'getFarmTasks':
+      return await getFarmTasks(farmerId, args);
+    case 'getUpcomingReminders':
+      return await getFarmTasks(farmerId, { ...args, status: 'pending', taskType: 'reminder' });
+    case 'generate_farm_report_snapshot':
+    case 'generateDailyFarmReport':
+      return await generateFarmReportSnapshot(farmerId, toolName === 'generateDailyFarmReport' ? { ...args, period: 'today', reportType: 'daily' } : args);
+    case 'generateMonthlyFarmReport':
+      return await generateFarmReportSnapshot(farmerId, { ...args, period: args.period || 'this_month', reportType: 'monthly' });
+    case 'generateFinancialReport':
+      return await generateFarmReportSnapshot(farmerId, { ...args, reportType: 'financial' });
+    case 'generateWorkerReport':
+      return await generateFarmReportSnapshot(farmerId, { ...args, reportType: 'worker' });
+    case 'exportReportToPDF':
+    case 'exportReportToExcel':
+      return await generateFarmReportSnapshot(farmerId, args);
     default:
       return { error: `Unknown tool name: ${toolName}` };
   }
@@ -859,4 +1148,7 @@ module.exports = {
   getFarmerProfile,
   getWeatherAndForecast,
   getCropDoctorHistory,
+  getFarmTasks,
+  generateFarmReportSnapshot,
+  findLatestRecordForDeletePreview,
 };

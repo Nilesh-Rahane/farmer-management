@@ -266,7 +266,8 @@ const MarathiAssistant = (() => {
   };
 
   const startListening = () => {
-    if (!speechSupported || !recognition) {
+    const LiveSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!speechSupported || !recognition || !LiveSpeechRecognition) {
       showBotMessage(
         'ℹ️ या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही. कृपया खाली प्रश्न किंवा व्यवहार टाइप करा.',
         null,
@@ -307,12 +308,7 @@ const MarathiAssistant = (() => {
   const applyBrandHeading = () => {
     if (!dom.headerTitle) return;
     const isEn = typeof I18n !== 'undefined' && I18n.getLanguage() === 'en';
-    if (isVoiceBrandMode) {
-      dom.headerTitle.textContent = isEn ? 'Shetisathi AI' : 'शेतीसाथी AI';
-    } else {
-      dom.headerTitle.textContent =
-        typeof I18n !== 'undefined' ? I18n.t('assistantModalTitle', 'शेतकरी मित्र AI') : 'शेतकरी मित्र AI';
-    }
+    dom.headerTitle.textContent = isEn ? 'Shetisathi AI' : 'शेतीसाथी AI';
   };
 
   const updateListeningUI = (listening) => {
@@ -527,6 +523,9 @@ const MarathiAssistant = (() => {
   const loadConversationHistory = async () => {
     try {
       const res = await API.farmer.getAssistantHistory();
+      if (dom.body && (dom.body.querySelector('.chat-msg.user') || isProcessing)) {
+        return;
+      }
       if (!res?.success || !Array.isArray(res.messages) || res.messages.length === 0) {
         if (dom.body) {
           dom.body.innerHTML = '';
@@ -571,17 +570,17 @@ const MarathiAssistant = (() => {
 
   const getDefaultChipsForFarmer = () => [
     '📋 माझा आजचा शेती Report सांग',
+    '📑 मागील महिन्याचा संपूर्ण रिपोर्ट तयार कर',
     '💰 या महिन्यात माझा खर्च किती झाला?',
     '🌦️ आजचा हवामान अंदाज सांगा',
     '👷 मजुरांची बाकी मजुरी',
-    '🌾 शेतमाल विक्री उत्पन्न',
   ];
 
   const loadInitialGreeting = () => {
     const user = API.getUser();
     if (user?.role === 'worker') {
       const workerName = user?.name || 'कामगार मित्र';
-      const greetingText = `🙏 **राम राम, ${workerName}!**\n\nमी आपला **कामगार AI सहाय्यक** आहे. आपली हजेरी, कामाचे दिवस आणि शिल्लक मजुरी मी मराठीत सांगू शकतो.`;
+      const greetingText = `🙏 **राम राम, ${workerName}!**\n\nमी आपला **शेतीसाथी AI (कामगार सहाय्यक)** आहे. आपली हजेरी, कामाचे दिवस आणि शिल्लक मजुरी मी मराठीत सांगू शकतो.`;
       showBotMessage(
         greetingText,
         null,
@@ -593,10 +592,8 @@ const MarathiAssistant = (() => {
 
     const farmerName = user?.name || 'शेतकरी मित्र';
     const farmName = user?.farmName || 'आपले शेत';
-    const greetingText = isVoiceBrandMode
-      ? `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतीसाथी AI** (व्हॉइस सहाय्यक) आहे. आपण **${farmName}** साठी माइकवर बोलून खर्च, पीक विक्री, मजुरी, हजेरी नोंदवू शकता किंवा **आजचा शेती Report** विचारू शकता.`
-      : `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतकरी मित्र AI** सहाय्यक आहे. आपण **${farmName}** बद्दल प्रश्न विचारू शकता, **आजचा शेती Report** पाहू शकता, किंवा **शेतीसाथी AI** व्हॉइसद्वारे व्यवहार (खर्च, विक्री, मजुरी, हजेरी) पुष्टी नंतर जतन करू शकता.`;
-    showBotMessage(greetingText, null, getDefaultChipsForFarmer(), { skipSpeak: true, isGreeting: true, brandVoice: isVoiceBrandMode });
+    const greetingText = `🙏 **राम राम, ${farmerName}!**\n\nमी आपला **शेतीसाथी AI** सहाय्यक आहे. आपण **${farmName}** साठी बोलून किंवा टाइप करून खर्च, पीक विक्री, मजुरी, हजेरी, शेती कामे व आठवणी जोडू शकता, किंवा **PDF / Excel शेती रिपोर्ट** तयार करू शकता.`;
+    showBotMessage(greetingText, null, getDefaultChipsForFarmer(), { skipSpeak: true, isGreeting: true });
   };
 
   // =========================================================================
@@ -623,28 +620,88 @@ const MarathiAssistant = (() => {
     scrollToBottom();
   };
 
+  const triggerAuthenticatedDownload = async (endpoint, filename, btnEl) => {
+    const token = localStorage.getItem('farm_ledger_token');
+    if (!token) return;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      const baseUrl = window.API?.BASE_URL || '';
+      const res = await fetch(`${baseUrl}${endpoint}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      if (!blob || blob.size < 20) throw new Error('Empty report file');
+      const dlUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(dlUrl);
+      if (window.App?.showToast) App.showToast(`✅ ${filename} downloaded`, 'success');
+    } catch (e) {
+      if (window.App?.showToast) App.showToast('रिपोर्ट डाउनलोड करता आला नाही.', 'error');
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  };
+
   const showBotMessage = (text, speechText = null, quickReplies = [], opts = {}) => {
     const time = formatMsgTime(opts.timeOverride);
     const formattedHtml = formatMarkdown(text);
     const speechToUse = speechText || cleanTextForSpeech(text);
     const langCode = opts.lang === 'en' ? 'en' : 'mr';
-    const isVoiceBot = opts.brandVoice === true || opts.inputMode === 'voice' || isVoiceBrandMode;
-    const botBrandLabel = isVoiceBot
-      ? `🎙️ ${langCode === 'en' ? 'Shetisathi AI' : 'शेतीसाथी AI'}`
-      : `🤖 ${langCode === 'en' ? 'Shetkari Mitra AI' : 'शेतकरी मित्र AI'}`;
+    const isEn = langCode === 'en';
+    const botBrandLabel = opts.inputMode === 'voice'
+      ? `🎙️ ${isEn ? 'Shetisathi AI' : 'शेतीसाथी AI'}`
+      : `🌱 ${isEn ? 'Shetisathi AI' : 'शेतीसाथी AI'}`;
+
+    let stepsHtml = '';
+    if (Array.isArray(opts.planSteps) && opts.planSteps.length > 0) {
+      stepsHtml = `<div class="assistant-plan-steps">${opts.planSteps
+        .map(
+          (st) =>
+            `<div class="assistant-plan-step is-${st.status === 'done' ? 'done' : 'warning'}"><i class="fas fa-${
+              st.status === 'done' ? 'circle-check' : 'triangle-exclamation'
+            }"></i><span>${st.stepNumber}. ${escapeHtml(isEn ? st.titleEn : st.titleMr)}</span></div>`
+        )
+        .join('')}</div>`;
+    }
+
+    let downloadsHtml = '';
+    if (Array.isArray(opts.reportDownloads) && opts.reportDownloads.length > 0) {
+      downloadsHtml = `<div class="assistant-download-row">${opts.reportDownloads
+        .map(
+          (d, i) =>
+            `<button type="button" class="btn-assistant-download" data-dl-idx="${i}"><i class="fas fa-${
+              d.format === 'pdf' ? 'file-pdf' : 'file-excel'
+            }"></i> ${escapeHtml(isEn ? d.labelEn || d.filename : d.labelMr || d.filename)}</button>`
+        )
+        .join('')}</div>`;
+    }
 
     const msgEl = document.createElement('div');
     msgEl.className = 'chat-msg bot';
     if (opts.isGreeting) msgEl.dataset.greeting = '1';
     msgEl.innerHTML = `
-      <div class="msg-bubble">${formattedHtml}</div>
+      <div class="msg-bubble">${stepsHtml}${formattedHtml}${downloadsHtml}</div>
       <div class="msg-meta">
         <span>${botBrandLabel} • ${time}</span>
         <button type="button" class="btn-speak-replay" title="पुन्हा ऐका">
-          <i class="fas fa-volume-high"></i> ${langCode === 'en' ? 'Listen' : 'ऐका'}
+          <i class="fas fa-volume-high"></i> ${isEn ? 'Listen' : 'ऐका'}
         </button>
       </div>
     `;
+
+    msgEl.querySelectorAll('.btn-assistant-download').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.dlIdx);
+        const item = opts.reportDownloads?.[idx];
+        if (item) triggerAuthenticatedDownload(item.endpoint, item.filename, btn);
+      });
+    });
 
     msgEl.querySelector('.btn-speak-replay')?.addEventListener('click', () => {
       VoiceTTS.speak(speechToUse, langCode);
@@ -660,6 +717,121 @@ const MarathiAssistant = (() => {
     if (!opts.skipSpeak && !isMuted && speechToUse) {
       VoiceTTS.speak(speechToUse, langCode);
     }
+  };
+
+  const renderTaskDraftCard = (extracted, clientTxId, lang = 'mr') => {
+    if (!extracted || !dom.body) return;
+    const isMr = lang !== 'en';
+    const cardWrap = document.createElement('div');
+    cardWrap.className = 'chat-msg bot';
+    cardWrap.style.maxWidth = '98%';
+
+    const card = document.createElement('div');
+    card.className = 'assistant-action-card assistant-task-draft-card';
+    card.dataset.clientTxId = clientTxId;
+    card.innerHTML = `
+      <div class="assistant-action-card-header">
+        <h4><i class="fas fa-calendar-check text-primary"></i> ${isMr ? 'काम / आठवण तपासा' : 'Review Task / Reminder'}</h4>
+        <span class="action-conf-badge">${isMr ? (extracted.taskType === 'reminder' ? 'आठवण' : 'काम') : extracted.taskType}</span>
+      </div>
+      <div class="action-summary-rows">
+        <div class="action-summary-row"><span class="action-summary-label">${isMr ? 'तपशील' : 'Title'}</span><span class="action-summary-val">${escapeHtml(extracted.title || '')}</span></div>
+        ${extracted.cropName ? `<div class="action-summary-row"><span class="action-summary-label">${isMr ? 'पीक' : 'Crop'}</span><span class="action-summary-val">${escapeHtml(extracted.cropName)}</span></div>` : ''}
+        <div class="action-summary-row"><span class="action-summary-label">${isMr ? 'नियोजित तारीख' : 'Due Date'}</span><span class="action-summary-val"><input type="date" class="task-due-input" value="${escapeHtml(extracted.dueDate || getLocalTodayIso())}" style="border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font-size:0.8rem;"></span></div>
+      </div>
+      <div class="action-card-buttons">
+        <button type="button" class="btn-card-action is-cancel">${isMr ? 'रद्द करा' : 'Cancel'}</button>
+        <button type="button" class="btn-card-action is-confirm"><i class="fas fa-check"></i> ${isMr ? 'पुष्टी करा आणि जतन करा' : 'Confirm & Save'}</button>
+      </div>
+    `;
+    cardWrap.appendChild(card);
+    dom.body.appendChild(cardWrap);
+
+    card.querySelector('.is-cancel')?.addEventListener('click', () => {
+      cardWrap.remove();
+      showBotMessage(isMr ? '❌ कामाची नोंद रद्द केली.' : '❌ Task draft cancelled.', null, [], { skipSpeak: true });
+    });
+
+    card.querySelector('.is-confirm')?.addEventListener('click', async () => {
+      if (savedClientTxIds.has(clientTxId)) return;
+      const btn = card.querySelector('.is-confirm');
+      if (btn) btn.disabled = true;
+      try {
+        const dueDate = card.querySelector('.task-due-input')?.value || extracted.dueDate;
+        await API.farmer.createTask({
+          title: extracted.title,
+          taskType: extracted.taskType || 'task',
+          cropName: extracted.cropName || '',
+          dueDate,
+          priority: extracted.priority || 'medium',
+          clientTxId,
+        });
+        savedClientTxIds.add(clientTxId);
+        card.querySelector('.action-card-buttons').innerHTML = `<span class="text-success" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-circle-check"></i> ${isMr ? 'जतन केले गेले' : 'Saved'}</span>`;
+        showBotMessage(isMr ? '✅ शेती काम / आठवण यशस्वीरित्या जतन केली आहे!' : '✅ Farm task/reminder saved!', null, [], { lang });
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+      }
+    });
+    scrollToBottom();
+  };
+
+  const renderDeleteConfirmCard = (deleteDraft, lang = 'mr') => {
+    if (!deleteDraft || !dom.body) return;
+    const isMr = lang !== 'en';
+    const cardWrap = document.createElement('div');
+    cardWrap.className = 'chat-msg bot';
+    cardWrap.style.maxWidth = '98%';
+
+    const card = document.createElement('div');
+    card.className = 'assistant-action-card assistant-delete-confirm-card';
+    card.innerHTML = `
+      <div class="assistant-action-card-header">
+        <h4 style="color:#b91c1c;"><i class="fas fa-trash-can"></i> ${isMr ? 'नोंद हटवण्याची पुष्टी' : 'Confirm Deletion'}</h4>
+        <span class="action-conf-badge" style="background:#fee2e2;color:#991b1b;">${escapeHtml(deleteDraft.entityType)}</span>
+      </div>
+      <div class="action-summary-rows">
+        <div class="action-summary-row"><span class="action-summary-label">${isMr ? 'नोंद' : 'Record'}</span><span class="action-summary-val">${escapeHtml(deleteDraft.label || '')}</span></div>
+        ${deleteDraft.amount > 0 ? `<div class="action-summary-row"><span class="action-summary-label">${isMr ? 'रक्कम' : 'Amount'}</span><span class="action-summary-val">₹${Number(deleteDraft.amount).toLocaleString('en-IN')}</span></div>` : ''}
+      </div>
+      <div class="action-card-buttons">
+        <button type="button" class="btn-card-action is-cancel">${isMr ? 'रद्द करा' : 'Cancel'}</button>
+        <button type="button" class="btn-card-action is-danger"><i class="fas fa-trash"></i> ${isMr ? 'होय, हटवा (Confirm Delete)' : 'Confirm Delete'}</button>
+      </div>
+    `;
+    cardWrap.appendChild(card);
+    dom.body.appendChild(cardWrap);
+
+    card.querySelector('.is-cancel')?.addEventListener('click', () => {
+      cardWrap.remove();
+      showBotMessage(isMr ? '✅ नोंद सुरक्षित आहे (हटवली नाही).' : '✅ Record kept safely (not deleted).', null, [], { skipSpeak: true });
+    });
+
+    card.querySelector('.is-danger')?.addEventListener('click', async () => {
+      const btn = card.querySelector('.is-danger');
+      if (btn) btn.disabled = true;
+      try {
+        const token = localStorage.getItem('farm_ledger_token');
+        const baseUrl = window.API?.BASE_URL || '';
+        const res = await fetch(`${baseUrl}${deleteDraft.endpoint}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.success) throw new Error(data?.message || 'Delete failed');
+        card.querySelector('.action-card-buttons').innerHTML = `<span class="text-danger" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-check"></i> ${isMr ? 'हटवले गेले' : 'Deleted'}</span>`;
+        if (typeof FarmerDashboard !== 'undefined') {
+          if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
+          if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
+        }
+        showBotMessage(isMr ? '🗑️ निवडलेली नोंद यशस्वीरित्या हटवली गेली.' : '🗑️ Record permanently deleted.', null, [], { lang });
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        showBotMessage(`⚠️ ${formatAssistantError(err)}`, null, [], { skipSpeak: true });
+      }
+    });
+    scrollToBottom();
   };
 
   const evaluateDraftValidation = (draft) => {
@@ -1099,10 +1271,25 @@ const MarathiAssistant = (() => {
       removeTypingIndicator();
 
       if (response && response.success && response.data) {
-        const { kind, reply, speechText, quickReplies, extracted, clientTxId, lang } = response.data;
-        showBotMessage(reply, speechText, quickReplies, { lang, inputMode });
+        const {
+          kind,
+          reply,
+          speechText,
+          quickReplies,
+          extracted,
+          clientTxId,
+          lang,
+          planSteps,
+          reportDownloads,
+          deleteDraft,
+        } = response.data;
+        showBotMessage(reply, speechText, quickReplies, { lang, inputMode, planSteps, reportDownloads });
         if ((kind === 'action_draft' || kind === 'clarification') && extracted && extracted.transactionType !== 'unknown') {
           renderActionDraftCard(extracted, clientTxId || `voice_${Date.now()}`, lang || 'mr');
+        } else if (kind === 'task_draft' && extracted) {
+          renderTaskDraftCard(extracted, clientTxId || `task_${Date.now()}`, lang || 'mr');
+        } else if (kind === 'delete_confirm' && deleteDraft) {
+          renderDeleteConfirmCard(deleteDraft, lang || 'mr');
         }
       } else {
         showBotMessage('माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.', null, [], { skipSpeak: true });

@@ -417,6 +417,7 @@ const App = (() => {
       if (authWrapper) authWrapper.style.display = 'none';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
       if (workerWrapper) workerWrapper.style.display = 'none';
+      if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
       if (roleSelectWrapper) roleSelectWrapper.style.display = 'flex';
       const infoEl = document.getElementById('role-select-user-info');
       if (infoEl && user.name) {
@@ -446,6 +447,7 @@ const App = (() => {
       if (authWrapper) authWrapper.style.display = 'flex';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
       if (workerWrapper) workerWrapper.style.display = 'none';
+      if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
       return;
     }
 
@@ -456,6 +458,7 @@ const App = (() => {
       renderedRole = 'farmer';
       if (farmerWrapper) farmerWrapper.style.display = 'flex';
       if (workerWrapper) workerWrapper.style.display = 'none';
+      if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
 
       // Update Farmer sidebar user snippet
       const nameEl = document.getElementById('farmer-user-name');
@@ -516,6 +519,7 @@ const App = (() => {
       if (roleSelectWrapper) roleSelectWrapper.style.display = 'none';
       if (farmerWrapper) farmerWrapper.style.display = 'none';
       if (workerWrapper) workerWrapper.style.display = 'none';
+      if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
 
       // Redirect unauthenticated dashboard URLs cleanly back to login
       const requestedPortal = detectRequestedPortalFromUrl();
@@ -590,6 +594,7 @@ const App = (() => {
         if (roleSelectWrapper) roleSelectWrapper.style.display = 'none';
         if (farmerWrapper) farmerWrapper.style.display = 'none';
         if (workerWrapper) workerWrapper.style.display = 'none';
+      if (window.MarathiAssistant) MarathiAssistant.syncUserRole();
         showToast(err.message || 'Your session has expired. Please sign in again.', 'warning');
       }
     }

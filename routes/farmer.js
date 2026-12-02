@@ -13,6 +13,8 @@ const Crop = require('../models/Crop');
 const CropDiagnosis = require('../models/CropDiagnosis');
 const CorrectionRequest = require('../models/CorrectionRequest');
 const WorkerConnection = require('../models/WorkerConnection');
+const FarmTask = require('../models/FarmTask');
+const { generateReportPDFBuffer, generateMarathiReportCSV } = require('../utils/reportGenerator');
 const { syncLegacyConnections, isWorkerConnected } = require('../utils/connectionHelper');
 const { extractReceiptData, calculateFileHash } = require('../utils/receiptOcr');
 const { diagnoseCropImage, translateDiagnosisContent } = require('../utils/cropDoctorAi');
@@ -3590,12 +3592,40 @@ const compileFarmerReport = async (farmerId, query) => {
     rangeStart.setHours(0, 0, 0, 0);
     rangeEnd = new Date();
     rangeEnd.setHours(23, 59, 59, 999);
+  } else if (period === 'yesterday') {
+    resolvedPeriod = 'yesterday';
+    periodLabel = 'Yesterday';
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    rangeStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+    rangeEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  } else if (period === 'this_week' || period === 'week') {
+    resolvedPeriod = 'this_week';
+    periodLabel = 'This Week';
+    const now = new Date();
+    const diffToMonday = (now.getDay() + 6) % 7;
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  } else if (period === 'last_week') {
+    resolvedPeriod = 'last_week';
+    periodLabel = 'Last Week';
+    const now = new Date();
+    const diffToMonday = (now.getDay() + 6) % 7;
+    const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
+    rangeStart = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - 7, 0, 0, 0, 0);
+    rangeEnd = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - 1, 23, 59, 59, 999);
   } else if (period === 'monthly' || period === 'month' || period === 'this_month') {
     resolvedPeriod = 'monthly';
     periodLabel = 'Monthly (This Month)';
     const now = new Date();
     rangeStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
     rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  } else if (period === 'last_month') {
+    resolvedPeriod = 'last_month';
+    periodLabel = 'Last Month';
+    const now = new Date();
+    rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
   } else if (period === 'yearly' || period === 'year' || period === 'this_year') {
     resolvedPeriod = 'yearly';
     periodLabel = 'Yearly (This Year)';
@@ -3891,17 +3921,31 @@ const generateReportCSV = (reportData) => {
   return lines.join('\n');
 };
 
-// GET /api/farmer/reports - Full Farm Financial & Production Report (JSON or CSV)
+// GET /api/farmer/reports - Full Farm Financial & Production Report (JSON, CSV/Excel, or PDF)
 router.get('/reports', async (req, res) => {
   try {
     const farmerId = req.user._id;
     const reportData = await compileFarmerReport(farmerId, req.query);
+    const fmt = String(req.query.format || 'json').toLowerCase();
 
-    if (req.query.format === 'csv' || req.query.format === 'excel') {
-      const csvContent = generateReportCSV(reportData);
+    if (fmt === 'pdf') {
+      const pdfTitle = req.query.title ? String(req.query.title).slice(0, 100) : `Farm Ledger ${reportData.periodLabel} Report`;
+      const pdfBuffer = generateReportPDFBuffer(reportData, pdfTitle);
+      const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(pdfBuffer);
+    }
+
+    if (fmt === 'csv' || fmt === 'excel') {
       const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.csv`;
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      if (req.query.lang === 'mr' || req.query.reportType) {
+        const mrCsv = generateMarathiReportCSV(reportData, req.query.reportType || 'financial');
+        return res.send(mrCsv);
+      }
+      const csvContent = generateReportCSV(reportData);
       return res.send('\uFEFF' + csvContent);
     }
 
@@ -3917,15 +3961,30 @@ router.get('/reports', async (req, res) => {
   }
 });
 
-// GET /api/farmer/reports/export - Direct download endpoint
+// GET /api/farmer/reports/export - Direct download endpoint (CSV/Excel or PDF)
 router.get('/reports/export', async (req, res) => {
   try {
     const farmerId = req.user._id;
     const reportData = await compileFarmerReport(farmerId, req.query);
-    const csvContent = generateReportCSV(reportData);
+    const fmt = String(req.query.format || 'csv').toLowerCase();
+
+    if (fmt === 'pdf') {
+      const pdfTitle = req.query.title ? String(req.query.title).slice(0, 100) : `Farm Ledger ${reportData.periodLabel} Report`;
+      const pdfBuffer = generateReportPDFBuffer(reportData, pdfTitle);
+      const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(pdfBuffer);
+    }
+
     const filename = `farm_report_${reportData.period}_${new Date().toISOString().slice(0, 10)}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    if (req.query.lang === 'mr' || req.query.reportType) {
+      const mrCsv = generateMarathiReportCSV(reportData, req.query.reportType || 'financial');
+      return res.send(mrCsv);
+    }
+    const csvContent = generateReportCSV(reportData);
     return res.send('\uFEFF' + csvContent);
   } catch (error) {
     res.status(500).json({
@@ -5258,6 +5317,99 @@ router.get('/audit-logs', async (req, res) => {
     res.json({ success: true, count: logs.length, logs });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to retrieve audit logs' });
+  }
+});
+
+// ==========================================
+// 13. FARM TASKS & REMINDERS (Farmer Isolated, Idempotent)
+// ==========================================
+
+// GET /api/farmer/tasks - List farmer tasks and upcoming reminders
+router.get('/tasks', async (req, res) => {
+  try {
+    const query = { farmer: req.user._id };
+    if (req.query.status && ['pending', 'completed', 'cancelled'].includes(req.query.status)) {
+      query.status = req.query.status;
+    }
+    if (req.query.taskType && ['task', 'reminder'].includes(req.query.taskType)) {
+      query.taskType = req.query.taskType;
+    }
+    const tasks = await FarmTask.find(query).sort({ status: 1, dueDate: 1, createdAt: -1 }).limit(100).lean();
+    res.json({ success: true, count: tasks.length, tasks });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to load farm tasks' });
+  }
+});
+
+// POST /api/farmer/tasks - Create task or reminder with clientTxId idempotency
+router.post('/tasks', async (req, res) => {
+  try {
+    const { title, description, taskType, cropName, dueDate, priority, clientTxId } = req.body || {};
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'Task title is required' });
+    }
+
+    if (clientTxId && String(clientTxId).trim()) {
+      const existing = await FarmTask.findOne({ farmer: req.user._id, clientTxId: String(clientTxId).trim() });
+      if (existing) {
+        return res.status(200).json({ success: true, idempotent: true, task: existing });
+      }
+    }
+
+    const parsedDueDate = dueDate && !Number.isNaN(new Date(dueDate).getTime()) ? new Date(dueDate) : null;
+    const task = await FarmTask.create({
+      farmer: req.user._id,
+      title: String(title).trim().slice(0, 200),
+      description: description ? String(description).trim().slice(0, 1000) : '',
+      taskType: taskType === 'reminder' ? 'reminder' : 'task',
+      cropName: cropName ? String(cropName).trim().slice(0, 100) : '',
+      dueDate: parsedDueDate,
+      priority: ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
+      status: 'pending',
+      clientTxId: clientTxId ? String(clientTxId).trim() : undefined,
+    });
+
+    logAuditEvent(req, { action: 'FARM_TASK_CREATED', status: 'success', details: { taskId: task._id, taskType: task.taskType } });
+    return res.status(201).json({ success: true, task });
+  } catch (error) {
+    if (error.code === 11000 && req.body?.clientTxId) {
+      const existing = await FarmTask.findOne({ farmer: req.user._id, clientTxId: String(req.body.clientTxId).trim() });
+      if (existing) return res.status(200).json({ success: true, idempotent: true, task: existing });
+    }
+    res.status(500).json({ success: false, message: error.message || 'Failed to create farm task' });
+  }
+});
+
+// PATCH /api/farmer/tasks/:id - Update task status or details (strictly scoped to req.user._id)
+router.patch('/tasks/:id', async (req, res) => {
+  try {
+    const task = await FarmTask.findOne({ _id: req.params.id, farmer: req.user._id });
+    if (!task) return res.status(404).json({ success: false, message: 'Farm task not found' });
+
+    if (req.body?.status && ['pending', 'completed', 'cancelled'].includes(req.body.status)) {
+      task.status = req.body.status;
+      task.completedAt = req.body.status === 'completed' ? new Date() : null;
+    }
+    if (req.body?.title) task.title = String(req.body.title).trim().slice(0, 200);
+    if (req.body?.description !== undefined) task.description = String(req.body.description).trim().slice(0, 1000);
+    if (req.body?.dueDate !== undefined) {
+      task.dueDate = req.body.dueDate ? new Date(req.body.dueDate) : null;
+    }
+    await task.save();
+    res.json({ success: true, task });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update farm task' });
+  }
+});
+
+// DELETE /api/farmer/tasks/:id - Delete farmer task strictly owned by req.user._id
+router.delete('/tasks/:id', async (req, res) => {
+  try {
+    const deleted = await FarmTask.findOneAndDelete({ _id: req.params.id, farmer: req.user._id });
+    if (!deleted) return res.status(404).json({ success: false, message: 'Farm task not found' });
+    res.json({ success: true, deletedId: deleted._id });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to delete farm task' });
   }
 });
 

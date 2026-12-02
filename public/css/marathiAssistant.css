@@ -802,15 +802,81 @@
   border-color: #fecaca;
   background: #fef2f2;
 }
+.btn-card-action.is-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+/* Level 3 Multi-Step Plan Trace & Verified Report Downloads */
+.assistant-plan-steps {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+
+.assistant-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #334155;
+}
+.assistant-plan-step.is-done i { color: #059669; }
+.assistant-plan-step.is-warning i { color: #d97706; }
+
+.assistant-download-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-assistant-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #10b981;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.btn-assistant-download:hover {
+  background: #d1fae5;
+}
+.btn-assistant-download:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.assistant-delete-confirm-card {
+  border-color: #ef4444;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.12);
+}
+
+.assistant-task-draft-card {
+  border-color: #6366f1;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.12);
+}
 
 /* 3. Mobile Responsiveness */
 @media (max-width: 640px) {
   .marathi-assistant-fab {
-    bottom: 20px;
-    right: 16px;
+    bottom: 18px;
+    right: 14px;
     padding: 8px 14px 8px 10px;
   }
-  
+
   .fab-sub {
     display: none;
   }
@@ -825,10 +891,15 @@
     max-width: 100vw;
     max-height: 100vh;
     border-radius: 0;
+    overflow-x: hidden;
   }
 
   .assistant-header {
     padding: 12px 14px;
     border-radius: 0;
+  }
+
+  .action-edit-grid {
+    grid-template-columns: 1fr;
   }
 }

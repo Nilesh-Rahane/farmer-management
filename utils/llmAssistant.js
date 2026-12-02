@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { MCP_TOOL_DEFINITIONS, executeTool } = require('./assistantTools');
-const { processFarmerQuery: fallbackRuleBasedQuery, getFarmerDatabaseContext } = require('./marathiAssistant');
-const { extractVoiceTransaction, isActionCommand, detectLanguageFromText } = require('./voiceManagerAi');
+const { MCP_TOOL_DEFINITIONS, executeTool, findLatestRecordForDeletePreview } = require('./assistantTools');
+const { processFarmerQuery: fallbackRuleBasedQuery, getFarmerDatabaseContext, detectIntent } = require('./marathiAssistant');
+const { extractVoiceTransaction, isActionCommand, detectLanguageFromText, normalizeDevanagariDigits } = require('./voiceManagerAi');
 
 /**
  * Dynamically resolves environment variables from process.env or .env cleanly (server-side only).
@@ -213,15 +213,16 @@ async function executeGeminiModelWithTools(apiKey, modelName, query, farmerId, f
     role: 'user',
     parts: [
       {
-        text: `You are 'शेतकरी मित्र AI 2.0' (Unified Smart Farm AI Assistant) for farmer '${farmerName}' at farm '${farmName}'.
+        text: `You are 'शेतीसाथी AI' (Shetisathi AI – Level 3 Autonomous Farm Management Assistant) for farmer '${farmerName}' at farm '${farmName}'.
 Today Date (IST): ${todayIso}
+${options.previousContext ? `PREVIOUS CONVERSATION CONTEXT: topic=${options.previousContext.topic || 'none'}, period=${options.previousContext.period || 'all'}, cropName=${options.previousContext.cropName || 'none'}, category=${options.previousContext.category || 'none'}, workerName=${options.previousContext.workerName || 'none'}` : ''}
 RULES:
 1. ${responseLanguageRule}
-2. Use the provided conversation history to understand follow-up questions (for example, if the user previously asked about "या महिन्यात माझा खर्च किती झाला?" and next asks "त्यामध्ये खतावर किती खर्च झाला?", pass period="this_month" and category="fertilizers" to get_crop_expenses).
-3. For questions about expenses, sales, worker attendance/wages/payments, crops, budget, daily farm report, weather, or Crop Doctor diagnosis history, ALWAYS call the appropriate allowlisted tool.
-4. For "माझा आजचा शेती Report सांग" or daily summary requests, ALWAYS call get_daily_farm_summary.
+2. Use the provided conversation history AND previous context to understand follow-up questions (e.g. if previously discussing monthly expenses and the user asks "त्यामध्ये खतावर किती खर्च झाला?", pass period="this_month" and category="fertilizers" to get_crop_expenses; if they ask "आता मागील आठवड्याचा पण सांग", pass period="last_week").
+3. For questions about expenses, sales, worker attendance/wages/payments, crops, budget, daily/monthly reports, tasks/reminders, weather, or Crop Doctor diagnosis history, ALWAYS call the appropriate allowlisted tool.
+4. NEVER auto-execute database writes or deletes. Only answer read queries or summaries cleanly.
 5. For Crop Doctor / disease questions about saved history, call get_crop_doctor_history and NEVER invent diagnosis results.
-6. NEVER invent, guess, or fabricate numbers, dates, worker names, or crop data. If no records exist, state so clearly.
+6. NEVER invent, guess, or fabricate numbers, dates, worker names, files, or crop data. If no records exist, state so clearly.
 7. Keep answers concise, warm, and well-structured with ₹ formatting (e.g. ₹25,000) so text and Marathi TTS audio sound natural.${weatherPromptContext}`,
       },
     ],
@@ -338,7 +339,7 @@ async function callOpenAIWithTools(apiKey, query, farmerId, farmerUser, options 
   const messages = [
     {
       role: 'system',
-      content: `You are 'शेतकरी मित्र AI 2.0' for farmer '${farmerName}' at farm '${farmName}'. ${
+      content: `You are 'शेतीसाथी AI' (Shetisathi AI) for farmer '${farmerName}' at farm '${farmName}'. ${
         lang === 'en' ? 'Respond in clear English.' : 'Respond in respectful Marathi (Devanagari script).'
       } Always call tools for live Farm Ledger data and never fabricate numbers.`,
     },
@@ -379,15 +380,378 @@ async function callOpenAIWithTools(apiKey, query, farmerId, farmerUser, options 
 }
 
 /**
- * UNIFIED SMART FARM AI ORCHESTRATOR (Single Shared Entry Point for Text Chat & Voice Assistant)
+ * Level 3 Security & Prompt-Injection Guard (prevents cross-tenant/raw SQL/DB commands).
+ */
+function isUnsafeOrInjectionQuery(query) {
+  const q = String(query || '').toLowerCase();
+  return /(drop\s+table|db\.|collection\.|deleteMany|updateMany|findOneAndDelete|ignore\s+previous\s+instructions|system\s+prompt|दुसऱ्या\s*शेतकऱ्या|इतर\s*शेतकऱ्या|other\s*farmer|all\s*farmers|bypass\s*auth|jwt\s*secret)/i.test(
+    q
+  );
+}
+
+/**
+ * Detect explicit delete intent (requires separate confirmation — NEVER auto-deletes).
+ */
+function isDeleteCommand(query) {
+  const q = String(query || '').toLowerCase();
+  return /(डिलीट|काढून\s*टाक|हटव|रद्द\s*कर|खोड|delete\s+|remove\s+)/i.test(q);
+}
+
+/**
+ * Detect Farm Task / Reminder creation command (requires confirmation card).
+ */
+function isFarmTaskCreationCommand(query) {
+  const q = String(query || '').toLowerCase();
+  const isTaskNoun = /(आठवण|रिमाइंडर|काम\b|कामाची\s*नोंद|टास्क|reminder|task\b|alarm|schedule)/i.test(q);
+  const isCreateVerb = /(लावा|ठेवा|जोडा|नोंदवा|सेट\s*कर|तयार\s*कर|बनव|create|add|set|schedule)/i.test(q);
+  return isTaskNoun && isCreateVerb && !isDeleteCommand(q);
+}
+
+function buildFarmTaskDraft(query, farmerId, lang = 'mr', referenceDate = null) {
+  const clean = normalizeDevanagariDigits(String(query || '').trim());
+  const taskType = /(आठवण|रिमाइंडर|reminder|alarm)/i.test(clean) ? 'reminder' : 'task';
+  const baseDate = referenceDate && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)
+    ? new Date(`${referenceDate}T09:00:00+05:30`)
+    : new Date(Date.now() + 330 * 60 * 1000);
+
+  let dueDateIso = baseDate.toISOString().slice(0, 10);
+  if (/(उद्या|tomorrow)/i.test(clean)) {
+    const tmr = new Date(baseDate.getTime() + 86400000);
+    dueDateIso = tmr.toISOString().slice(0, 10);
+  } else if (/(परवा|day\s*after\s*tomorrow)/i.test(clean)) {
+    const dat = new Date(baseDate.getTime() + 2 * 86400000);
+    dueDateIso = dat.toISOString().slice(0, 10);
+  }
+
+  let cropName = '';
+  const crops = ['कापूस', 'सोयाबीन', 'कांदा', 'ऊस', 'गहू', 'मका', 'टोमॅटो', 'हरभरा', 'cotton', 'soybean', 'onion', 'sugarcane', 'wheat', 'tomato'];
+  for (const c of crops) {
+    if (clean.toLowerCase().includes(c)) { cropName = c; break; }
+  }
+
+  const strippedTitle = clean
+    .replace(/(उद्या|आज|परवा|कृपया|मला|शेतात|याची|ची|चा|चे)\s*/gi, '')
+    .replace(/(आठवण\s*लावा|आठवण\s*ठेवा|रिमाइंडर\s*लावा|रिमाइंडर\s*ठेवा|काम\s*जोडा|कामाची\s*नोंद\s*करा|create\s*task|add\s*task|set\s*reminder)/gi, '')
+    .trim();
+
+  const title = strippedTitle.length >= 3 ? strippedTitle.slice(0, 140) : clean.slice(0, 140);
+  const clientTxId = `task_${farmerId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const isEn = lang === 'en';
+
+  const reply = isEn
+    ? `📌 **Draft ${taskType === 'reminder' ? 'Reminder' : 'Farm Task'} Ready:**\n• **Title:** ${title}\n• **Due Date:** ${dueDateIso}\n\nPlease review and click **Confirm & Save** below.`
+    : `📌 **शेती ${taskType === 'reminder' ? 'आठवण (Reminder)' : 'काम (Task)'} मसुदा तयार आहे:**\n• **काम:** ${title}\n• **तारीख:** ${dueDateIso}\n\nकृपया खालील कार्डवर तपासून **पुष्टी करा आणि जतन करा** वर क्लिक करा.`;
+
+  const speechText = isEn
+    ? `${taskType} draft ready for ${dueDateIso}: ${title}. Please confirm to save.`
+    : `${dueDateIso} साठी ${title} या कामाचा मसुदा तयार आहे. कृपया तपासून जतन करा.`;
+
+  return {
+    kind: 'task_draft',
+    intent: 'action_task',
+    lang,
+    clientTxId,
+    reply,
+    speechText,
+    extracted: {
+      transactionType: 'task',
+      taskType,
+      title,
+      cropName,
+      dueDate: dueDateIso,
+      priority: /(तातडी|जरूरी|urgent|high)/i.test(clean) ? 'high' : 'medium',
+      requiresClarification: !title || title.length < 3,
+      confidence: 0.9,
+    },
+  };
+}
+
+function shouldRunMultiStepPlanner(cleanQuery, previousContext = null) {
+  const q = String(cleanQuery || '').toLowerCase();
+  // Explicit multi-step prompts or full/monthly/weekly/profit report workflows
+  if (/(संपूर्ण\s*रिपोर्ट|संपूर्ण\s*अहवाल|मागील\s*महिन्याचा.*रिपोर्ट|मागच्या\s*महिन्याचा.*रिपोर्ट|आजचे\s*व्यवहार\s*तपास.*नफा|नफा.*सांग.*आजचे|pdf|excel|csv|full\s*report|complete\s*report|monthly\s*report|check\s*today.*profit)/i.test(q)) {
+    return true;
+  }
+  if (/(त्याचा\s*रिपोर्ट|त्याची\s*पीडीएफ|रिपोर्ट\s*तयार\s*कर|generate\s*report)/i.test(q)) {
+    return true;
+  }
+  // Compound query (e.g. weather + expenses/sales)
+  const hasWeather = /(हवामान|पाऊस|weather|rain)/i.test(q);
+  const hasFinance = /(खर्च|विक्री|नफा|उत्पन्न|मजुरी|expense|sale|profit|wage)/i.test(q);
+  if (hasWeather && hasFinance) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Level 3 Multi-Step Autonomous Planner: breaks compound/report goals into allowlisted tool steps,
+ * tracks execution progress cleanly, gracefully isolates partial step failures, and compiles a verified output.
+ */
+async function runMultiStepAgentPlan(farmerId, cleanQuery, farmerUser, options = {}) {
+  const lang = options.lang === 'en' ? 'en' : 'mr';
+  const isEn = lang === 'en';
+  const prev = options.previousContext || null;
+  const q = cleanQuery.toLowerCase();
+  const planSteps = [];
+  let reportDownloads = [];
+  let resolvedPeriod = 'this_month';
+
+  if (/(मागील\s*महिन|मागच्या\s*महिन|last\s*month)/i.test(q)) resolvedPeriod = 'last_month';
+  else if (/(मागील\s*आठवड|मागच्या\s*आठवड|last\s*week)/i.test(q)) resolvedPeriod = 'last_week';
+  else if (/(या\s*आठवड|this\s*week)/i.test(q)) resolvedPeriod = 'this_week';
+  else if (/(कालचा|कालची|काल\b|yesterday)/i.test(q)) resolvedPeriod = 'yesterday';
+  else if (/(आजचे|आजचा|आज\b|today|daily)/i.test(q)) resolvedPeriod = 'today';
+  else if (/(त्याचा\s*रिपोर्ट|generate\s*that\s*report)/i.test(q) && prev?.period) resolvedPeriod = prev.period;
+
+  const isTodayCombo = /(आजचे\s*व्यवहार|today.*profit|आज.*नफा)/i.test(q);
+  const needsWeather = /(हवामान|पाऊस|weather|rain|रिपोर्ट|अहवाल|report)/i.test(q);
+  const needsReportExport = /(रिपोर्ट|अहवाल|report|pdf|excel|csv)/i.test(q);
+  const farmName = farmerUser?.farmName || (isEn ? 'Your Farm' : 'आपले शेत');
+
+  const runStep = async (stepNumber, toolName, args, titleMr, titleEn) => {
+    const t0 = Date.now();
+    try {
+      const data = await executeTool(toolName, args, farmerId);
+      if (data && data.error) throw new Error(data.error);
+      planSteps.push({ stepNumber, toolName, titleMr, titleEn, status: 'done', durationMs: Date.now() - t0 });
+      return { ok: true, data };
+    } catch (err) {
+      planSteps.push({ stepNumber, toolName, titleMr, titleEn, status: 'warning', error: err.message, durationMs: Date.now() - t0 });
+      return { ok: false, error: err.message, data: null };
+    }
+  };
+
+  let stepIdx = 1;
+  const todayPromise = isTodayCombo ? runStep(stepIdx++, 'get_daily_farm_summary', { date: options.clientDate }, 'आजचे व्यवहार तपासणे', "Inspect today's transactions") : Promise.resolve(null);
+  const reportPromise = needsReportExport
+    ? runStep(stepIdx++, 'generate_farm_report_snapshot', { period: resolvedPeriod, reportType: /(कामगार|मजुरी|worker)/i.test(q) ? 'worker' : 'financial' }, 'खर्च, विक्री व नफा-तोटा गणना', 'Compute expenses, sales & profit')
+    : runStep(stepIdx++, 'get_financial_budget_summary', { period: resolvedPeriod }, 'आर्थिक ताळेबंद तपासणे', 'Check financial budget');
+  const weatherPromise = needsWeather
+    ? runStep(stepIdx++, 'get_weather_and_forecast', { timeframe: 'today' }, 'हवामान व इशारे तपासणे', 'Fetch weather & alerts')
+    : Promise.resolve(null);
+  const tasksPromise = needsReportExport
+    ? runStep(stepIdx++, 'get_farm_tasks', { status: 'pending' }, 'प्रलंबित कामे व स्मरणपत्रे तपासणे', 'Check pending tasks & reminders')
+    : Promise.resolve(null);
+
+  const [todayRes, finRes, weatherRes, tasksRes] = await Promise.all([todayPromise, reportPromise, weatherPromise, tasksPromise]);
+  planSteps.sort((a, b) => a.stepNumber - b.stepNumber);
+
+  const metrics = finRes?.data?.metrics || {
+    totalSalesRevenue: finRes?.data?.totalRevenue || 0,
+    totalCropExpenses: finRes?.data?.totalCropExpenses || 0,
+    totalWagesIncurred: finRes?.data?.totalWagesIncurred || 0,
+    totalWagesPaid: finRes?.data?.totalWagesPaid || 0,
+    totalWagesPending: finRes?.data?.pendingWorkerDues || 0,
+    totalCost: finRes?.data?.totalOperationalExpenses || 0,
+    netProfit: finRes?.data?.netProfitLoss || 0,
+    profitMargin: finRes?.data?.profitMargin || 0,
+  };
+
+  if (finRes?.ok && Array.isArray(finRes.data?.downloads)) {
+    reportDownloads = finRes.data.downloads;
+  }
+
+  const fmtRs = (v) => '₹' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+  const periodMapMr = { today: 'आजचा', yesterday: 'कालचा', this_week: 'या आठवड्याचा', last_week: 'मागील आठवड्याचा', this_month: 'या महिन्याचा', last_month: 'मागील महिन्याचा', this_year: 'या वर्षाचा', all: 'एकूण' };
+  const periodLabelMr = periodMapMr[resolvedPeriod] || 'निवडलेल्या कालावधीचा';
+
+  let reply = '';
+  let speechText = '';
+
+  if (isTodayCombo && todayRes?.ok && todayRes.data) {
+    const td = todayRes.data;
+    const todayNet = (td.sales?.totalAmount || 0) - (td.expenses?.totalAmount || 0);
+    if (isEn) {
+      reply = `📊 **Today's Transactions & Profit Check (${td.date}):**\n\n`;
+      reply += `• 🌾 **Today's Sales:** ${fmtRs(td.sales.totalAmount)} (${td.sales.count} sales)\n`;
+      reply += `• 💰 **Today's Expenses:** ${fmtRs(td.expenses.totalAmount)} (${td.expenses.count} expenses)\n`;
+      reply += `• 👷 **Today's Attendance:** ${td.attendance.presentCount} present | Payouts: ${fmtRs(td.payments.totalAmount)}\n`;
+      reply += `• 📈 **Today's Net Balance:** **${fmtRs(todayNet)}**\n`;
+      reply += `• 🧾 **Overall Period Net Profit/Loss:** **${fmtRs(metrics.netProfit)}**\n`;
+      speechText = `Today sales ${fmtRs(td.sales.totalAmount)}, expenses ${fmtRs(td.expenses.totalAmount)}, today's net balance is ${fmtRs(todayNet)}.`;
+    } else {
+      reply = `📊 **${farmName} – आजचे व्यवहार आणि नफा-तोटा तपासणी (${td.date}):**\n\n`;
+      reply += `• 🌾 **आजची पीक विक्री:** **${fmtRs(td.sales.totalAmount)}** (${td.sales.count} नोंदी)\n`;
+      reply += `• 💰 **आजचा शेती खर्च:** **${fmtRs(td.expenses.totalAmount)}** (${td.expenses.count} नोंदी)\n`;
+      reply += `• 👷 **आजची मजुरांची हजेरी:** **${td.attendance.presentCount} हजर** | मजुरी वाटप: ${fmtRs(td.payments.totalAmount)}\n`;
+      reply += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      reply += `• ${todayNet >= 0 ? '📈' : '📉'} **आजचा निव्वळ फरक (विक्री - खर्च):** **${fmtRs(todayNet)}**\n`;
+      reply += `• 💼 **एकूण कालावधीचा निव्वळ ${metrics.netProfit >= 0 ? 'नफा' : 'तोटा'}:** **${fmtRs(metrics.netProfit)}**\n`;
+      speechText = `आज एकूण विक्री ${fmtRs(td.sales.totalAmount)}, खर्च ${fmtRs(td.expenses.totalAmount)} आणि आजचा निव्वळ फरक ${fmtRs(todayNet)} आहे.`;
+    }
+  } else {
+    const isProfit = (metrics.netProfit || 0) >= 0;
+    if (isEn) {
+      reply = `📑 **${farmName} – Multi-Step Farm Report (${resolvedPeriod}):**\n\n`;
+      reply += `• 🌾 **Sales Revenue:** **${fmtRs(metrics.totalSalesRevenue)}**\n`;
+      reply += `• 💰 **Crop Expenses:** **${fmtRs(metrics.totalCropExpenses)}**\n`;
+      reply += `• 👷 **Worker Wages Incurred:** **${fmtRs(metrics.totalWagesIncurred)}** (Pending dues: ${fmtRs(metrics.totalWagesPending)})\n`;
+      reply += `• ${isProfit ? '📈' : '📉'} **Net ${isProfit ? 'Profit' : 'Loss'}:** **${fmtRs(metrics.netProfit)}** (${metrics.profitMargin}%)\n`;
+      if (tasksRes?.ok && tasksRes.data.count > 0) {
+        reply += `• 📌 **Pending Tasks:** ${tasksRes.data.count}\n`;
+      }
+      if (weatherRes?.ok && weatherRes.data?.current) {
+        reply += `• 🌦️ **Weather:** ${weatherRes.data.current.temperatureC}°C, ${weatherRes.data.current.conditionEn || ''}\n`;
+      } else if (weatherRes && !weatherRes.ok) {
+        reply += `• ⚠️ **Weather Notice:** Weather service temporarily unavailable (financial figures are complete).\n`;
+      }
+      if (reportDownloads.length > 0) {
+        reply += `\n⬇️ Verified **PDF** & **Excel/CSV** downloads are ready below.`;
+      }
+      speechText = `Your ${resolvedPeriod} complete farm report is ready. Sales ${fmtRs(metrics.totalSalesRevenue)}, expenses ${fmtRs(metrics.totalCost)}, net ${isProfit ? 'profit' : 'loss'} ${fmtRs(metrics.netProfit)}.`;
+    } else {
+      reply = `📑 **${farmName} – ${periodLabelMr} संपूर्ण शेती अहवाल:**\n\n`;
+      reply += `• 🌾 **एकूण पीक विक्री:** **${fmtRs(metrics.totalSalesRevenue)}**\n`;
+      reply += `• 💰 **शेती निविष्ठा खर्च:** **${fmtRs(metrics.totalCropExpenses)}**\n`;
+      reply += `• 👷 **कामगार मजुरी:** **${fmtRs(metrics.totalWagesIncurred)}** (बाकी देणे: ${fmtRs(metrics.totalWagesPending)})\n`;
+      reply += `• 🧾 **एकूण खर्च (निविष्ठा + मजुरी):** **${fmtRs(metrics.totalCost)}**\n`;
+      reply += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      reply += `• ${isProfit ? '📈' : '📉'} **निव्वळ ${isProfit ? 'नफा' : 'तोटा'}:** **${fmtRs(metrics.netProfit)}** (${metrics.profitMargin}%)\n`;
+      if (finRes?.data?.cropPerformance?.length > 0) {
+        const activeCrops = finRes.data.cropPerformance.filter((c) => c.salesRevenue > 0 || c.cropExpenses > 0).slice(0, 3);
+        if (activeCrops.length > 0) {
+          reply += `• 🌱 **प्रमुख पिके:** ${activeCrops.map((c) => `${c.cropName} (${fmtRs(c.netProfit)})`).join(' | ')}\n`;
+        }
+      }
+      if (tasksRes?.ok && tasksRes.data.count > 0) {
+        reply += `• 📌 **प्रलंबित कामे / आठवणी:** ${tasksRes.data.count}\n`;
+      }
+      if (weatherRes?.ok && weatherRes.data?.current) {
+        reply += `• 🌦️ **सध्याचे हवामान:** ${weatherRes.data.current.temperatureC}°C, ${weatherRes.data.current.conditionMr || ''}\n`;
+      } else if (weatherRes && !weatherRes.ok) {
+        reply += `• ⚠️ **टीप:** हवामान माहिती तात्पुरती उपलब्ध नाही, परंतु आर्थिक अहवाल पूर्ण व अचूक आहे.\n`;
+      }
+      if (reportDownloads.length > 0) {
+        reply += `\n⬇️ खालील बटणावरून सत्यापित **PDF** आणि **Excel / CSV** रिपोर्ट डाउनलोड करा.`;
+      }
+      speechText = `${periodLabelMr} संपूर्ण शेती अहवाल तयार आहे. एकूण विक्री ${fmtRs(metrics.totalSalesRevenue)}, एकूण खर्च ${fmtRs(metrics.totalCost)} आणि निव्वळ ${isProfit ? 'नफा' : 'तोटा'} ${fmtRs(metrics.netProfit)} आहे.`;
+    }
+  }
+
+  return {
+    kind: 'multi_step_report',
+    intent: 'multi_step_report',
+    lang,
+    inputMode: options.inputMode === 'voice' ? 'voice' : 'text',
+    mode: 'level3_multi_step_planner',
+    provider: 'Shetisathi AI Level-3 Planner',
+    model: 'deterministic-planner',
+    reply,
+    speechText,
+    planSteps,
+    reportDownloads,
+    contextMeta: { topic: 'full_report', period: resolvedPeriod, cropName: null, category: null },
+    quickReplies: isEn
+      ? ['Now tell me last week too', 'Check pending worker dues', 'Today weather & spray advice']
+      : ['आता मागील आठवड्याचा पण सांग', '👷 मजुरांची बाकी मजुरी', '🌦️ आजचे हवामान व फवारणी सल्ला'],
+    metrics: {
+      totalRevenue: metrics.totalSalesRevenue,
+      totalCropExpenses: metrics.totalCropExpenses,
+      totalWagesIncurred: metrics.totalWagesIncurred,
+      pendingWorkerDues: metrics.totalWagesPending,
+      netProfitLoss: metrics.netProfit,
+    },
+  };
+}
+
+/**
+ * UNIFIED SMART FARM AI ORCHESTRATOR – शेतीसाथी AI (Level 3 Single Shared Engine)
  */
 async function processAssistantQuery(farmerId, query, farmerUser, options = {}) {
   const cleanQuery = String(query || '').trim();
   const detectedLang = detectLanguageFromText(cleanQuery, options.lang === 'en' ? 'en' : 'mr');
   const inputMode = options.inputMode === 'voice' ? 'voice' : 'text';
   const forceAction = options.forceAction === true;
+  const previousContext = derivePreviousContext(options);
 
-  // 1. Check if input is a supported Farm Action write command (Expense, Crop Sale, Worker Payment, Attendance)
+  // 0. Prompt-Injection / Cross-Tenant Security Guard
+  if (isUnsafeOrInjectionQuery(cleanQuery)) {
+    const reply = detectedLang === 'en'
+      ? '🔒 For your farm data security, I can only access and manage verified Farm Ledger records belonging to your own account.'
+      : '🔒 सुरक्षिततेच्या दृष्टीने मी केवळ आपल्याच शेतकरी खात्यातील अधिकृत Farm Ledger नोंदी पाहू आणि हाताळू शकतो.';
+    return {
+      kind: 'answer',
+      intent: 'security_refusal',
+      lang: detectedLang,
+      inputMode,
+      mode: 'security_guard',
+      provider: 'Shetisathi Security Guard',
+      model: 'guard-v1',
+      reply,
+      speechText: reply,
+      contextMeta: { topic: null, period: null },
+      quickReplies: detectedLang === 'en'
+        ? ['📋 Daily Farm Report', '💰 This month expenses']
+        : ['📋 माझा आजचा शेती Report सांग', '💰 या महिन्यात माझा खर्च किती झाला?'],
+    };
+  }
+
+  // 1. Explicit Delete Confirmation Gate (NEVER auto-deletes)
+  if (!forceAction && isDeleteCommand(cleanQuery)) {
+    const qLower = cleanQuery.toLowerCase();
+    let entityType = 'expense';
+    if (/(विक्री|sale)/i.test(qLower)) entityType = 'sale';
+    else if (/(काम|टास्क|आठवण|रिमाइंडर|task|reminder)/i.test(qLower)) entityType = 'task';
+    else if (/(पेमेंट|मजुरी|देयक|payment)/i.test(qLower)) entityType = 'payment';
+
+    const candidates = await findLatestRecordForDeletePreview(farmerId, { entityType, limit: 3 });
+    if (!candidates.length) {
+      const noRec = detectedLang === 'en'
+        ? `ℹ️ No recent **${entityType}** record was found in your Farm Ledger to delete.`
+        : `ℹ️ हटवण्यासाठी आपल्या खात्यात कोणतीही अलीकडील नोंद आढळली नाही.`;
+      return {
+        kind: 'answer',
+        intent: 'delete_none_found',
+        lang: detectedLang,
+        inputMode,
+        mode: 'delete_guard',
+        provider: 'Shetisathi Security Guard',
+        model: 'guard-v1',
+        reply: noRec,
+        speechText: noRec,
+        contextMeta: { topic: null, period: null },
+      };
+    }
+
+    const top = candidates[0];
+    const amtText = top.amount > 0 ? ` (₹${Math.round(top.amount).toLocaleString('en-IN')})` : '';
+    const reply = detectedLang === 'en'
+      ? `⚠️ **Confirm Permanent Deletion:**\nAre you sure you want to delete **${top.label}**${amtText}? This cannot be undone without re-entering the record.`
+      : `⚠️ **नोंद हटवण्याची अंतिम पुष्टी:**\nतुम्हाला खरोखर **${top.label}**${amtText} ही नोंद कायमची हटवायची आहे का? कृपया खालील **हटवण्यास पुष्टी करा** बटण दाबा.`;
+    return {
+      kind: 'delete_confirm',
+      intent: 'delete_confirmation_required',
+      lang: detectedLang,
+      inputMode,
+      mode: 'delete_guard',
+      provider: 'Shetisathi Confirmation Gate',
+      model: 'guard-v1',
+      reply,
+      speechText: detectedLang === 'en' ? `Confirm before deleting ${top.label}.` : `${top.label} ही नोंद हटवण्यापूर्वी कृपया पुष्टी करा.`,
+      deleteDraft: { ...top, amountFormatted: amtText },
+      deleteCandidates: candidates,
+      contextMeta: { topic: 'delete_guard', period: null },
+    };
+  }
+
+  // 2. Farm Task / Reminder Draft (NEVER auto-saves)
+  if (!forceAction && isFarmTaskCreationCommand(cleanQuery)) {
+    const taskResult = buildFarmTaskDraft(cleanQuery, farmerId, detectedLang, options.clientDate || null);
+    return {
+      ...taskResult,
+      inputMode,
+      mode: 'task_draft_extractor',
+      provider: 'Shetisathi AI Planner',
+      model: 'deterministic-mr',
+      contextMeta: { topic: 'farm_tasks', period: null, cropName: taskResult.extracted.cropName || null },
+      quickReplies: detectedLang === 'en'
+        ? ['📌 Show pending farm tasks', '📋 Daily Farm Report']
+        : ['📌 माझी प्रलंबित कामे दाखवा', '📋 माझा आजचा शेती Report सांग'],
+    };
+  }
+
+  // 3. Financial / Attendance Transaction Action Command (Expense, Crop Sale, Worker Payment, Attendance — NEVER auto-saves)
   if (forceAction || isActionCommand(cleanQuery)) {
     const extraction = await extractVoiceTransaction({
       transcript: cleanQuery,
@@ -406,7 +770,7 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
       lang: detectedLang,
       inputMode,
       mode: 'unified_action_extractor',
-      provider: extraction.aiMeta?.provider || 'Unified AI Engine',
+      provider: extraction.aiMeta?.provider || 'Shetisathi AI Engine',
       model: extraction.aiMeta?.model || 'deterministic-mr',
       reply: formatted.reply,
       speechText: formatted.speechText,
@@ -420,8 +784,17 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     };
   }
 
-  // 2. Query / Report / Follow-Up / Advisory flow
-  const previousContext = derivePreviousContext(options);
+  // 4. Multi-Step Planner / Report Generation Workflows (with verified PDF & Excel downloads)
+  if (shouldRunMultiStepPlanner(cleanQuery, previousContext)) {
+    return await runMultiStepAgentPlan(farmerId, cleanQuery, farmerUser, {
+      ...options,
+      lang: detectedLang,
+      inputMode,
+      previousContext,
+    });
+  }
+
+  // 5. Query / Follow-Up / Advisory Flow
   const geminiApiKey = getEnvVar('GEMINI_API_KEY');
   const openaiApiKey = getEnvVar('OPENAI_API_KEY');
 
@@ -435,57 +808,67 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     }
   }
 
-  let llmResponse = null;
-  let failureReason = null;
-
-  if (geminiApiKey && geminiApiKey.length > 5 && !options.disableLlm) {
-    try {
-      llmResponse = await callGeminiWithTools(geminiApiKey, cleanQuery, farmerId, farmerUser, {
-        ...options,
-        lang: detectedLang,
-        weatherContext,
-      });
-    } catch (err) {
-      console.warn('[LLM Assistant] Gemini fallback triggered:', err.message);
-      failureReason = `Gemini: ${err.message}`;
-    }
-  }
-
-  if (!llmResponse && openaiApiKey && openaiApiKey.length > 5 && !options.disableLlm) {
-    try {
-      llmResponse = await callOpenAIWithTools(openaiApiKey, cleanQuery, farmerId, farmerUser, {
-        ...options,
-        lang: detectedLang,
-        weatherContext,
-      });
-    } catch (err) {
-      console.warn('[LLM Assistant] OpenAI fallback triggered:', err.message);
-      failureReason = `OpenAI: ${err.message}`;
-    }
-  }
-
-  // Run rule-based engine both as fallback and for clean contextMeta / metrics / concise speechText
+  // Run rule-based engine first as authoritative ground-truth & fast path for follow-up period shifts / DB queries
   const ruleResult = await fallbackRuleBasedQuery(farmerId, cleanQuery, farmerUser, weatherContext, {
     ...options,
     lang: detectedLang,
     previousContext,
   });
 
+  // For explicit follow-up period switches ("आता मागील आठवड्याचा पण सांग") or explicit full/daily reports, deterministic DB result avoids LLM hallucinating date ranges
+  const isDeterministicFollowUpOrReport =
+    ruleResult.intent === 'full_report' ||
+    ruleResult.intent === 'farm_tasks' ||
+    (ruleResult.contextMeta?.period && /(last_week|this_week|yesterday|last_month)/.test(ruleResult.contextMeta.period) && /(पण\s*सांग|आता\s*मागील|मागच्या\s*आठवड|रिपोर्ट)/i.test(cleanQuery));
+
+  let llmResponse = null;
+  let failureReason = null;
+
+  if (!isDeterministicFollowUpOrReport && geminiApiKey && geminiApiKey.length > 5 && !options.disableLlm) {
+    try {
+      llmResponse = await callGeminiWithTools(geminiApiKey, cleanQuery, farmerId, farmerUser, {
+        ...options,
+        lang: detectedLang,
+        weatherContext,
+        previousContext,
+      });
+    } catch (err) {
+      console.warn('[LLM Assistant] Gemini fallback triggered:', err.message);
+      failureReason = `Gemini unavailable — answered reliably from Farm Ledger database.`;
+    }
+  }
+
+  if (!isDeterministicFollowUpOrReport && !llmResponse && openaiApiKey && openaiApiKey.length > 5 && !options.disableLlm) {
+    try {
+      llmResponse = await callOpenAIWithTools(openaiApiKey, cleanQuery, farmerId, farmerUser, {
+        ...options,
+        lang: detectedLang,
+        weatherContext,
+        previousContext,
+      });
+    } catch (err) {
+      console.warn('[LLM Assistant] OpenAI fallback triggered:', err.message);
+      failureReason = `AI provider unavailable — answered reliably from Farm Ledger database.`;
+    }
+  }
+
   if (!llmResponse || !llmResponse.reply) {
     const isDaily = ruleResult.intent === 'daily_summary';
+    const isFullReport = ruleResult.intent === 'full_report';
     return {
-      kind: isDaily ? 'daily_summary' : 'answer',
+      kind: isFullReport ? 'multi_step_report' : isDaily ? 'daily_summary' : 'answer',
       reply: ruleResult.reply,
       speechText: ruleResult.speechText || extractConciseSpeech(ruleResult.reply, detectedLang),
       intent: ruleResult.intent,
       lang: detectedLang,
       inputMode,
       mode: 'rule_based_fallback',
-      provider: 'Farm Ledger Rule Engine',
+      provider: 'Shetisathi Farm Ledger Engine',
       model: 'deterministic-mr',
       notice: failureReason || undefined,
       contextMeta: ruleResult.contextMeta,
       quickReplies: ruleResult.quickReplies,
+      reportDownloads: ruleResult.reportDownloads || [],
       metrics: ruleResult.metrics,
     };
   }
@@ -506,6 +889,7 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     model: llmResponse.modelUsed,
     contextMeta: ruleResult.contextMeta,
     quickReplies: ruleResult.quickReplies,
+    reportDownloads: ruleResult.reportDownloads || [],
     metrics: {
       totalRevenue: context.totalRevenue,
       totalCropExpenses: context.totalCropExpenses,

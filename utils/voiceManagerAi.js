@@ -953,6 +953,15 @@ function isActionCommand(transcript) {
     return true;
   }
 
+  // Incomplete write declarations without amounts (triggers safe clarification instead of auto-saving or summarizing)
+  if (
+    /^(?:आज|काल)?\s*(?:[\w\u0900-\u097F]+\s+){0,3}(?:खर्च\s*(?:झाला|झाली|झाले)|विकले|विकली|विकला|मजुरी\s*(?:दिली|दिला))\s*\.?$/i.test(
+      norm
+    )
+  ) {
+    return true;
+  }
+
   return false;
 }
 

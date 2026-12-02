@@ -256,6 +256,21 @@ const API = (() => {
           body: JSON.stringify(data),
           timeoutMs: 15000,
         }),
+      getTasks: (params = '') => request(`/api/farmer/tasks${params}`),
+      createTask: (data) =>
+        request('/api/farmer/tasks', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      updateTask: (id, data) =>
+        request(`/api/farmer/tasks/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        }),
+      deleteTask: (id) =>
+        request(`/api/farmer/tasks/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }),
       uploadProfilePhoto: (formData) => request('/api/farmer/profile-photo', {
         method: 'POST',
         body: formData,

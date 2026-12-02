@@ -31,7 +31,7 @@ const assistantMessageSchema = new mongoose.Schema(
     },
     kind: {
       type: String,
-      enum: ['answer', 'action_draft', 'daily_summary', 'clarification'],
+      enum: ['answer', 'action_draft', 'daily_summary', 'clarification', 'multi_step_report', 'delete_confirm', 'task_draft', 'error'],
       default: 'answer',
     },
     intent: {
