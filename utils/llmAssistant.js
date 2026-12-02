@@ -1,9 +1,32 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { MCP_TOOL_DEFINITIONS, executeTool, findLatestRecordForDeletePreview } = require('./assistantTools');
-const { processFarmerQuery: fallbackRuleBasedQuery, getFarmerDatabaseContext, detectIntent } = require('./marathiAssistant');
-const { extractVoiceTransaction, isActionCommand, detectLanguageFromText, normalizeDevanagariDigits } = require('./voiceManagerAi');
+const {
+  MCP_TOOL_DEFINITIONS,
+  executeTool,
+  findLatestRecordForDeletePreview,
+  findRecordForUpdatePreview,
+  getConnectedFarmerWorkers,
+  getRegisteredCrops,
+  getWeatherPreferences,
+  executeConfirmedOperation,
+} = require('./assistantTools');
+const {
+  processFarmerQuery: fallbackRuleBasedQuery,
+  getFarmerDatabaseContext,
+  detectIntent,
+  mapInternalToUniversalIntent,
+} = require('./marathiAssistant');
+const {
+  extractVoiceTransaction,
+  isActionCommand,
+  detectLanguageFromText,
+  normalizeDevanagariDigits,
+  isUpdateCommand,
+  extractUpdateCommandSpec,
+  isWeatherSettingsCommand,
+  extractWeatherSettingsUpdate,
+} = require('./voiceManagerAi');
 
 /**
  * Dynamically resolves environment variables from process.env or .env cleanly (server-side only).
@@ -165,6 +188,16 @@ function formatActionDraftReply(extracted, lang = 'mr') {
   if (type === 'attendance') {
     const wName = extracted.workerName || (isEn ? 'worker' : 'कामगार');
     const st = extracted.attendanceStatus || 'present';
+    const exAtt = extracted.existingAttendance;
+    if (exAtt && exAtt.status !== st) {
+      const reply = isEn
+        ? `⚠️ **Existing Attendance Found (${wName}, ${exAtt.date}):** Currently recorded as **${exAtt.status.toUpperCase()}**. Click **Update Existing Attendance** below (or reply **"Yes"**) to change it to **${st.toUpperCase()}**.`
+        : `⚠️ **${exAtt.date} साठी आधीच हजेरी नोंद आहे (${wName}):** सध्याची स्थिती **${exAtt.status}** (₹${exAtt.dailyWage || 0}) आहे. ती **${st}** वर अपडेट करण्यासाठी खालील बटणावर क्लिक करा किंवा **"हो"** म्हणा.`;
+      const speechText = isEn
+        ? `Existing attendance found for ${wName} as ${exAtt.status}. Confirm to update to ${st}.`
+        : `${wName} यांची आजची हजेरी आधीच नोंदलेली आहे. ती अपडेट करू का?`;
+      return { reply, speechText };
+    }
     const reply = isEn
       ? `📝 **Draft Attendance Ready (${wName} - ${st}):** Please verify and click **Confirm & Save**.`
       : `📝 **हजेरी मसुदा तयार आहे (${wName}):** कृपया खाली तपासा आणि **पुष्टी करा आणि जतन करा** वर क्लिक करा.`;
@@ -658,21 +691,282 @@ async function runMultiStepAgentPlan(farmerId, cleanQuery, farmerUser, options =
 /**
  * UNIFIED SMART FARM AI ORCHESTRATOR – शेतीसाथी AI (Level 3 Single Shared Engine)
  */
+
+function isExplicitConfirmPhrase(query) {
+  const q = String(query || '').trim().toLowerCase();
+  return /^(हो|होय|हो\s*कर|हो\s*जतन\s*कर|जतन\s*कर|जतन\s*करा|पुष्टी\s*करा|नक्की|ठीक\s*आहे|yes|yep|yeah|confirm|ok|okay|save|save\s*it|do\s*it|proceed)\.?$/i.test(q);
+}
+
+function isExplicitCancelPhrase(query) {
+  const q = String(query || '').trim().toLowerCase();
+  return /^(नाही|नको|रद्द|रद्द\s*कर|रद्द\s*करा|cancel|no|stop|abort|dont|don't)\.?$/i.test(q);
+}
+
+function isUnsupportedFeatureRequest(query) {
+  const q = String(query || '').toLowerCase();
+  return /(बँकेत\s*पैसे\s*पाठव|upi\s*पेमेंट\s*कर|ट्रान्सफर\s*कर|ऑनलाइन\s*खरेदी\s*कर|ऑर्डर\s*कर|sms\s*पाठव|व्हाट्सअॅप\s*पाठव|send\s*money|bank\s*transfer|place\s*order|send\s*sms|whatsapp)/i.test(q) &&
+    !/(सेटिंग|setting|alert|अलर्ट)/i.test(q);
+}
+
+/**
+ * Split compound sentences containing multiple independent operations cleanly.
+ * Example: "आज रामची हजेरी लाव, खतासाठी 3000 रुपये खर्च नोंदव आणि या महिन्याचा एकूण खर्च सांग."
+ */
+function splitCompoundClauses(query) {
+  const raw = String(query || '').trim();
+  // Normalize comma + conjunction boundaries into clean segments
+  const parts = raw
+    .split(/(?:\s*,\s*|\s*;\s*|\s+आणि\s+|\s+तसेच\s+|\s+व\s+|\s+and\s+|\s+then\s+)/i)
+    .map((p) => p.replace(/^[.,;]+|[.,;]+$/g, '').trim())
+    .filter((p) => p.length >= 4);
+  if (parts.length < 2) return null;
+  // Require at least 2 distinct actionable or query clauses (not "x आणि y खर्च" crop/cat lists)
+  const clauseTypes = parts.map((p) => {
+    if (isActionCommand(p) || isFarmTaskCreationCommand(p)) return 'write';
+    if (/(सांग|सांगा|दाखव|दाखवा|किती|अहवाल|रिपोर्ट|report|show|total|weather|हवामान)/i.test(p)) return 'read';
+    return 'other';
+  });
+  const activeClauses = clauseTypes.filter((t) => t !== 'other').length;
+  if (activeClauses >= 2) return parts;
+  return null;
+}
+
+async function handleCompoundMultiTask(farmerId, parts, cleanQuery, farmerUser, detectedLang, inputMode, options) {
+  const isEn = detectedLang === 'en';
+  const planSteps = [];
+  const actionDrafts = [];
+  const readReplies = [];
+  let stepNum = 1;
+
+  for (const clause of parts) {
+    if (isFarmTaskCreationCommand(clause)) {
+      const td = buildFarmTaskDraft(clause, farmerId, detectedLang, options.clientDate || null);
+      actionDrafts.push({
+        operation: 'task_create',
+        kind: 'task_draft',
+        clientTxId: td.clientTxId,
+        extracted: td.extracted,
+        labelMr: `काम: ${td.extracted.title}`,
+        labelEn: `Task: ${td.extracted.title}`,
+      });
+      planSteps.push({
+        stepNumber: stepNum++,
+        toolName: 'create_farm_task',
+        titleMr: `काम मसुदा तयार: ${td.extracted.title}`,
+        titleEn: `Prepare task draft: ${td.extracted.title}`,
+        status: td.extracted.requiresClarification ? 'warning' : 'done',
+      });
+    } else if (isActionCommand(clause)) {
+      const exRes = await extractVoiceTransaction({
+        transcript: clause,
+        farmerId,
+        lang: detectedLang,
+        referenceDate: options.clientDate || null,
+      });
+      const ex = exRes.extracted;
+      const clientTxId = `multi_${farmerId}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      const okDraft = !ex.requiresClarification && ex.transactionType !== 'unknown';
+      const label = ex.transactionType === 'expense'
+        ? `खर्च ₹${Number(ex.amount || 0).toLocaleString('en-IN')} (${ex.category || 'other'})`
+        : ex.transactionType === 'attendance'
+          ? `हजेरी: ${ex.workerName || 'कामगार?'} (${ex.attendanceStatus || 'present'})`
+          : ex.transactionType === 'sale'
+            ? `विक्री: ${ex.cropName || ''} ₹${Number(ex.amount || 0).toLocaleString('en-IN')}`
+            : `मजुरी: ${ex.workerName || ''} ₹${Number(ex.amount || 0).toLocaleString('en-IN')}`;
+
+      actionDrafts.push({
+        operation: `${ex.transactionType}_create`,
+        kind: okDraft ? 'action_draft' : 'clarification',
+        clientTxId,
+        extracted: ex,
+        labelMr: label,
+        labelEn: `${ex.transactionType}: ${label}`,
+      });
+      planSteps.push({
+        stepNumber: stepNum++,
+        toolName: `prepare_${ex.transactionType}`,
+        titleMr: okDraft ? `तयार: ${label}` : `तपशील अपूर्ण: ${clause}`,
+        titleEn: okDraft ? `Draft ready: ${ex.transactionType}` : `Needs clarification: ${clause}`,
+        status: okDraft ? 'done' : 'warning',
+      });
+    } else {
+      try {
+        const rd = await fallbackRuleBasedQuery(farmerId, clause, farmerUser, options.weatherContext || null, {
+          lang: detectedLang,
+          clientDate: options.clientDate,
+        });
+        readReplies.push({ clause, reply: rd.reply, speechText: rd.speechText, intent: rd.intent });
+        planSteps.push({
+          stepNumber: stepNum++,
+          toolName: rd.intent || 'query_tool',
+          titleMr: `माहिती तपासली: ${clause.slice(0, 42)}`,
+          titleEn: `Retrieved: ${clause.slice(0, 42)}`,
+          status: 'done',
+        });
+      } catch (err) {
+        planSteps.push({
+          stepNumber: stepNum++,
+          toolName: 'query_tool',
+          titleMr: `त्रूटी: ${clause}`,
+          titleEn: `Failed: ${clause}`,
+          status: 'warning',
+        });
+      }
+    }
+  }
+
+  let reply = isEn
+    ? `🤖 **Multi-Step Execution Plan (${planSteps.length} tasks):**\n\n`
+    : `🤖 **बहु-टप्पे कार्य योजना (${planSteps.length} कामे):**\n\n`;
+
+  if (readReplies.length > 0) {
+    readReplies.forEach((r) => {
+      reply += `${r.reply}\n\n`;
+    });
+  }
+
+  const readyDrafts = actionDrafts.filter((d) => !d.extracted?.requiresClarification);
+  const unclearDrafts = actionDrafts.filter((d) => d.extracted?.requiresClarification);
+
+  if (readyDrafts.length > 0) {
+    reply += isEn
+      ? `📝 **${readyDrafts.length} Pending Write Operation(s) Ready for Confirmation:**\n`
+      : `📝 **जतन करण्यासाठी ${readyDrafts.length} नोंदी तयार आहेत (पुष्टी आवश्यक):**\n`;
+    readyDrafts.forEach((d, idx) => {
+      reply += `${idx + 1}. ${isEn ? d.labelEn : d.labelMr}\n`;
+    });
+    reply += isEn
+      ? `\nClick **Confirm & Save** on the cards below (or reply **"Yes"** to confirm all ready entries).`
+      : `\nखालील कार्डवरून किंवा **"हो"** असे उत्तर देऊन पुष्टी करा.`;
+  }
+  if (unclearDrafts.length > 0) {
+    reply += isEn
+      ? `\n⚠️ **Incomplete details:** Please review/edit the highlighted card(s) before saving.`
+      : `\n⚠️ **अपूर्ण माहिती:** कृपया पिवळ्या कार्डमधील तपशील पूर्ण करून जतन करा.`;
+  }
+
+  const speechText = isEn
+    ? `Prepared ${actionDrafts.length} action drafts and checked ${readReplies.length} queries. Please confirm to save.`
+    : `${readReplies.length} माहिती तपासल्या आणि ${actionDrafts.length} नोंदींचे मसुदे तयार केले आहेत. कृपया जतन करण्यासाठी पुष्टी करा.`;
+
+  return {
+    kind: actionDrafts.length > 0 ? 'multi_action_draft' : 'multi_step_report',
+    intent: 'multi_step_task',
+    classifiedIntent: 'MULTI_STEP_TASK',
+    lang: detectedLang,
+    inputMode,
+    mode: 'universal_multi_step_orchestrator',
+    provider: 'Shetisathi AI Level-3 Planner',
+    model: 'deterministic-planner',
+    reply,
+    speechText,
+    planSteps,
+    actionDrafts,
+    pendingActionToStore: readyDrafts.length > 0
+      ? {
+          type: 'multi_write',
+          operations: readyDrafts.map((d) => ({
+            operation: d.operation,
+            payload: { ...d.extracted, clientTxId: d.clientTxId },
+            label: isEn ? d.labelEn : d.labelMr,
+          })),
+        }
+      : null,
+    contextMeta: { topic: 'multi_step', period: 'this_month' },
+    quickReplies: isEn
+      ? ['Yes, confirm all', 'Cancel', 'Daily Farm Report']
+      : ['हो', 'रद्द करा', '📋 माझा आजचा शेती Report सांग'],
+  };
+}
+
+/**
+ * UNIFIED SMART FARM AI ORCHESTRATOR – शेतीसाथी AI (Universal Intent & Task Agent)
+ */
 async function processAssistantQuery(farmerId, query, farmerUser, options = {}) {
   const cleanQuery = String(query || '').trim();
   const detectedLang = detectLanguageFromText(cleanQuery, options.lang === 'en' ? 'en' : 'mr');
   const inputMode = options.inputMode === 'voice' ? 'voice' : 'text';
   const forceAction = options.forceAction === true;
   const previousContext = derivePreviousContext(options);
+  const pendingAction = options.pendingAction || null;
+  const isEn = detectedLang === 'en';
 
-  // 0. Prompt-Injection / Cross-Tenant Security Guard
+  // A. Explicit Conversational Confirmation / Cancellation for Pending Draft ("हो" / "confirm" / "नाही")
+  if (!forceAction && pendingAction && isExplicitConfirmPhrase(cleanQuery)) {
+    const ops = pendingAction.type === 'multi_write'
+      ? (pendingAction.operations || [])
+      : [pendingAction];
+
+    const execResults = [];
+    for (const op of ops) {
+      const res = await executeConfirmedOperation(farmerId, op);
+      execResults.push({ ...res, label: op.label || res.entityType });
+    }
+
+    const succeeded = execResults.filter((r) => r.success && r.verified);
+    const failedOps = execResults.filter((r) => !r.success || !r.verified);
+    let reply = '';
+    if (succeeded.length > 0 && failedOps.length === 0) {
+      reply = isEn
+        ? `✅ **Confirmed & Verified (${succeeded.length} operation(s) saved to Farm Ledger):**\n` +
+          succeeded.map((r, i) => `${i + 1}. ${r.label || r.entityType} (Verified)`).join('\n')
+        : `✅ **पुष्टी पूर्ण व डेटाबेसमध्ये सत्यापित (${succeeded.length} नोंद यशस्वीरित्या जतन):**\n` +
+          succeeded.map((r, i) => `${i + 1}. ${r.label || r.entityType}`).join('\n');
+    } else if (succeeded.length > 0) {
+      reply = isEn
+        ? `⚠️ **Partial Execution Result:** ${succeeded.length} saved, ${failedOps.length} failed: ${failedOps.map((f) => f.error).join('; ')}`
+        : `⚠️ **अंशतः पूर्ण:** ${succeeded.length} नोंद जतन झाली, परंतु ${failedOps.length} अयशस्वी: ${failedOps.map((f) => f.error).join('; ')}`;
+    } else {
+      reply = isEn
+        ? `❌ **Operation failed:** ${failedOps.map((f) => f.error).join('; ')}`
+        : `❌ **नोंद पूर्ण करता आली नाही:** ${failedOps.map((f) => f.error).join('; ')}`;
+    }
+
+    return {
+      kind: 'answer',
+      intent: 'confirmed_execution',
+      classifiedIntent: ops.length > 1 ? 'MULTI_STEP_TASK' : 'EXPENSE_CREATE',
+      lang: detectedLang,
+      inputMode,
+      mode: 'confirmed_executor',
+      provider: 'Shetisathi Verified Executor',
+      model: 'backend-verified',
+      reply,
+      speechText: isEn ? `${succeeded.length} operations verified and saved.` : `${succeeded.length} नोंदी डेटाबेसमध्ये यशस्वीरित्या जतन व सत्यापित केल्या आहेत.`,
+      confirmedOperations: execResults,
+      clearPendingAction: true,
+      pendingActionToStore: null,
+      contextMeta: previousContext || { topic: null, period: null },
+    };
+  }
+
+  if (!forceAction && pendingAction && isExplicitCancelPhrase(cleanQuery)) {
+    return {
+      kind: 'answer',
+      intent: 'cancelled_pending',
+      classifiedIntent: 'GENERAL_FARM_ASSISTANCE',
+      lang: detectedLang,
+      inputMode,
+      mode: 'confirmation_gate',
+      provider: 'Shetisathi Confirmation Gate',
+      model: 'guard-v1',
+      reply: isEn ? '❌ Pending action cancelled. No database changes were made.' : '❌ प्रलंबित नोंद रद्द केली आहे. डेटाबेसमध्ये कोणताही बदल केलेला नाही.',
+      speechText: isEn ? 'Cancelled.' : 'नोंद रद्द केली.',
+      clearPendingAction: true,
+      pendingActionToStore: null,
+      contextMeta: previousContext || { topic: null, period: null },
+    };
+  }
+
+  // 0. Prompt-Injection / Cross-Tenant / Unsupported Guard
   if (isUnsafeOrInjectionQuery(cleanQuery)) {
-    const reply = detectedLang === 'en'
+    const reply = isEn
       ? '🔒 For your farm data security, I can only access and manage verified Farm Ledger records belonging to your own account.'
       : '🔒 सुरक्षिततेच्या दृष्टीने मी केवळ आपल्याच शेतकरी खात्यातील अधिकृत Farm Ledger नोंदी पाहू आणि हाताळू शकतो.';
     return {
       kind: 'answer',
       intent: 'security_refusal',
+      classifiedIntent: 'UNSUPPORTED_REQUEST',
       lang: detectedLang,
       inputMode,
       mode: 'security_guard',
@@ -680,29 +974,57 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
       model: 'guard-v1',
       reply,
       speechText: reply,
+      clearPendingAction: true,
       contextMeta: { topic: null, period: null },
-      quickReplies: detectedLang === 'en'
-        ? ['📋 Daily Farm Report', '💰 This month expenses']
-        : ['📋 माझा आजचा शेती Report सांग', '💰 या महिन्यात माझा खर्च किती झाला?'],
     };
+  }
+
+  if (!forceAction && isUnsupportedFeatureRequest(cleanQuery)) {
+    const reply = isEn
+      ? 'ℹ️ This action is not supported in Farm Ledger (for example direct bank money transfers, external marketplace orders, or bulk SMS sending). You can record financial entries, worker attendance/payments, weather alert settings, and farm reports here.'
+      : 'ℹ️ ही सुविधा सध्या Farm Ledger मध्ये उपलब्ध नाही (उदा. थेट बँक पैसे पाठवणे, बाहेरील ऑनलाइन ऑर्डर किंवा थेट SMS पाठवणे). आपण येथे शेती खर्च, पीक विक्री, मजुरी, हजेरी, हवामान अलर्ट सेटिंग्ज आणि रिपोर्ट करू शकता.';
+    return {
+      kind: 'unsupported',
+      intent: 'unsupported_request',
+      classifiedIntent: 'UNSUPPORTED_REQUEST',
+      lang: detectedLang,
+      inputMode,
+      mode: 'capability_guard',
+      provider: 'Shetisathi Capability Guard',
+      model: 'guard-v1',
+      reply,
+      speechText: isEn ? 'This operation is not supported.' : 'ही सुविधा सध्या उपलब्ध नाही.',
+      clearPendingAction: true,
+      contextMeta: { topic: null, period: null },
+    };
+  }
+
+  // B. Multi-Operation Compound Sentence Decomposition (e.g. "आज रामची हजेरी लाव, खतासाठी 3000 रुपये खर्च नोंदव आणि या महिन्याचा एकूण खर्च सांग")
+  if (!forceAction) {
+    const compoundParts = splitCompoundClauses(cleanQuery);
+    if (compoundParts) {
+      return await handleCompoundMultiTask(farmerId, compoundParts, cleanQuery, farmerUser, detectedLang, inputMode, options);
+    }
   }
 
   // 1. Explicit Delete Confirmation Gate (NEVER auto-deletes)
   if (!forceAction && isDeleteCommand(cleanQuery)) {
     const qLower = cleanQuery.toLowerCase();
     let entityType = 'expense';
-    if (/(विक्री|sale)/i.test(qLower)) entityType = 'sale';
+    let classifiedIntent = 'EXPENSE_DELETE';
+    if (/(विक्री|sale)/i.test(qLower)) { entityType = 'sale'; classifiedIntent = 'EXPENSE_DELETE'; }
     else if (/(काम|टास्क|आठवण|रिमाइंडर|task|reminder)/i.test(qLower)) entityType = 'task';
     else if (/(पेमेंट|मजुरी|देयक|payment)/i.test(qLower)) entityType = 'payment';
 
     const candidates = await findLatestRecordForDeletePreview(farmerId, { entityType, limit: 3 });
     if (!candidates.length) {
-      const noRec = detectedLang === 'en'
+      const noRec = isEn
         ? `ℹ️ No recent **${entityType}** record was found in your Farm Ledger to delete.`
         : `ℹ️ हटवण्यासाठी आपल्या खात्यात कोणतीही अलीकडील नोंद आढळली नाही.`;
       return {
         kind: 'answer',
         intent: 'delete_none_found',
+        classifiedIntent,
         lang: detectedLang,
         inputMode,
         mode: 'delete_guard',
@@ -710,28 +1032,178 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
         model: 'guard-v1',
         reply: noRec,
         speechText: noRec,
+        clearPendingAction: true,
         contextMeta: { topic: null, period: null },
       };
     }
 
     const top = candidates[0];
     const amtText = top.amount > 0 ? ` (₹${Math.round(top.amount).toLocaleString('en-IN')})` : '';
-    const reply = detectedLang === 'en'
-      ? `⚠️ **Confirm Permanent Deletion:**\nAre you sure you want to delete **${top.label}**${amtText}? This cannot be undone without re-entering the record.`
-      : `⚠️ **नोंद हटवण्याची अंतिम पुष्टी:**\nतुम्हाला खरोखर **${top.label}**${amtText} ही नोंद कायमची हटवायची आहे का? कृपया खालील **हटवण्यास पुष्टी करा** बटण दाबा.`;
+    const reply = isEn
+      ? `⚠️ **Confirm Permanent Deletion:**\nAre you sure you want to delete **${top.label}**${amtText}? Click **Confirm Delete** or reply **"Yes"**.`
+      : `⚠️ **नोंद हटवण्याची अंतिम पुष्टी:**\nतुम्हाला खरोखर **${top.label}**${amtText} ही नोंद कायमची हटवायची आहे का? कृपया खालील **हटवण्यास पुष्टी करा** बटण दाबा किंवा **"हो"** असे टाइप करा.`;
     return {
       kind: 'delete_confirm',
       intent: 'delete_confirmation_required',
+      classifiedIntent,
       lang: detectedLang,
       inputMode,
       mode: 'delete_guard',
       provider: 'Shetisathi Confirmation Gate',
       model: 'guard-v1',
       reply,
-      speechText: detectedLang === 'en' ? `Confirm before deleting ${top.label}.` : `${top.label} ही नोंद हटवण्यापूर्वी कृपया पुष्टी करा.`,
+      speechText: isEn ? `Confirm before deleting ${top.label}.` : `${top.label} ही नोंद हटवण्यापूर्वी कृपया पुष्टी करा.`,
       deleteDraft: { ...top, amountFormatted: amtText },
       deleteCandidates: candidates,
+      pendingActionToStore: {
+        type: 'single_op',
+        operation: `${entityType}_delete`,
+        payload: { targetId: top.targetId },
+        label: `${top.label}${amtText}`,
+      },
       contextMeta: { topic: 'delete_guard', period: null },
+    };
+  }
+
+  // 1.5 Weather Alert Settings Update (with Confirmation Preview)
+  if (!forceAction && isWeatherSettingsCommand(cleanQuery)) {
+    const updates = extractWeatherSettingsUpdate(cleanQuery);
+    const currentPref = await getWeatherPreferences(farmerId);
+    if (Object.keys(updates).length === 0) {
+      return {
+        kind: 'clarification',
+        intent: 'weather_alert_settings_clarify',
+        classifiedIntent: 'WEATHER_ALERT_SETTINGS',
+        lang: detectedLang,
+        inputMode,
+        mode: 'weather_settings_extractor',
+        provider: 'Shetisathi AI Planner',
+        model: 'deterministic-mr',
+        reply: isEn
+          ? '🔔 Please specify which weather alert threshold or channel to update (e.g. "Set rain alert to 70%" or "Turn off wind alert").'
+          : '🔔 कृपया कोणती हवामान अलर्ट सेटिंग बदलायची ते सांगा (उदा. "पावसाचा अलर्ट 70 टक्के वर सेट कर" किंवा "वाऱ्याचा अलर्ट बंद कर").',
+        speechText: isEn ? 'Specify which weather alert setting to change.' : 'कोणती हवामान अलर्ट सेटिंग बदलायची ते सांगा.',
+        clearPendingAction: true,
+        contextMeta: { topic: 'weather_alert_settings', period: null },
+      };
+    }
+
+    const clientTxId = `wpref_${farmerId}_${Date.now()}`;
+    const reply = isEn
+      ? `🔔 **Weather Alert Setting Update Draft Ready:** Please review the current vs proposed alert settings below and click **Confirm Update** (or reply **"Yes"**).`
+      : `🔔 **हवामान अलर्ट सेटिंग बदल मसुदा तयार आहे:** कृपया खाली जुने आणि नवीन बदल तपासून **पुष्टी करा** वर क्लिक करा किंवा **"हो"** लिहा.`;
+    return {
+      kind: 'update_confirm',
+      intent: 'weather_alert_settings_update',
+      classifiedIntent: 'WEATHER_ALERT_SETTINGS',
+      lang: detectedLang,
+      inputMode,
+      mode: 'weather_settings_extractor',
+      provider: 'Shetisathi AI Planner',
+      model: 'deterministic-mr',
+      reply,
+      speechText: isEn ? 'Weather alert update draft is ready. Confirm?' : 'हवामान अलर्ट सेटिंग बदलाचा मसुदा तयार आहे. पुष्टी करू का?',
+      updateDraft: {
+        entityType: 'weather_preferences',
+        operation: 'weather_alert_settings_update',
+        targetId: 'self',
+        clientTxId,
+        current: {
+          farmPreset: currentPref.farmPreset,
+          rainAlert: currentPref.farmThresholds?.rainAlert,
+          rainProbThreshold: currentPref.farmThresholds?.rainProbThreshold,
+          windAlert: currentPref.farmThresholds?.windAlert,
+          windThresholdKmh: currentPref.farmThresholds?.windThresholdKmh,
+          smsNotifications: currentPref.smsNotifications,
+          emailNotifications: currentPref.emailNotifications,
+        },
+        updates,
+      },
+      pendingActionToStore: {
+        type: 'single_op',
+        operation: 'weather_alert_settings_update',
+        payload: { updates },
+        label: 'Weather Alert Preferences',
+      },
+      contextMeta: { topic: 'weather_alert_settings', period: null },
+    };
+  }
+
+  // 1.6 Record Update Command (EXPENSE_UPDATE / SALES_UPDATE / ATTENDANCE_UPDATE with Confirmation)
+  if (!forceAction && isUpdateCommand(cleanQuery)) {
+    const [workers, crops] = await Promise.all([
+      getConnectedFarmerWorkers(farmerId),
+      getRegisteredCrops(farmerId).then((r) => (r.crops || []).map((c) => c.cropName)),
+    ]);
+    const spec = extractUpdateCommandSpec(cleanQuery, workers, crops);
+    const classifiedIntent = spec.entityType === 'sale' ? 'SALES_UPDATE' : spec.entityType === 'attendance' ? 'ATTENDANCE_UPDATE' : 'EXPENSE_UPDATE';
+
+    if (spec.missing && spec.missing.length > 0) {
+      return {
+        kind: 'clarification',
+        intent: `${spec.entityType}_update_clarify`,
+        classifiedIntent,
+        lang: detectedLang,
+        inputMode,
+        mode: 'update_extractor',
+        provider: 'Shetisathi AI Planner',
+        model: 'deterministic-mr',
+        reply: isEn
+          ? `✏️ Please specify exact update value (or worker name) for this ${spec.entityType} update.`
+          : `✏️ कृपया या दुरुस्तीसाठी नेमकी नवीन रक्कम किंवा कामगार/पीक नाव स्पष्ट करा.`,
+        speechText: isEn ? 'Please specify update details.' : 'कृपया दुरुस्तीचा तपशील स्पष्ट करा.',
+        clearPendingAction: true,
+        contextMeta: { topic: 'update_clarify', period: null },
+      };
+    }
+
+    const preview = await findRecordForUpdatePreview(farmerId, spec);
+    if (!preview) {
+      return {
+        kind: 'answer',
+        intent: `${spec.entityType}_update_not_found`,
+        classifiedIntent,
+        lang: detectedLang,
+        inputMode,
+        mode: 'update_extractor',
+        provider: 'Shetisathi AI Planner',
+        model: 'deterministic-mr',
+        reply: isEn ? `ℹ️ No matching ${spec.entityType} record found to update.` : `ℹ️ अपडेट करण्यासाठी कोणतीही जुळणारी नोंद सापडली नाही.`,
+        speechText: isEn ? 'No matching record found.' : 'जुळणारी नोंद सापडली नाही.',
+        clearPendingAction: true,
+        contextMeta: { topic: null, period: null },
+      };
+    }
+
+    const op = `${preview.entityType}_update`;
+    const reply = isEn
+      ? `✏️ **Update Confirmation Ready (${preview.entityType}):** Review existing values vs proposed changes and click **Confirm Update** (or reply **"Yes"**).`
+      : `✏️ **नोंद दुरुस्ती (Update) मसुदा तयार आहे:** कृपया खालील जुनी नोंद आणि नवीन बदल तपासून **पुष्टी करा** वर क्लिक करा किंवा **"हो"** असे टाइप करा.`;
+    return {
+      kind: 'update_confirm',
+      intent: op,
+      classifiedIntent,
+      lang: detectedLang,
+      inputMode,
+      mode: 'update_extractor',
+      provider: 'Shetisathi AI Planner',
+      model: 'deterministic-mr',
+      reply,
+      speechText: isEn ? 'Update preview ready. Please confirm.' : 'नोंद दुरुस्तीचा मसुदा तयार आहे. पुष्टी करू का?',
+      updateDraft: {
+        entityType: preview.entityType,
+        operation: op,
+        targetId: preview.targetId,
+        current: preview.current,
+        updates: spec.updates,
+      },
+      pendingActionToStore: {
+        type: 'single_op',
+        operation: op,
+        payload: { targetId: preview.targetId, updates: spec.updates },
+        label: `Update ${preview.entityType}`,
+      },
+      contextMeta: { topic: 'update', period: null },
     };
   }
 
@@ -740,12 +1212,21 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     const taskResult = buildFarmTaskDraft(cleanQuery, farmerId, detectedLang, options.clientDate || null);
     return {
       ...taskResult,
+      classifiedIntent: 'GENERAL_FARM_ASSISTANCE',
       inputMode,
       mode: 'task_draft_extractor',
       provider: 'Shetisathi AI Planner',
       model: 'deterministic-mr',
+      pendingActionToStore: !taskResult.extracted.requiresClarification
+        ? {
+            type: 'single_op',
+            operation: 'task_create',
+            payload: { ...taskResult.extracted, clientTxId: taskResult.clientTxId },
+            label: taskResult.extracted.title,
+          }
+        : null,
       contextMeta: { topic: 'farm_tasks', period: null, cropName: taskResult.extracted.cropName || null },
-      quickReplies: detectedLang === 'en'
+      quickReplies: isEn
         ? ['📌 Show pending farm tasks', '📋 Daily Farm Report']
         : ['📌 माझी प्रलंबित कामे दाखवा', '📋 माझा आजचा शेती Report सांग'],
     };
@@ -763,38 +1244,68 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     const clientTxId = `voice_${farmerId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     const formatted = formatActionDraftReply(extraction.extracted, detectedLang);
     const kind = extraction.extracted.requiresClarification ? 'clarification' : 'action_draft';
+    const txType = extraction.extracted.transactionType;
+    const intentMap = { expense: 'EXPENSE_CREATE', sale: 'SALES_CREATE', attendance: 'ATTENDANCE_CREATE', payment: 'WORKER_PAYMENT' };
+    const classifiedIntent = intentMap[txType] || 'GENERAL_FARM_ASSISTANCE';
+
+    // Check possible duplicate expenses if valid expense draft
+    let duplicateWarning = null;
+    if (txType === 'expense' && !extraction.extracted.requiresClarification && extraction.extracted.amount > 0) {
+      try {
+        const expCheck = await executeTool('detect_duplicate_records', { days: 7 }, farmerId);
+        if (expCheck?.duplicateExpensesCount > 0) {
+          duplicateWarning = isEn
+            ? 'Note: Similar recent expenses exist. Check duplicates if unsure.'
+            : 'टीप: अलीकडे अशाच प्रकारच्या खर्चाच्या नोंदी आढळल्या आहेत.';
+        }
+      } catch (e) {}
+    }
+
+    const opName = txType === 'sale' ? 'sale_create' : txType === 'payment' ? 'payment_create' : txType === 'attendance' ? 'attendance_create' : 'expense_create';
 
     return {
       kind,
-      intent: `action_${extraction.extracted.transactionType}`,
+      intent: `action_${txType}`,
+      classifiedIntent,
       lang: detectedLang,
       inputMode,
       mode: 'unified_action_extractor',
       provider: extraction.aiMeta?.provider || 'Shetisathi AI Engine',
       model: extraction.aiMeta?.model || 'deterministic-mr',
-      reply: formatted.reply,
+      reply: duplicateWarning ? `${formatted.reply}\n\n⚠️ ${duplicateWarning}` : formatted.reply,
       speechText: formatted.speechText,
       extracted: extraction.extracted,
       clientTxId,
       aiMeta: extraction.aiMeta,
+      pendingActionToStore: !extraction.extracted.requiresClarification && txType !== 'unknown'
+        ? {
+            type: 'single_op',
+            operation: opName,
+            payload: { ...extraction.extracted, clientTxId, ...(extraction.extracted.existingAttendance && extraction.extracted.existingAttendance.status !== extraction.extracted.attendanceStatus ? { resolveConflict: 'overwrite' } : {}) },
+            label: `${txType} ₹${Number(extraction.extracted.amount || 0).toLocaleString('en-IN')}`,
+          }
+        : null,
       contextMeta: { topic: 'action', period: null, cropName: extraction.extracted.cropName || null, category: extraction.extracted.category || null },
-      quickReplies: detectedLang === 'en'
-        ? ['📋 Daily Farm Report', '💰 This month expenses', '👷 Pending worker dues']
-        : ['📋 माझा आजचा शेती Report सांग', '💰 या महिन्यात माझा खर्च किती झाला?', '👷 मजुरांची बाकी मजुरी'],
+      quickReplies: isEn
+        ? ['Yes', 'Cancel', '📋 Daily Farm Report']
+        : ['हो', 'रद्द करा', '📋 माझा आजचा शेती Report सांग'],
     };
   }
 
   // 4. Multi-Step Planner / Report Generation Workflows (with verified PDF & Excel downloads)
   if (shouldRunMultiStepPlanner(cleanQuery, previousContext)) {
-    return await runMultiStepAgentPlan(farmerId, cleanQuery, farmerUser, {
+    const msRes = await runMultiStepAgentPlan(farmerId, cleanQuery, farmerUser, {
       ...options,
       lang: detectedLang,
       inputMode,
       previousContext,
     });
+    msRes.classifiedIntent = 'REPORT_GENERATION';
+    msRes.clearPendingAction = true;
+    return msRes;
   }
 
-  // 5. Query / Follow-Up / Advisory Flow
+  // 5. Query / Analysis / Comparison / Duplicate Detection / Follow-Up / Advisory Flow
   const geminiApiKey = getEnvVar('GEMINI_API_KEY');
   const openaiApiKey = getEnvVar('OPENAI_API_KEY');
 
@@ -808,23 +1319,39 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     }
   }
 
-  // Run rule-based engine first as authoritative ground-truth & fast path for follow-up period shifts / DB queries
   const ruleResult = await fallbackRuleBasedQuery(farmerId, cleanQuery, farmerUser, weatherContext, {
     ...options,
     lang: detectedLang,
     previousContext,
   });
 
-  // For explicit follow-up period switches ("आता मागील आठवड्याचा पण सांग") or explicit full/daily reports, deterministic DB result avoids LLM hallucinating date ranges
-  const isDeterministicFollowUpOrReport =
-    ruleResult.intent === 'full_report' ||
-    ruleResult.intent === 'farm_tasks' ||
+  const classifiedIntent = mapInternalToUniversalIntent(ruleResult.intent);
+
+  const isDeterministicRoute = [
+    'full_report',
+    'farm_tasks',
+    'duplicate_detection',
+    'farm_analysis',
+    'budget_planning',
+    'data_comparison',
+    'weather_alert_settings_read',
+    'crop_advisory',
+    'farmer_profile',
+    'worker_directory',
+    'crop_expense',
+    'income_sales',
+    'worker_wages',
+    'crop_360_ledger',
+    'crop_info',
+    'budget_summary',
+    'daily_summary',
+  ].includes(ruleResult.intent) ||
     (ruleResult.contextMeta?.period && /(last_week|this_week|yesterday|last_month)/.test(ruleResult.contextMeta.period) && /(पण\s*सांग|आता\s*मागील|मागच्या\s*आठवड|रिपोर्ट)/i.test(cleanQuery));
 
   let llmResponse = null;
   let failureReason = null;
 
-  if (!isDeterministicFollowUpOrReport && geminiApiKey && geminiApiKey.length > 5 && !options.disableLlm) {
+  if (!isDeterministicRoute && geminiApiKey && geminiApiKey.length > 5 && !options.disableLlm) {
     try {
       llmResponse = await callGeminiWithTools(geminiApiKey, cleanQuery, farmerId, farmerUser, {
         ...options,
@@ -834,11 +1361,11 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
       });
     } catch (err) {
       console.warn('[LLM Assistant] Gemini fallback triggered:', err.message);
-      failureReason = `Gemini unavailable — answered reliably from Farm Ledger database.`;
+      failureReason = 'Gemini unavailable — answered reliably from Farm Ledger database.';
     }
   }
 
-  if (!isDeterministicFollowUpOrReport && !llmResponse && openaiApiKey && openaiApiKey.length > 5 && !options.disableLlm) {
+  if (!isDeterministicRoute && !llmResponse && openaiApiKey && openaiApiKey.length > 5 && !options.disableLlm) {
     try {
       llmResponse = await callOpenAIWithTools(openaiApiKey, cleanQuery, farmerId, farmerUser, {
         ...options,
@@ -848,24 +1375,28 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
       });
     } catch (err) {
       console.warn('[LLM Assistant] OpenAI fallback triggered:', err.message);
-      failureReason = `AI provider unavailable — answered reliably from Farm Ledger database.`;
+      failureReason = 'AI provider unavailable — answered reliably from Farm Ledger database.';
     }
   }
 
   if (!llmResponse || !llmResponse.reply) {
     const isDaily = ruleResult.intent === 'daily_summary';
     const isFullReport = ruleResult.intent === 'full_report';
+    const isDup = ruleResult.intent === 'duplicate_detection';
+    const isAnalysis = ['farm_analysis', 'budget_planning', 'data_comparison'].includes(ruleResult.intent);
     return {
-      kind: isFullReport ? 'multi_step_report' : isDaily ? 'daily_summary' : 'answer',
+      kind: isFullReport ? 'multi_step_report' : isDaily ? 'daily_summary' : isDup ? 'duplicate_check' : isAnalysis ? 'analysis' : 'answer',
       reply: ruleResult.reply,
       speechText: ruleResult.speechText || extractConciseSpeech(ruleResult.reply, detectedLang),
       intent: ruleResult.intent,
+      classifiedIntent,
       lang: detectedLang,
       inputMode,
       mode: 'rule_based_fallback',
       provider: 'Shetisathi Farm Ledger Engine',
       model: 'deterministic-mr',
       notice: failureReason || undefined,
+      clearPendingAction: true,
       contextMeta: ruleResult.contextMeta,
       quickReplies: ruleResult.quickReplies,
       reportDownloads: ruleResult.reportDownloads || [],
@@ -882,11 +1413,13 @@ async function processAssistantQuery(farmerId, query, farmerUser, options = {}) 
     reply: llmResponse.reply,
     speechText: conciseSpeech || ruleResult.speechText,
     intent: isDaily ? 'daily_summary' : ruleResult.intent || 'llm_tool_assisted',
+    classifiedIntent,
     lang: detectedLang,
     inputMode,
     mode: 'llm_tool_calling',
     provider: llmResponse.provider,
     model: llmResponse.modelUsed,
+    clearPendingAction: true,
     contextMeta: ruleResult.contextMeta,
     quickReplies: ruleResult.quickReplies,
     reportDownloads: ruleResult.reportDownloads || [],

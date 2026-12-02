@@ -31,7 +31,21 @@ const assistantMessageSchema = new mongoose.Schema(
     },
     kind: {
       type: String,
-      enum: ['answer', 'action_draft', 'daily_summary', 'clarification', 'multi_step_report', 'delete_confirm', 'task_draft', 'error'],
+      enum: [
+        'answer',
+        'action_draft',
+        'daily_summary',
+        'clarification',
+        'multi_step_report',
+        'delete_confirm',
+        'update_confirm',
+        'multi_action_draft',
+        'task_draft',
+        'duplicate_check',
+        'analysis',
+        'unsupported',
+        'error',
+      ],
       default: 'answer',
     },
     intent: {
@@ -81,6 +95,10 @@ const assistantConversationSchema = new mongoose.Schema(
       cropName: { type: String, default: null },
       category: { type: String, default: null },
       workerName: { type: String, default: null },
+    },
+    pendingAction: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
     },
     expiresAt: {
       type: Date,

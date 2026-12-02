@@ -8,6 +8,7 @@ const path = require('path');
 const Crop = require('../models/Crop');
 const User = require('../models/User');
 const WorkerConnection = require('../models/WorkerConnection');
+const Attendance = require('../models/Attendance');
 const { syncLegacyConnections } = require('./connectionHelper');
 
 const VALID_EXPENSE_CATEGORIES = new Set([
@@ -17,6 +18,7 @@ const VALID_EXPENSE_CATEGORIES = new Set([
   'irrigation',
   'fuel',
   'machinery',
+  'labor_misc',
   'transport',
   'other',
 ]);
@@ -178,7 +180,7 @@ function parseNumericOccurrences(text) {
   // Handle "दीड हजार", "अडीच हजार", "5 हजार", "20 हजार", "1.5 लाख", "500 रुपये"
   const numWordKeys = Object.keys(MARATHI_WORD_NUMBERS).join('|');
   const pattern = new RegExp(
-    `(\\d+(?:[.,]\\d+)*|\\b(?:${numWordKeys})\\b)(?:\\s*(हजार|लाख|शंभर|शे|thousand|lakh|lac|hundred|k))?`,
+    `(\\d+(?:[.,]\\d+)*|\\b(?:${numWordKeys})\\b)(?:\\s*(हजार|लाख|शंभर|शे|thousand|lakh|lac|hundred|k)(?![a-z\\u0900-\\u097F]))?`,
     'gi'
   );
 
@@ -321,18 +323,20 @@ function resolveWorkerFromList(spokenName, fullTranscript, workers) {
     if (!cleanProbeRaw && !cleanProbeLatin) return [];
 
     // 1. Exact full-name match
-    const exact = workers.filter(
-      (w) =>
-        w.name.toLowerCase().trim() === cleanProbeRaw ||
-        (cleanProbeLatin && w.latinName === cleanProbeLatin)
-    );
+    const exact = workers.filter((w) => {
+      const wLatin = w.latinName || transliterateDevanagari(w.name || '');
+      return (
+        (w.name || '').toLowerCase().trim() === cleanProbeRaw ||
+        (cleanProbeLatin && wLatin === cleanProbeLatin)
+      );
+    });
     if (exact.length > 0) return exact;
 
     // 2. First-name or word-boundary match (for probes >= 3 latin chars or >= 2 devanagari chars)
     if (cleanProbeRaw.length < 2 && cleanProbeLatin.length < 3) return [];
     const wordMatches = workers.filter((w) => {
-      const nameParts = w.name.toLowerCase().trim().split(/\s+/);
-      const latinParts = w.latinName.split(/\s+/);
+      const nameParts = (w.name || '').toLowerCase().trim().split(/\s+/);
+      const latinParts = (w.latinName || transliterateDevanagari(w.name || '')).split(/\s+/);
       const directMatch = nameParts.some((p) => p === cleanProbeRaw || (cleanProbeRaw.length >= 3 && p.startsWith(cleanProbeRaw)));
       const latinMatch =
         cleanProbeLatin.length >= 3 &&
@@ -381,11 +385,13 @@ function deterministicParseVoice(transcript, context, referenceDate) {
   const nums = parseNumericOccurrences(raw);
 
   const isAttendance = /(हजेरी|आला|आली|गैरहजर|अर्धा\s*दिवस|अर्धी\s*हजेरी|ओव्हरटाईम|attendance|present|absent|half\s*day|overtime)/i.test(norm);
+  const explicitWorkerMatch = resolveWorkerFromList(null, raw, context.workers);
+  const hasExplicitWorker = explicitWorkerMatch.status === 'matched' || /([^\s,।.!?]+)(?:ला|ना)\b/u.test(raw);
   const isPayment = /(मजुरी\s*दिल|पगार\s*दिल|पैसे\s*दिल|मजुरी\s*देयक|पेमेंट|उचल\s*दिल|salary|paid\s*wage|wage\s*payout)/i.test(norm) ||
-    (/(मजुरी|पगार|payment|wage)/i.test(norm) && !isAttendance && nums.some((n) => n.isCurrency || n.value >= 50));
+    (/(मजुरी|पगार|payment|wage)/i.test(norm) && !isAttendance && hasExplicitWorker && !/(मजुरीसाठी.*नोंदव|मजुरी\s*खर्च)/i.test(norm) && nums.some((n) => n.isCurrency || n.value >= 50));
   const isSale = /(विकले|विकली|विकला|विक्री|मंडी|बाजार|sold|sale|revenue|mandi)/i.test(norm);
   const isExpense = !isSale && !isPayment && !isAttendance &&
-    /(खर्च|घेतले|घेतली|घेतला|आणले|भरले|खरेदी|खत|युरिया|डीएपी|बियाणे|औषध|फवारणी|इंधन|डिझेल|पेट्रोल|सिंचन|ट्रॅक्टर|यंत्र|वाहतूक|भाडे|expense|fertilizer|seed|pesticide|diesel|fuel|irrigation|machinery|bought|purchased)/i.test(norm);
+    (/(खर्च|घेतले|घेतली|घेतला|आणले|भरले|खरेदी|खत|युरिया|डीएपी|बियाणे|औषध|फवारणी|इंधन|डिझेल|पेट्रोल|सिंचन|ट्रॅक्टर|यंत्र|वाहतूक|भाडे|मजुरीसाठी|मजुरी\s*खर्च|expense|fertilizer|seed|pesticide|diesel|fuel|irrigation|machinery|bought|purchased|labor\s*cost)/i.test(norm) || (/(नोंदव|जोड|add\s+)/i.test(norm) && nums.some((n) => n.isCurrency || n.value >= 50)));
 
   let transactionType = 'unknown';
   if (isSale) transactionType = 'sale';
@@ -415,10 +421,10 @@ function deterministicParseVoice(transcript, context, referenceDate) {
     const chosenAmt = currencyNums.length > 0 ? currencyNums[0].value : (nums[0]?.value ?? null);
     result.amount = chosenAmt && chosenAmt > 0 ? chosenAmt : null;
 
-    if (/(खत|युरिया|डीएपी|dap|npk|पालाश|सुपर|fertilizer|compost)/i.test(norm)) {
+    if (/(खत|खता|युरिया|डीएपी|dap|npk|पालाश|सुपर|fertilizer|compost)/i.test(norm)) {
       result.category = 'fertilizers';
       result.description = norm.includes('युरिया') ? 'युरिया खत खरेदी' : norm.includes('डीएपी') || norm.includes('dap') ? 'डी.ए.पी खत खरेदी' : 'खत खरेदी';
-    } else if (/(बियाणे|बी|रोप|seed)/i.test(norm)) {
+    } else if (/(बियाणे|बियाण्या|बी\b|रोप|seed)/i.test(norm)) {
       result.category = 'seeds';
       result.description = 'बियाणे खरेदी';
     } else if (/(औषध|कीटकनाशक|फवारणी|तणनाशक|बुरशीनाशक|pesticide|insecticide|spray)/i.test(norm)) {
@@ -436,6 +442,9 @@ function deterministicParseVoice(transcript, context, referenceDate) {
     } else if (/(वाहतूक|टेम्पो|गाडी|भाडे|transport|freight)/i.test(norm)) {
       result.category = 'transport';
       result.description = 'वाहतूक खर्च';
+    } else if (/(मजुरी|निंदणी|खुरपणी|तोडणी|श्रम|labor|weeding)/i.test(norm)) {
+      result.category = 'labor_misc';
+      result.description = 'शेती मजुरी / श्रम खर्च';
     } else {
       result.category = 'other';
       result.description = 'इतर शेती खर्च';
@@ -589,7 +598,7 @@ Return strict JSON matching this schema:
   "unit": "kg" | "quintal" | "ton" | "crates" | "bags" | null,
   "rate": number | null,
   "workerName": string | null,
-  "category": "fertilizers" | "seeds" | "pesticides" | "irrigation" | "fuel" | "machinery" | "transport" | "other" | null,
+  "category": "fertilizers" | "seeds" | "pesticides" | "irrigation" | "fuel" | "machinery" | "labor_misc" | "transport" | "other" | null,
   "description": string | null,
   "attendanceStatus": "present" | "half_day" | "absent" | "overtime" | null,
   "paymentMode": "cash" | "upi" | "bank_transfer" | "cheque" | null,
@@ -599,7 +608,7 @@ Return strict JSON matching this schema:
 
 Rules:
 - For "आज" use "${refIsoDate}", "काल" use previous day, "परवा" use 2 days before. If date not mentioned, use "${refIsoDate}".
-- If the farmer mentions paying wages ("मजुरी", "पगार"), ALWAYS classify as transactionType = "payment" even if the worker list is "None".
+- If the farmer names a specific worker receiving wages (e.g. "रामला मजुरी दिली"), classify as transactionType = "payment". If general labor cost with no worker name (e.g. "मजुरीसाठी 1500 रुपये नोंदव"), classify as transactionType = "expense" with category = "labor_misc".
 - For Crop Sale ("विकले"): "amount" is ALWAYS the total money received in rupees (e.g., "20 हजार रुपयांना" -> amount: 20000), and "quantity" is ALWAYS the produce weight/count (e.g., "10 क्विंटल" -> quantity: 10). Only compute rate = amount / quantity if both amount and quantity are explicitly stated.
 - For worker names, extract ONLY the exact name spoken in the sentence (do NOT invent or complete a surname from the registered workers list if the farmer only said a first name).
 - If the sentence is unclear or not one of the 4 farm actions, set transactionType = "unknown".
@@ -691,7 +700,8 @@ async function extractVoiceTransaction({ transcript, farmerId, lang = 'mr', refe
   if (
     ruleDraft.transactionType !== 'unknown' &&
     (transactionType === 'unknown' ||
-      (['payment', 'attendance', 'sale'].includes(ruleDraft.transactionType) && transactionType === 'expense'))
+      (['payment', 'attendance', 'sale'].includes(ruleDraft.transactionType) && transactionType === 'expense') ||
+      (ruleDraft.transactionType === 'expense' && ruleDraft.category === 'labor_misc' && transactionType === 'payment'))
   ) {
     transactionType = ruleDraft.transactionType;
   }
@@ -841,6 +851,29 @@ async function extractVoiceTransaction({ transcript, farmerId, lang = 'mr', refe
     }
   }
 
+  let existingAttendance = null;
+  if (transactionType === 'attendance' && workerId && transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(transactionDate)) {
+    try {
+      const existingAtt = await Attendance.findOne({
+        farmer: farmerId,
+        worker: workerId,
+        date: {
+          $gte: new Date(`${transactionDate}T00:00:00.000+05:30`),
+          $lte: new Date(`${transactionDate}T23:59:59.999+05:30`),
+        },
+      }).lean();
+      if (existingAtt) {
+        existingAttendance = {
+          id: existingAtt._id.toString(),
+          status: existingAtt.status,
+          dailyWage: existingAtt.dailyWage,
+          hoursWorked: existingAtt.hoursWorked,
+          date: transactionDate,
+        };
+      }
+    } catch (e) {}
+  }
+
   const requiresClarification = missingFields.length > 0;
   let confidence = Number(aiParsed?.confidence);
   if (!Number.isFinite(confidence) || confidence <= 0 || confidence > 1) {
@@ -869,6 +902,7 @@ async function extractVoiceTransaction({ transcript, farmerId, lang = 'mr', refe
       confidence,
       clarificationMessageMr,
       clarificationMessageEn,
+      existingAttendance,
       workerCandidates,
       availableWorkers: context.workers.map((w) => ({
         workerId: w.workerId,
@@ -919,9 +953,9 @@ function isActionCommand(transcript) {
   const nums = parseNumericOccurrences(raw);
   const hasAnyNumber = nums.length > 0;
 
-  // Attendance write command: "रमेशची हजेरी लावा", "mark Ramesh present", "सुनील आज गैरहजर आहे"
+  // Attendance write command: "रमेशची हजेरी लावा", "mark Ramesh present", "सुनील आज गैरहजर आहे", "काल प्रणव गैरहजर होता त्याची नोंद करा"
   if (
-    /(हजेरी\s*(लावा|लाव|नोंदवा|नोंद|करा)|mark\s+.*\s*(present|absent|half\s*day|overtime)|गैरहजर\s*(लावा|आहे|नोंदवा)|अर्धा\s*दिवस\s*(लावा|नोंदवा)|ओव्हरटाईम\s*(लावा|नोंदवा))/i.test(
+    /(हजेरी\s*(लावा|लाव|नोंदवा|नोंद|करा)|mark\s+.*\s*(present|absent|half\s*day|overtime)|(?:गैरहजर|अर्धा\s*दिवस|ओव्हरटाईम|हजर)\s*(?:लावा|आहे|होता|होती|होते|नोंदवा)|(?:गैरहजर|अर्धा\s*दिवस|ओव्हरटाईम).*(?:नोंद\s*करा|नोंदवा|लावा))/i.test(
       norm
     )
   ) {
@@ -946,7 +980,7 @@ function isActionCommand(transcript) {
   // Expense write command: "आज खतावर 5 हजार रुपये खर्च झाले", "आज 5 हजार रुपयांचे खत घेतले", "spent 5000 on fertilizer"
   if (
     hasAnyNumber &&
-    /(खर्च\s*(झाले|झाला|झाली|करा|नोंदवा)|घेतले|घेतली|घेतला|आणले|आणली|भरले|भरली|खरेदी\s*(केले|केली|केला)|bought|purchased|spent\s+|add\s+expense|record\s+expense)/i.test(
+    /(खर्च\s*(झाले|झाला|झाली|करा|नोंदवा|नोंदव)|मजुरीसाठी.*(?:नोंदवा|नोंदव|करा)|(?:रुपये|₹|rs\.?).*?(?:नोंदवा|नोंदव)|घेतले|घेतली|घेतला|आणले|आणली|भरले|भरली|खरेदी\s*(केले|केली|केला)|bought|purchased|spent\s+|add\s+expense|record\s+expense)/i.test(
       norm
     )
   ) {
@@ -965,10 +999,116 @@ function isActionCommand(transcript) {
   return false;
 }
 
+
+function isUpdateCommand(transcript) {
+  const norm = normalizeDevanagariDigits(String(transcript || '')).toLowerCase();
+  return /(अपडेट\s*कर|बदलून|बदल\s*कर|दुरुस्त\s*कर|सुधार\s*कर|update\s+|change\s+|modify\s+|edit\s+|(?:अर्धा\s*दिवस|गैरहजर|ओव्हरटाईम|हजर)\s*कर|रक्कम\s*\d+\s*कर|दर\s*\d+\s*कर|प्रमाण\s*\d+\s*कर)/i.test(norm);
+}
+
+function extractUpdateCommandSpec(transcript, workers = [], crops = []) {
+  const raw = String(transcript || '').trim();
+  const norm = normalizeDevanagariDigits(raw).toLowerCase();
+  const nums = parseNumericOccurrences(raw);
+
+  if (/(हजेरी|attendance|present|absent|half\s*day|overtime|अर्धा\s*दिवस|गैरहजर)/i.test(norm)) {
+    let nextStatus = null;
+    if (/(अर्धा\s*दिवस|half\s*day)/i.test(norm)) nextStatus = 'half_day';
+    else if (/(ओव्हरटाईम|overtime)/i.test(norm)) nextStatus = 'overtime';
+    else if (/(गैरहजर|absent)/i.test(norm)) nextStatus = 'absent';
+    else if (/(हजर|present)/i.test(norm)) nextStatus = 'present';
+
+    const resolved = resolveWorkerFromList(null, raw, workers);
+    return {
+      entityType: 'attendance',
+      workerId: resolved.status === 'matched' ? (resolved.matches[0].workerId || resolved.matches[0]._id?.toString() || null) : null,
+      workerName: resolved.status === 'matched' ? resolved.matches[0].name : null,
+      updates: { status: nextStatus },
+      date: extractRelativeDate(raw),
+      missing: !nextStatus ? ['status'] : (resolved.status !== 'matched' ? ['worker'] : []),
+    };
+  }
+
+  if (/(विक्री|sale|दर|rate|price|quantity|प्रमाण)/i.test(norm)) {
+    const cropName = detectCropName(norm, crops);
+    const val = nums.length > 0 ? nums[nums.length - 1].value : null;
+    const isRate = /(दर|भाव|rate|price)/i.test(norm);
+    const isQty = /(प्रमाण|क्विंटल|किलो|qty|quantity)/i.test(norm);
+    const updates = {};
+    if (val > 0) {
+      if (isRate) updates.unitPrice = val;
+      else if (isQty) updates.quantity = val;
+      else updates.amount = val;
+    }
+    return {
+      entityType: 'sale',
+      cropName,
+      updates,
+      missing: val > 0 ? [] : ['amount'],
+    };
+  }
+
+  // Expense update
+  let category = null;
+  if (/(खत|युरिया|डीएपी|fertilizer)/i.test(norm)) category = 'fertilizers';
+  else if (/(बियाणे|seed)/i.test(norm)) category = 'seeds';
+  else if (/(औषध|कीटकनाशक|pesticide)/i.test(norm)) category = 'pesticides';
+  else if (/(डिझेल|इंधन|fuel)/i.test(norm)) category = 'fuel';
+  else if (/(मजुरी|labor)/i.test(norm)) category = 'labor_misc';
+
+  const cropName = detectCropName(norm, crops);
+  const val = nums.length > 0 ? nums[nums.length - 1].value : null;
+  return {
+    entityType: 'expense',
+    category,
+    cropName,
+    updates: val > 0 ? { amount: val } : {},
+    missing: val > 0 ? [] : ['amount'],
+  };
+}
+
+function isWeatherSettingsCommand(transcript) {
+  const norm = normalizeDevanagariDigits(String(transcript || '')).toLowerCase();
+  const hasWeatherAlertTopic = /(पावसाचा\s*अलर्ट|वाऱ्याचा\s*अलर्ट|तापमान\s*अलर्ट|हवामान\s*अलर्ट|अलर्ट\s*सेटिंग|rain\s*alert|wind\s*alert|weather\s*alert|alert\s*setting|notification|sms\s*alert|email\s*alert)/i.test(norm);
+  const hasAction = /(सेट\s*कर|बदल|बंद\s*कर|सुरू\s*कर|चालू\s*कर|ठेव|अपडेट|sensitive|normal|set|enable|disable|turn\s*off|turn\s*on|update)/i.test(norm);
+  return hasWeatherAlertTopic && hasAction;
+}
+
+function extractWeatherSettingsUpdate(transcript) {
+  const norm = normalizeDevanagariDigits(String(transcript || '')).toLowerCase();
+  const nums = parseNumericOccurrences(norm);
+  const updates = {};
+
+  if (/sensitive|संवेदनशील/i.test(norm)) updates.farmPreset = 'sensitive';
+  else if (/normal|सामान्य/i.test(norm)) updates.farmPreset = 'normal';
+
+  const turnOff = /(बंद\s*कर|disable|turn\s*off|mute)/i.test(norm);
+  const turnOn = /(सुरू\s*कर|चालू\s*कर|enable|turn\s*on)/i.test(norm);
+
+  if (/(पाऊस|पावसाचा|rain)/i.test(norm)) {
+    if (turnOff) updates.rainAlert = false;
+    if (turnOn) updates.rainAlert = true;
+    if (nums.length > 0) updates.rainProbThreshold = Math.max(10, Math.min(100, nums[0].value));
+  }
+  if (/(वारा|वाऱ्याचा|wind)/i.test(norm)) {
+    if (turnOff) updates.windAlert = false;
+    if (turnOn) updates.windAlert = true;
+    if (nums.length > 0 && !updates.rainProbThreshold) updates.windThresholdKmh = Math.max(10, Math.min(120, nums[0].value));
+  }
+  if (/sms/i.test(norm)) updates.smsNotifications = turnOff ? false : true;
+  if (/email|ईमेल/i.test(norm)) updates.emailNotifications = turnOff ? false : true;
+  if (/browser|push/i.test(norm)) updates.browserNotifications = turnOff ? false : true;
+
+  return updates;
+}
+
 module.exports = {
   extractVoiceTransaction,
   isActionCommand,
   detectLanguageFromText,
   normalizeDevanagariDigits,
   transliterateDevanagari,
+  isUpdateCommand,
+  extractUpdateCommandSpec,
+  isWeatherSettingsCommand,
+  extractWeatherSettingsUpdate,
 };

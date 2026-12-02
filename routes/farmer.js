@@ -1909,6 +1909,12 @@ router.post('/attendance', async (req, res) => {
         message: 'Worker, date, and attendance status are required',
       });
     }
+    if (!['present', 'half_day', 'absent', 'overtime'].includes(String(status))) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid attendance status "${status}". Allowed: present, half_day, absent, overtime.`,
+      });
+    }
 
     // 1. Idempotency Check: if clientTxId exists and is already stored, return existing
     if (clientTxId) {
@@ -1982,14 +1988,26 @@ router.post('/attendance', async (req, res) => {
       actualHours = 0;
     }
 
-    // Format date to normalize time
-    const attendanceDate = new Date(date);
+    // Format date consistently across IST Localhost and UTC Vercel serverless
+    const rawDateStr = String(date).trim();
+    let isoDay = null;
+    let attendanceDate;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)) {
+      isoDay = rawDateStr;
+      attendanceDate = new Date(`${isoDay}T09:00:00.000+05:30`);
+    } else {
+      attendanceDate = new Date(date);
+      if (!Number.isNaN(attendanceDate.getTime())) {
+        isoDay = new Date(attendanceDate.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+      }
+    }
+    if (!isoDay || Number.isNaN(attendanceDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid attendance date format' });
+    }
 
-    // 2. Conflict Detection: Check if attendance for this worker on this calendar day already exists
-    const startOfDay = new Date(attendanceDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(attendanceDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    // 2. Conflict Detection: Check if attendance for this worker on this IST calendar day already exists
+    const startOfDay = new Date(`${isoDay}T00:00:00.000+05:30`);
+    const endOfDay = new Date(`${isoDay}T23:59:59.999+05:30`);
 
     const existingDateRecord = await Attendance.findOne({
       farmer: req.user._id,
@@ -1998,7 +2016,7 @@ router.post('/attendance', async (req, res) => {
     });
 
     if (existingDateRecord) {
-      if (resolveConflict === 'overwrite') {
+      if (resolveConflict === 'overwrite' || resolveConflict === 'update') {
         existingDateRecord.status = status;
         existingDateRecord.hoursWorked = actualHours;
         existingDateRecord.wageRate = wageRate;
@@ -2106,6 +2124,13 @@ router.post('/attendance', async (req, res) => {
       attendance: populated,
     });
   } catch (error) {
+    console.error('[Farmer Attendance POST Error]', {
+      farmerId: req.user?._id?.toString(),
+      workerId: req.body?.workerId,
+      date: req.body?.date,
+      status: req.body?.status,
+      message: error.message,
+    });
     res.status(500).json({
       success: false,
       message: error.message || 'Error recording attendance',
@@ -4193,6 +4218,7 @@ router.put('/corrections/:id', async (req, res) => {
 const AssistantConversation = require('../models/AssistantConversation');
 const { processAssistantQuery } = require('../utils/llmAssistant');
 const { getFarmerDatabaseContext } = require('../utils/marathiAssistant');
+const { executeConfirmedOperation, TOOL_REGISTRY } = require('../utils/assistantTools');
 
 async function getOrCreateActiveConversation(farmerId) {
   let conv = await AssistantConversation.findOne({ farmer: farmerId, isActive: true }).sort({ updatedAt: -1 });
@@ -4243,6 +4269,7 @@ router.post('/assistant/query', async (req, res) => {
       clientDate,
       conversationHistory,
       previousContext: conv.lastContext || null,
+      pendingAction: conv.pendingAction || null,
       forceAction: forceAction === true,
     });
 
@@ -4279,6 +4306,13 @@ router.post('/assistant/query', async (req, res) => {
         category: result.contextMeta.category || null,
         workerName: result.contextMeta.workerName || null,
       };
+    }
+    if (result.pendingActionToStore !== undefined) {
+      conv.pendingAction = result.pendingActionToStore;
+      conv.markModified('pendingAction');
+    } else if (result.clearPendingAction) {
+      conv.pendingAction = null;
+      conv.markModified('pendingAction');
     }
     conv.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     await conv.save();
@@ -4348,6 +4382,46 @@ router.post('/assistant/new', async (req, res) => {
   }
 });
 
+// POST /api/farmer/assistant/confirm - Execute confirmed write/update/delete operation(s) strictly scoped to req.user._id
+router.post('/assistant/confirm', async (req, res) => {
+  try {
+    const farmerId = req.user._id;
+    const { operation, payload, operations } = req.body || {};
+    const ops = Array.isArray(operations) && operations.length > 0 ? operations : [{ operation, payload: payload || req.body }];
+    const results = [];
+    for (const item of ops) {
+      if (!item || !item.operation) {
+        results.push({ success: false, error: 'Missing operation type' });
+      } else {
+        const exec = await executeConfirmedOperation(farmerId, item);
+        results.push(exec);
+      }
+    }
+    const allOk = results.every((x) => x.success && x.verified);
+    await AssistantConversation.updateMany({ farmer: farmerId, isActive: true }, { $set: { pendingAction: null } });
+    logAuditEvent(req, { action: 'ASSISTANT_CONFIRMED_ACTION', status: allOk ? 'success' : 'failure', details: { count: results.length } });
+    return res.status(allOk ? 200 : 207).json({
+      success: allOk || results.some((x) => x.success),
+      results,
+      record: results[0]?.record || null,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message || 'Confirmation execution failed' });
+  }
+});
+
+// GET /api/farmer/assistant/tools - Inspect structured backend tool registry
+router.get('/assistant/tools', (req, res) => {
+  const list = Object.values(TOOL_REGISTRY).map((t) => ({
+    name: t.name,
+    intent: t.intent,
+    purpose: t.purpose,
+    category: t.category,
+    requiresConfirmation: t.requiresConfirmation,
+    farmerIsolated: t.farmerIsolated,
+  }));
+  res.json({ success: true, count: list.length, tools: list });
+});
 // GET /api/farmer/assistant/context - Retrieve fresh financial database context
 router.get('/assistant/context', async (req, res) => {
   try {

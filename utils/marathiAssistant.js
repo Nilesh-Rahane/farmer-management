@@ -16,6 +16,14 @@ const {
   getRegisteredCrops,
   getFarmTasks,
   generateFarmReportSnapshot,
+  detectDuplicateRecords,
+  analyzeFarmPerformance,
+  estimateBudgetPlan,
+  compareFarmData,
+  getWeatherPreferences,
+  getCropAdvisoryGrounded,
+  getFarmerProfile,
+  getWorkersDirectory,
 } = require('./assistantTools');
 const { detectLanguageFromText, normalizeDevanagariDigits } = require('./voiceManagerAi');
 
@@ -294,7 +302,7 @@ function detectIntent(rawQuery, context, previousContext = null) {
     );
 
   // 0. Report generation (respect explicit periods like last_month, last_week, yesterday, this_month, or follow-up)
-  const asksReport = /(रिपोर्ट|अहवाल|report|pdf|excel|csv|डाउनलोड|download)/i.test(q);
+  const asksReport = /(रिपोर्ट|अहवाल|report|pdf|excel|csv|फाइल\s*तयार|डाउनलोड|download)/i.test(q);
   if (asksReport) {
     if (explicitPeriod && explicitPeriod !== 'today') {
       return { type: 'full_report', period: explicitPeriod };
@@ -326,9 +334,55 @@ function detectIntent(rawQuery, context, previousContext = null) {
     return { type: 'farm_tasks' };
   }
 
-  // 0.25 Monthly Financial Comparison
-  if (/(तुलना|मागील महिन्यापेक्षा|मागच्या महिन्यापेक्षा|compare|comparison|month over month|vs last month)/i.test(q)) {
+  // 0.2 Duplicate Detection
+  if (/(डुप्लिकेट|डबल\s*नोंद|दुबार\s*नोंद|duplicate|double\s*entry)/i.test(q)) {
+    return { type: 'duplicate_detection' };
+  }
+
+  // 0.22 Budget Planning Estimate
+  if (/(बजेट\s*नियोजन|बजेट\s*अंदाज|पुढच्या\s*महिन्या.*अंदाज|पुढील\s*महिन्या.*बजेट|अंदाजे\s*बजेट|budget\s*(plan|estimate|forecast))/i.test(q)) {
+    return { type: 'budget_planning' };
+  }
+
+  // 0.24 Farm Analysis
+  if (/(शेती\s*विश्लेषण|शेताचे\s*विश्लेषण|कोणते\s*पीक\s*फायदेशीर|सर्वोत्तम\s*पीक|कामगिरी\s*विश्लेषण|farm\s*analysis|performance\s*analysis|most\s*profitable\s*crop|roi)/i.test(q)) {
+    return { type: 'farm_analysis', period: explicitPeriod || 'all' };
+  }
+
+  // 0.25 Data Comparison (Periods or Two Crops)
+  if (/(तुलना|मागील महिन्यापेक्षा|मागच्या महिन्यापेक्षा|मागच्या महिन्याशी|compare|comparison|month over month|vs last month)/i.test(q)) {
+    const matchedCrops = [];
+    for (const [stdCrop, words] of Object.entries(CROP_ALIASES)) {
+      if (words.some((w) => q.includes(w))) matchedCrops.push(stdCrop);
+    }
+    if (matchedCrops.length >= 2) {
+      return { type: 'data_comparison', cropA: matchedCrops[0], cropB: matchedCrops[1] };
+    }
     return { type: 'monthly_comparison' };
+  }
+
+  // 0.27 Weather Alert Settings Read
+  if (/(अलर्ट\s*सेटिंग|हवामान\s*अलर्ट\s*नियम|पावसाचा\s*अलर्ट\s*किती|alert\s*settings|alert\s*preferences|alert\s*threshold)/i.test(q)) {
+    return { type: 'weather_alert_settings_read' };
+  }
+
+  // 0.28 Crop Advisory (grounded in Crop Doctor + Weather)
+  if (/(पीक\s*सल्ला|कृषी\s*सल्ला|रोग\s*नियंत्रण\s*सल्ला|फवारणी\s*सल्ला|काळजी\s*सल्ला|crop\s*advisory|disease\s*advice|treatment\s*advice)/i.test(q)) {
+    let cropHint = null;
+    for (const [stdCrop, words] of Object.entries(CROP_ALIASES)) {
+      if (words.some((w) => q.includes(w))) { cropHint = stdCrop; break; }
+    }
+    return { type: 'crop_advisory', cropName: cropHint };
+  }
+
+  // 0.29 Farmer Profile / Farm Info
+  if (/(माझे\s*प्रोफाइल|माझ्या\s*शेताची\s*माहिती|शेत\s*क्षेत्रफळ|farm\s*profile|my\s*farm\s*info)/i.test(q)) {
+    return { type: 'farmer_profile' };
+  }
+
+  // 0.30 Workers Directory
+  if (/(कामगार\s*यादी|माझे\s*कामगार\s*कोण|किती\s*कामगार\s*आहेत|worker\s*list|workers\s*directory|show\s*workers)/i.test(q)) {
+    return { type: 'worker_directory' };
   }
 
   // 0.5 Crop Doctor History / Disease Diagnosis query
@@ -716,6 +770,161 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
       break;
     }
 
+    case 'duplicate_detection': {
+      contextMeta.topic = 'duplicate_detection';
+      const dup = await detectDuplicateRecords(farmerId, { days: 45 });
+      if (isEn) {
+        reply = `🔍 **Duplicate Scan (Last ${dup.daysScanned} Days):**\n\n`;
+        reply += dup.totalPotentialDuplicates === 0
+          ? '✅ No duplicate expenses, sales, or attendance records were detected.'
+          : `⚠️ Found **${dup.totalPotentialDuplicates}** potential duplicate group(s): ${dup.duplicateExpensesCount} expenses, ${dup.duplicateSalesCount} sales, ${dup.duplicateAttendanceCount} attendance.`;
+        speechText = dup.totalPotentialDuplicates === 0 ? 'No duplicate records were found.' : `Found ${dup.totalPotentialDuplicates} potential duplicate groups.`;
+      } else {
+        reply = `🔍 **डुप्लिकेट नोंदी तपासणी (मागील ${dup.daysScanned} दिवस):**\n\n`;
+        if (dup.totalPotentialDuplicates === 0) {
+          reply += '✅ आपल्या खात्यात कोणतीही दुबार (Duplicate) खर्च, विक्री किंवा हजेरी नोंद आढळली नाही.';
+          speechText = 'आपल्या खात्यात कोणतीही दुबार नोंद आढळली नाही.';
+        } else {
+          reply += `⚠️ **${dup.totalPotentialDuplicates}** संभाव्य दुबार नोंदी आढळल्या:\n`;
+          dup.duplicateExpenses.slice(0, 3).forEach((d) => {
+            reply += `• खर्च: ${d.date} – ${CATEGORY_MAP[d.category] || d.category} ${formatCurrency(d.amount)} (${d.count} वेळा)\n`;
+          });
+          dup.duplicateSales.slice(0, 3).forEach((d) => {
+            reply += `• विक्री: ${d.date} – ${d.cropName} ${formatCurrency(d.totalRevenue)} (${d.count} वेळा)\n`;
+          });
+          dup.duplicateAttendance.slice(0, 3).forEach((d) => {
+            reply += `• हजेरी: ${d.date} – ${d.workerName} (${d.count} वेळा)\n`;
+          });
+          speechText = `एकूण ${dup.totalPotentialDuplicates} संभाव्य दुबार नोंदी आढळल्या आहेत.`;
+        }
+      }
+      break;
+    }
+
+    case 'farm_analysis': {
+      contextMeta.topic = 'farm_analysis';
+      const an = await analyzeFarmPerformance(farmerId, { period: intent.period || 'all' });
+      if (isEn) {
+        reply = `📈 **Farm Performance Analysis:**\n\n• Revenue: ${formatCurrency(an.totalRevenue)} | Operating Cost: ${formatCurrency(an.totalOperationalExpenses)}\n• Net Profit/Loss: **${formatCurrency(an.netProfitLoss)}** (${an.profitMargin}% margin)\n`;
+        if (an.topProfitableCrop) reply += `• 🏆 Top Crop: **${an.topProfitableCrop.cropName}** (Net ${formatCurrency(an.topProfitableCrop.netBalance)})\n`;
+        if (an.highestCostCategory) reply += `• 💰 Highest Expense Category: **${an.highestCostCategory.category}** (${formatCurrency(an.highestCostCategory.total)})\n`;
+        speechText = `Farm profit margin is ${an.profitMargin} percent with net balance ${formatCurrency(an.netProfitLoss)}.`;
+      } else {
+        reply = `📈 **${farmName} – संपूर्ण शेती कामगिरी विश्लेषण:**\n\n`;
+        reply += `• 🌾 **एकूण विक्री उत्पन्न:** ${formatCurrency(an.totalRevenue)}\n`;
+        reply += `• 🧾 **एकूण खर्च (निविष्ठा + मजुरी):** ${formatCurrency(an.totalOperationalExpenses)}\n`;
+        reply += `• 📊 **निव्वळ नफा / शिल्लक:** **${formatCurrency(an.netProfitLoss)}** (${an.profitMargin}% मार्जिन)\n`;
+        if (an.topProfitableCrop) {
+          reply += `• 🏆 **सर्वाधिक फायदेशीर पीक:** ${an.topProfitableCrop.cropName} (निव्वळ ${formatCurrency(an.topProfitableCrop.netBalance)})\n`;
+        }
+        if (an.highestCostCategory) {
+          reply += `• 💰 **सर्वाधिक खर्च प्रकार:** ${CATEGORY_MAP[an.highestCostCategory.category] || an.highestCostCategory.category} (${formatCurrency(an.highestCostCategory.total)})\n`;
+        }
+        reply += `• 👷 **सक्रिय कामगार:** ${an.activeWorkersCount} (बाकी मजुरी: ${formatCurrency(an.pendingWorkerDues)})`;
+        speechText = `आपल्या शेतीचे निव्वळ मार्जिन ${an.profitMargin} टक्के आणि निव्वळ शिल्लक ${formatCurrency(an.netProfitLoss)} आहे.`;
+      }
+      break;
+    }
+
+    case 'budget_planning': {
+      contextMeta.topic = 'budget_planning';
+      const bp = await estimateBudgetPlan(farmerId);
+      if (isEn) {
+        reply = `📐 **Historical Monthly Budget Estimate:**\n\n• Estimated Input Budget: **${formatCurrency(bp.estimatedMonthlyInputBudget)}/mo**\n• Estimated Worker Wage Budget: **${formatCurrency(bp.estimatedMonthlyWageBudget)}/mo**\n• Total Recommended Monthly Budget: **${formatCurrency(bp.estimatedTotalMonthlyBudget)}** (based on ${bp.recordsUsed} historical records).`;
+        speechText = `Recommended monthly farm budget is ${formatCurrency(bp.estimatedTotalMonthlyBudget)}.`;
+      } else {
+        reply = `📐 **ऐतिहासिक नोंदींवर आधारित मासिक बजेट अंदाज:**\n\n`;
+        reply += `• 🌱 **शेती निविष्ठा बजेट (अंदाजे):** **${formatCurrency(bp.estimatedMonthlyInputBudget)} / महिना**\n`;
+        reply += `• 👷 **कामगार मजुरी बजेट (अंदाजे):** **${formatCurrency(bp.estimatedMonthlyWageBudget)} / महिना**\n`;
+        reply += `• 💰 **एकूण शिफारस केलेले मासिक बजेट:** **${formatCurrency(bp.estimatedTotalMonthlyBudget)}**\n`;
+        reply += `*(गेल्या ${bp.monthsSampled} महिन्यांतील ${bp.recordsUsed} खऱ्या नोंदींवर आधारित)*`;
+        speechText = `मागील नोंदींनुसार पुढील महिन्याचे अंदाजे शेती बजेट ${formatCurrency(bp.estimatedTotalMonthlyBudget)} अपेक्षित आहे.`;
+      }
+      break;
+    }
+
+    case 'data_comparison': {
+      contextMeta.topic = 'data_comparison';
+      const cmp = await compareFarmData(farmerId, { cropA: intent.cropA, cropB: intent.cropB });
+      if (isEn) {
+        reply = `⚖️ **Comparison (${cmp.a.label} vs ${cmp.b.label}):**\n\n• **${cmp.a.label}:** Revenue ${formatCurrency(cmp.a.revenue)}, Expenses ${formatCurrency(cmp.a.expenses)}, Net ${formatCurrency(cmp.a.net)}\n• **${cmp.b.label}:** Revenue ${formatCurrency(cmp.b.revenue)}, Expenses ${formatCurrency(cmp.b.expenses)}, Net ${formatCurrency(cmp.b.net)}`;
+        speechText = `Compared ${cmp.a.label} and ${cmp.b.label}.`;
+      } else {
+        reply = `⚖️ **तुलनात्मक अहवाल (${cmp.a.label} वि. ${cmp.b.label}):**\n\n`;
+        reply += `• **${cmp.a.label}:** विक्री ${formatCurrency(cmp.a.revenue)} | खर्च ${formatCurrency(cmp.a.expenses)} | निव्वळ **${formatCurrency(cmp.a.net)}**\n`;
+        reply += `• **${cmp.b.label}:** विक्री ${formatCurrency(cmp.b.revenue)} | खर्च ${formatCurrency(cmp.b.expenses)} | निव्वळ **${formatCurrency(cmp.b.net)}**`;
+        speechText = `${cmp.a.label} चे निव्वळ उत्पन्न ${formatCurrency(cmp.a.net)} आणि ${cmp.b.label} चे ${formatCurrency(cmp.b.net)} आहे.`;
+      }
+      break;
+    }
+
+    case 'weather_alert_settings_read': {
+      contextMeta.topic = 'weather_alert_settings';
+      const pref = await getWeatherPreferences(farmerId);
+      const t = pref.farmThresholds || {};
+      if (isEn) {
+        reply = `🔔 **Weather Alert Settings:**\n• Location Mode: **${pref.alertLocationMode}** (Preset: ${pref.farmPreset})\n• Rain Alert: ${t.rainAlert ? 'ON' : 'OFF'} (≥${t.rainProbThreshold || 60}%)\n• Wind Alert: ${t.windAlert ? 'ON' : 'OFF'} (≥${t.windThresholdKmh || 35} km/h)`;
+        speechText = `Rain alert is ${t.rainAlert ? 'enabled' : 'disabled'} at ${t.rainProbThreshold || 60} percent.`;
+      } else {
+        reply = `🔔 **सध्याच्या हवामान अलर्ट सेटिंग्ज:**\n\n`;
+        reply += `• 📍 **मोड:** ${pref.alertLocationMode} (प्रीसेट: ${pref.farmPreset})\n`;
+        reply += `• 🌧️ **पाऊस अलर्ट:** ${t.rainAlert ? 'सुरू' : 'बंद'} (${t.rainProbThreshold || 60}% पेक्षा जास्त)\n`;
+        reply += `• 🌬️ **वारा अलर्ट:** ${t.windAlert ? 'सुरू' : 'बंद'} (${t.windThresholdKmh || 35} km/h पेक्षा जास्त)\n`;
+        reply += `• 📩 **SMS / Email / Browser:** ${pref.smsNotifications ? 'SMS ' : ''}${pref.emailNotifications ? 'Email ' : ''}${pref.browserNotifications ? 'Push' : ''}`;
+        speechText = `पाऊस अलर्ट ${t.rainAlert ? 'सुरू असून ' + (t.rainProbThreshold || 60) + ' टक्के वर सेट आहे' : 'बंद आहे'}.`;
+      }
+      break;
+    }
+
+    case 'crop_advisory': {
+      contextMeta.topic = 'crop_advisory';
+      const adv = await getCropAdvisoryGrounded(farmerId, { cropName: intent.cropName });
+      if (isEn) {
+        reply = `🌿 **Farm-Grounded Crop Advisory:**\n\n${adv.weather?.sprayRecommendationMr || `Current weather: ${adv.weather?.tempC ?? '-'}°C, rain chance ${adv.weather?.rainChancePercent ?? 0}%.`}\n• Registered crops: ${adv.registeredCrops.length} | Recent Crop Doctor logs: ${adv.recentDiagnoses.length}`;
+        speechText = `Registered crops: ${adv.registeredCrops.length}. Please check spray and weather recommendations.`;
+      } else {
+        reply = `🌿 **शेती व हवामान आधारित पीक सल्ला:**\n\n`;
+        if (adv.weather && !adv.weather.error) {
+          reply += `• 🌦️ **सध्याचे हवामान:** ${adv.weather.tempC ?? '-'}°C | वारा: ${adv.weather.windSpeedKmh ?? '-'} km/h | पाऊस शक्यता: ${adv.weather.rainChancePercent ?? 0}%\n`;
+          if (adv.weather.sprayRecommendationMr) reply += `• 💨 **फवारणी सल्ला:** ${adv.weather.sprayRecommendationMr}\n`;
+        }
+        if (adv.recentDiagnoses.length > 0) {
+          const d = adv.recentDiagnoses[0];
+          reply += `• 🩺 **मागील पीक डॉक्टर नोंद (${d.cropName}):** ${(d.possibleIssues || [])[0] || 'तपासणी नोंद उपलब्ध'}\n`;
+        }
+        reply += `• 🌱 **नोंदणीकृत पिके:** ${adv.registeredCrops.map((c) => c.cropName).join(', ') || 'कोणतीही नोंद नाही'}`;
+        speechText = `हवामानानुसार फवारणी व पीक काळजी सल्ला तयार आहे.`;
+      }
+      break;
+    }
+
+    case 'farmer_profile': {
+      contextMeta.topic = 'farmer_profile';
+      const prof = await getFarmerProfile(farmerId);
+      if (isEn) {
+        reply = `🧑‍🌾 **Farmer & Farm Profile:**\n• Name: **${prof.name}**\n• Farm: **${prof.farmName}** (${prof.farmLocation}, ${prof.farmSizeAcres} acres)`;
+        speechText = `Farm profile for ${prof.name} at ${prof.farmName}.`;
+      } else {
+        reply = `🧑‍🌾 **शेतकरी व शेत प्रोफाइल:**\n\n• **शेतकरी:** ${prof.name}\n• **शेत:** ${prof.farmName}\n• **ठिकाण:** ${prof.farmLocation}\n• **क्षेत्रफळ:** ${prof.farmSizeAcres} एकर`;
+        speechText = `आपले शेत ${prof.farmName}, ठिकाण ${prof.farmLocation} आहे.`;
+      }
+      break;
+    }
+
+    case 'worker_directory': {
+      contextMeta.topic = 'workers';
+      const wd = await getWorkersDirectory(farmerId);
+      if (isEn) {
+        reply = `👷 **Connected Workers (${wd.totalWorkers}):**\n\n${wd.workers.map((w, i) => `${i + 1}. **${w.name}** – ₹${w.dailyWageRate}/day`).join('\n') || 'No workers connected.'}`;
+        speechText = `You have ${wd.totalWorkers} connected workers.`;
+      } else {
+        reply = `👷 **नोंदणीकृत कामगार यादी (${wd.totalWorkers}):**\n\n`;
+        reply += wd.workers.map((w, i) => `${i + 1}. **${w.name}** – ₹${w.dailyWageRate}/दिवस (${w.specialization})`).join('\n') || 'अद्याप कामगार जोडलेले नाहीत.';
+        speechText = `आपल्या शेताशी एकूण ${wd.totalWorkers} कामगार जोडलेले आहेत.`;
+      }
+      break;
+    }
+
     case 'monthly_comparison': {
       contextMeta.topic = 'budget';
       const cmp = await getMonthlyFinancialComparison(farmerId);
@@ -1064,8 +1273,38 @@ async function processFarmerQuery(farmerId, rawQuery, farmerUser, arg4 = {}, arg
   };
 }
 
+
+function mapInternalToUniversalIntent(internalType) {
+  const m = {
+    daily_summary: 'REPORT_GENERATION',
+    full_report: 'REPORT_GENERATION',
+    monthly_comparison: 'DATA_COMPARISON',
+    data_comparison: 'DATA_COMPARISON',
+    duplicate_detection: 'DUPLICATE_DETECTION',
+    farm_analysis: 'FARM_ANALYSIS',
+    budget_planning: 'BUDGET_PLANNING',
+    weather_alert_settings_read: 'WEATHER_ALERT_SETTINGS',
+    crop_advisory: 'CROP_ADVISORY',
+    crop_doctor: 'CROP_ADVISORY',
+    weather: 'WEATHER_QUERY',
+    crop_expense: 'DATA_RETRIEVAL',
+    income_sales: 'SALES_QUERY',
+    worker_wages: 'SALARY_QUERY',
+    worker_directory: 'WORKER_QUERY',
+    budget_summary: 'FARM_ANALYSIS',
+    crop_360_ledger: 'CROP_QUERY',
+    crop_info: 'CROP_QUERY',
+    farm_tasks: 'DATA_RETRIEVAL',
+    farmer_profile: 'INFORMATION_QUERY',
+    greeting: 'GENERAL_FARM_ASSISTANCE',
+    unknown: 'GENERAL_FARM_ASSISTANCE',
+  };
+  return m[internalType] || 'GENERAL_FARM_ASSISTANCE';
+}
+
 module.exports = {
   getFarmerDatabaseContext,
   processFarmerQuery,
   detectIntent,
+  mapInternalToUniversalIntent,
 };

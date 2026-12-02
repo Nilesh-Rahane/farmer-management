@@ -428,6 +428,11 @@ const API = (() => {
           method: 'POST',
         }),
       getAssistantContext: () => request('/api/farmer/assistant/context'),
+      confirmAssistantAction: (data) =>
+        request('/api/farmer/assistant/confirm', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
       // Offline Sync endpoints
       syncOfflineBatch: (entries) =>
         request('/api/farmer/sync/offline-batch', {

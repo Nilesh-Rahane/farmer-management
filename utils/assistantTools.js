@@ -8,6 +8,7 @@ const CropDiagnosis = require('../models/CropDiagnosis');
 const CorrectionRequest = require('../models/CorrectionRequest');
 const WorkerConnection = require('../models/WorkerConnection');
 const FarmTask = require('../models/FarmTask');
+const WeatherPreference = require('../models/WeatherPreference');
 const { syncLegacyConnections } = require('./connectionHelper');
 const { escapeRegex } = require('../middleware/security');
 const { generateReportPDFBuffer, generateMarathiReportCSV } = require('./reportGenerator');
@@ -15,6 +16,36 @@ const { generateReportPDFBuffer, generateMarathiReportCSV } = require('./reportG
 /**
  * Resolve IST (+05:30) date boundaries cleanly for period filtering.
  */
+function buildBilingualCropRegex(cropInput) {
+  const clean = String(cropInput || '').trim();
+  if (!clean) return null;
+  const groups = [
+    ['सोयाबीन', 'सोया', 'soybean', 'soyabean', 'soya'],
+    ['कापूस', 'कपाशी', 'cotton', 'kapus', 'kapas'],
+    ['टोमॅटो', 'टमाटर', 'tomato', 'tamatar'],
+    ['कांदा', 'कांदे', 'onion', 'kanda'],
+    ['गहू', 'गहु', 'wheat', 'gahu', 'gehu'],
+    ['ऊस', 'उस', 'sugarcane'],
+    ['मका', 'maize', 'corn', 'maka'],
+    ['हरभरा', 'चणा', 'gram', 'chickpea', 'harbhara'],
+    ['तूर', 'तुरी', 'tur', 'pigeon pea'],
+    ['भात', 'तांदूळ', 'rice', 'paddy'],
+    ['डाळिंब', 'pomegranate', 'dalimb'],
+    ['द्राक्षे', 'द्राक्ष', 'grapes'],
+    ['हळद', 'turmeric', 'halad'],
+    ['आले', 'अद्रक', 'ginger'],
+    ['मिरची', 'chili', 'chilli'],
+    ['बटाटा', 'potato'],
+  ];
+  const lower = clean.toLowerCase();
+  for (const g of groups) {
+    if (g.some((w) => lower.includes(w.toLowerCase()) || w.toLowerCase() === lower)) {
+      return new RegExp(g.map((w) => escapeRegex(w)).join('|'), 'i');
+    }
+  }
+  return new RegExp(escapeRegex(clean), 'i');
+}
+
 function getISTNowParts() {
   const istMs = Date.now() + 330 * 60 * 1000;
   const d = new Date(istMs);
@@ -312,6 +343,45 @@ const MCP_TOOL_DEFINITIONS = [
       required: [],
     },
   },
+  {
+    name: 'detect_duplicate_records',
+    description: 'Scan expenses, crop sales, and worker attendance records for potential duplicates belonging to the authenticated farmer.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'analyze_farm_performance',
+    description: 'Analyze crop ROI, top/loss crops, highest expense categories, profit margin, and worker cost efficiency for the authenticated farmer.',
+    inputSchema: { type: 'object', properties: { period: { type: 'string', description: 'Optional period filter' } }, required: [] },
+  },
+  {
+    name: 'estimate_budget_plan',
+    description: 'Estimate recommended monthly farming budget for inputs and worker wages based on real historical Farm Ledger expenses and attendance.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'compare_farm_data',
+    description: 'Compare two time periods (e.g. this_month vs last_month, this_week vs last_week, today vs yesterday) or two crops (cropA vs cropB).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        periodA: { type: 'string' },
+        periodB: { type: 'string' },
+        cropA: { type: 'string' },
+        cropB: { type: 'string' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'get_weather_preferences',
+    description: 'Retrieve current smart weather alert settings and thresholds for the authenticated farmer.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'get_crop_advisory_grounded',
+    description: 'Fetch crop advisories grounded strictly in real registered crops, Crop Doctor diagnosis history, and live farm weather.',
+    inputSchema: { type: 'object', properties: { cropName: { type: 'string' } }, required: [] },
+  },
 ];
 
 /**
@@ -386,7 +456,7 @@ async function getCropExpenses(farmerId, args = {}) {
     match.date = { $gte: range.start, $lte: range.end };
   }
   if (args.cropName && String(args.cropName).trim()) {
-    match.cropName = new RegExp(escapeRegex(args.cropName), 'i');
+    match.cropName = buildBilingualCropRegex(args.cropName);
   }
   if (args.category && String(args.category).trim()) {
     match.category = String(args.category).trim().toLowerCase();
@@ -527,7 +597,7 @@ async function getCropSalesAndIncome(farmerId, args = {}) {
     match.saleDate = { $gte: range.start, $lte: range.end };
   }
   if (args.cropName && String(args.cropName).trim()) {
-    match.cropName = new RegExp(escapeRegex(args.cropName), 'i');
+    match.cropName = buildBilingualCropRegex(args.cropName);
   }
 
   const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
@@ -830,7 +900,7 @@ async function getWeatherAndForecast(farmerId, args = {}) {
 async function getCropDoctorHistory(farmerId, args = {}) {
   const match = { farmer: farmerId };
   if (args.cropName && String(args.cropName).trim()) {
-    match.cropName = new RegExp(escapeRegex(args.cropName), 'i');
+    match.cropName = buildBilingualCropRegex(args.cropName);
   }
   const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 15);
   const diagnoses = await CropDiagnosis.find(match)
@@ -1059,6 +1129,766 @@ async function findLatestRecordForDeletePreview(farmerId, args = {}) {
  * Dispatch allowlisted tool execution strictly scoped by authenticated farmerId.
  * Supports canonical tool names AND Level 3 domain aliases cleanly.
  */
+
+async function detectDuplicateRecords(farmerId, args = {}) {
+  const daysBack = Math.min(Math.max(Number(args.days) || 45, 7), 180);
+  const since = new Date(Date.now() - daysBack * 86400000);
+
+  const [expenses, sales, attendance] = await Promise.all([
+    CropExpense.find({ farmer: farmerId, date: { $gte: since } }).sort({ date: -1, createdAt: -1 }).lean(),
+    CropSale.find({ farmer: farmerId, saleDate: { $gte: since } }).sort({ saleDate: -1, createdAt: -1 }).lean(),
+    Attendance.find({ farmer: farmerId, date: { $gte: since } }).populate('worker', 'name').sort({ date: -1 }).lean(),
+  ]);
+
+  const expGroups = new Map();
+  for (const e of expenses) {
+    const day = new Date(e.date).toISOString().slice(0, 10);
+    const key = `${day}|${e.category}|${Number(e.amount)}|${String(e.cropName || '').toLowerCase()}`;
+    if (!expGroups.has(key)) expGroups.set(key, []);
+    expGroups.get(key).push(e);
+  }
+  const duplicateExpenses = [];
+  for (const [, list] of expGroups.entries()) {
+    if (list.length > 1) {
+      duplicateExpenses.push({
+        count: list.length,
+        date: new Date(list[0].date).toISOString().slice(0, 10),
+        category: list[0].category,
+        cropName: list[0].cropName,
+        amount: list[0].amount,
+        ids: list.map((x) => x._id.toString()),
+      });
+    }
+  }
+
+  const saleGroups = new Map();
+  for (const s of sales) {
+    const day = new Date(s.saleDate).toISOString().slice(0, 10);
+    const key = `${day}|${String(s.cropName || '').toLowerCase()}|${Number(s.totalRevenue)}`;
+    if (!saleGroups.has(key)) saleGroups.set(key, []);
+    saleGroups.get(key).push(s);
+  }
+  const duplicateSales = [];
+  for (const [, list] of saleGroups.entries()) {
+    if (list.length > 1) {
+      duplicateSales.push({
+        count: list.length,
+        date: new Date(list[0].saleDate).toISOString().slice(0, 10),
+        cropName: list[0].cropName,
+        totalRevenue: list[0].totalRevenue,
+        ids: list.map((x) => x._id.toString()),
+      });
+    }
+  }
+
+  const attGroups = new Map();
+  for (const a of attendance) {
+    const day = new Date(a.date).toISOString().slice(0, 10);
+    const wid = a.worker?._id?.toString() || a.worker?.toString();
+    const key = `${day}|${wid}`;
+    if (!attGroups.has(key)) attGroups.set(key, []);
+    attGroups.get(key).push(a);
+  }
+  const duplicateAttendance = [];
+  for (const [, list] of attGroups.entries()) {
+    if (list.length > 1) {
+      duplicateAttendance.push({
+        count: list.length,
+        date: new Date(list[0].date).toISOString().slice(0, 10),
+        workerName: list[0].worker?.name || 'Worker',
+        ids: list.map((x) => x._id.toString()),
+      });
+    }
+  }
+
+  return {
+    daysScanned: daysBack,
+    duplicateExpensesCount: duplicateExpenses.length,
+    duplicateExpenses,
+    duplicateSalesCount: duplicateSales.length,
+    duplicateSales,
+    duplicateAttendanceCount: duplicateAttendance.length,
+    duplicateAttendance,
+    totalPotentialDuplicates: duplicateExpenses.length + duplicateSales.length + duplicateAttendance.length,
+  };
+}
+
+async function analyzeFarmPerformance(farmerId, args = {}) {
+  const [fin, cropsRes, expRes, workerRes] = await Promise.all([
+    getFinancialBudgetSummary(farmerId, { period: args.period || 'all' }),
+    getRegisteredCrops(farmerId),
+    getCropExpenses(farmerId, { period: args.period || 'all' }),
+    getWorkerWagesAndDues(farmerId, { period: args.period || 'all' }),
+  ]);
+
+  const sortedCropsByNet = [...(cropsRes.crops || [])].sort((a, b) => b.netBalance - a.netBalance);
+  const topExpenseCat = (expRes.categoryBreakdown || [])[0] || null;
+
+  return {
+    period: fin.period,
+    totalRevenue: fin.totalRevenue,
+    totalOperationalExpenses: fin.totalOperationalExpenses,
+    totalCropExpenses: fin.totalCropExpenses,
+    totalWagesIncurred: fin.totalWagesIncurred,
+    netProfitLoss: fin.netProfitLoss,
+    profitMargin: fin.profitMargin,
+    cropsCount: cropsRes.cropsCount,
+    topProfitableCrop: sortedCropsByNet[0] || null,
+    lowestMarginCrop: sortedCropsByNet.length > 1 ? sortedCropsByNet[sortedCropsByNet.length - 1] : null,
+    highestCostCategory: topExpenseCat,
+    activeWorkersCount: workerRes.totalWorkersCount || 0,
+    pendingWorkerDues: workerRes.totalPendingDues || 0,
+  };
+}
+
+async function estimateBudgetPlan(farmerId) {
+  const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000);
+  const [expenses, attendance, sales] = await Promise.all([
+    CropExpense.find({ farmer: farmerId, date: { $gte: ninetyDaysAgo } }).lean(),
+    Attendance.find({ farmer: farmerId, date: { $gte: ninetyDaysAgo } }).lean(),
+    CropSale.find({ farmer: farmerId, saleDate: { $gte: ninetyDaysAgo } }).lean(),
+  ]);
+
+  // Fallback to all history if last 90 days empty
+  const expList = expenses.length > 0 ? expenses : await CropExpense.find({ farmer: farmerId }).lean();
+  const attList = attendance.length > 0 ? attendance : await Attendance.find({ farmer: farmerId }).lean();
+  const saleList = sales.length > 0 ? sales : await CropSale.find({ farmer: farmerId }).lean();
+
+  const dates = [
+    ...expList.map((e) => new Date(e.date).getTime()),
+    ...attList.map((a) => new Date(a.date).getTime()),
+  ].filter(Boolean);
+  let monthsSpan = 1;
+  if (dates.length >= 2) {
+    const minT = Math.min(...dates);
+    const maxT = Math.max(...dates);
+    monthsSpan = Math.max(1, Math.round(((maxT - minT) / (30 * 86400000)) * 10) / 10);
+  }
+
+  const totalInputs = expList.reduce((s, e) => s + (e.amount || 0), 0);
+  const totalWages = attList.reduce((s, a) => s + (a.dailyWage || 0), 0);
+  const totalRev = saleList.reduce((s, x) => s + (x.totalRevenue || 0), 0);
+
+  const catTotals = {};
+  expList.forEach((e) => {
+    catTotals[e.category] = (catTotals[e.category] || 0) + (e.amount || 0);
+  });
+
+  const estMonthlyInputs = Math.round(totalInputs / monthsSpan);
+  const estMonthlyWages = Math.round(totalWages / monthsSpan);
+  const estMonthlyTotal = estMonthlyInputs + estMonthlyWages;
+  const estMonthlyRevenue = Math.round(totalRev / monthsSpan);
+
+  return {
+    monthsSampled: monthsSpan,
+    recordsUsed: expList.length + attList.length + saleList.length,
+    estimatedMonthlyInputBudget: estMonthlyInputs,
+    estimatedMonthlyWageBudget: estMonthlyWages,
+    estimatedTotalMonthlyBudget: estMonthlyTotal,
+    estimatedMonthlyRevenue: estMonthlyRevenue,
+    categoryProjections: Object.entries(catTotals)
+      .map(([category, total]) => ({ category, monthlyEstimate: Math.round(total / monthsSpan) }))
+      .sort((a, b) => b.monthlyEstimate - a.monthlyEstimate),
+  };
+}
+
+async function compareFarmData(farmerId, args = {}) {
+  if (args.cropA && args.cropB) {
+    const [expA, saleA, expB, saleB] = await Promise.all([
+      getCropExpenses(farmerId, { cropName: args.cropA }),
+      getCropSalesAndIncome(farmerId, { cropName: args.cropA }),
+      getCropExpenses(farmerId, { cropName: args.cropB }),
+      getCropSalesAndIncome(farmerId, { cropName: args.cropB }),
+    ]);
+    return {
+      mode: 'crops',
+      a: {
+        label: args.cropA,
+        revenue: saleA.totalSalesRevenue || 0,
+        expenses: expA.totalExpenses || 0,
+        net: (saleA.totalSalesRevenue || 0) - (expA.totalExpenses || 0),
+      },
+      b: {
+        label: args.cropB,
+        revenue: saleB.totalSalesRevenue || 0,
+        expenses: expB.totalExpenses || 0,
+        net: (saleB.totalSalesRevenue || 0) - (expB.totalExpenses || 0),
+      },
+    };
+  }
+
+  const periodA = args.periodA || 'this_month';
+  const periodB = args.periodB || 'last_month';
+  const [finA, finB] = await Promise.all([
+    getFinancialBudgetSummary(farmerId, { period: periodA }),
+    getFinancialBudgetSummary(farmerId, { period: periodB }),
+  ]);
+
+  return {
+    mode: 'periods',
+    a: {
+      label: periodA,
+      revenue: finA.totalRevenue,
+      expenses: finA.totalOperationalExpenses,
+      cropExpenses: finA.totalCropExpenses,
+      wagesIncurred: finA.totalWagesIncurred,
+      netProfitLoss: finA.netProfitLoss,
+    },
+    b: {
+      label: periodB,
+      revenue: finB.totalRevenue,
+      expenses: finB.totalOperationalExpenses,
+      cropExpenses: finB.totalCropExpenses,
+      wagesIncurred: finB.totalWagesIncurred,
+      netProfitLoss: finB.netProfitLoss,
+    },
+    revenueDelta: finA.totalRevenue - finB.totalRevenue,
+    expenseDelta: finA.totalOperationalExpenses - finB.totalOperationalExpenses,
+    netDelta: finA.netProfitLoss - finB.netProfitLoss,
+  };
+}
+
+async function getWeatherPreferences(farmerId) {
+  let pref = await WeatherPreference.findOne({ farmer: farmerId }).lean();
+  if (!pref) {
+    const created = await WeatherPreference.create({ farmer: farmerId });
+    pref = created.toObject();
+  }
+  return {
+    alertLocationMode: pref.alertLocationMode,
+    farmPreset: pref.farmPreset,
+    farmThresholds: pref.farmThresholds || {},
+    browserNotifications: pref.browserNotifications,
+    emailNotifications: pref.emailNotifications,
+    smsNotifications: pref.smsNotifications,
+  };
+}
+
+async function getCropAdvisoryGrounded(farmerId, args = {}) {
+  const [cropsRes, diagRes, weatherRes] = await Promise.all([
+    getRegisteredCrops(farmerId),
+    getCropDoctorHistory(farmerId, { cropName: args.cropName, limit: 3 }),
+    getWeatherAndForecast(farmerId, { timeframe: 'today' }),
+  ]);
+  return {
+    cropFilter: args.cropName || null,
+    registeredCrops: cropsRes.crops || [],
+    recentDiagnoses: diagRes.diagnoses || [],
+    weather: weatherRes?.error ? { error: weatherRes.error } : {
+      location: weatherRes?.location?.name || 'Farm',
+      tempC: weatherRes?.current?.temperatureC,
+      humidityPercent: weatherRes?.current?.humidityPercent,
+      windSpeedKmh: weatherRes?.current?.windSpeedKmh,
+      rainChancePercent: weatherRes?.today?.rainProbabilityPercent,
+      sprayRecommendationMr: weatherRes?.sprayRecommendationMr || '',
+      activeAlerts: (weatherRes?.activeAlerts || []).map((a) => a.titleMr || a.titleEn),
+    },
+  };
+}
+
+/**
+ * Find an exact existing record strictly owned by farmerId for Update Confirmation Preview.
+ */
+async function findRecordForUpdatePreview(farmerId, args = {}) {
+  const entityType = String(args.entityType || 'expense').toLowerCase();
+  if (entityType === 'sale') {
+    const q = { farmer: farmerId };
+    if (args.cropName) q.cropName = buildBilingualCropRegex(args.cropName);
+    const doc = await CropSale.findOne(q).sort({ saleDate: -1, createdAt: -1 }).lean();
+    if (!doc) return null;
+    return {
+      entityType: 'sale',
+      targetId: doc._id.toString(),
+      current: {
+        cropName: doc.cropName,
+        quantity: doc.quantity,
+        unit: doc.unit,
+        unitPrice: doc.unitPrice,
+        totalRevenue: doc.totalRevenue,
+        paymentStatus: doc.paymentStatus,
+        saleDate: doc.saleDate ? new Date(doc.saleDate).toISOString().slice(0, 10) : '',
+      },
+    };
+  }
+
+  if (entityType === 'attendance') {
+    const q = { farmer: farmerId };
+    if (args.workerId) q.worker = args.workerId;
+    if (args.date && /^\d{4}-\d{2}-\d{2}$/.test(args.date)) {
+      q.date = {
+        $gte: new Date(`${args.date}T00:00:00.000+05:30`),
+        $lte: new Date(`${args.date}T23:59:59.999+05:30`),
+      };
+    }
+    const doc = await Attendance.findOne(q).populate('worker', 'name').sort({ date: -1, createdAt: -1 }).lean();
+    if (!doc) return null;
+    return {
+      entityType: 'attendance',
+      targetId: doc._id.toString(),
+      current: {
+        workerId: doc.worker?._id?.toString() || doc.worker?.toString(),
+        workerName: doc.worker?.name || args.workerName || 'Worker',
+        status: doc.status,
+        wageRate: doc.wageRate,
+        dailyWage: doc.dailyWage,
+        date: doc.date ? new Date(doc.date).toISOString().slice(0, 10) : '',
+      },
+    };
+  }
+
+  // Default: expense
+  const q = { farmer: farmerId };
+  if (args.category) q.category = args.category;
+  if (args.cropName) q.cropName = buildBilingualCropRegex(args.cropName);
+  const doc = await CropExpense.findOne(q).sort({ date: -1, createdAt: -1 }).lean();
+  if (!doc) return null;
+  return {
+    entityType: 'expense',
+    targetId: doc._id.toString(),
+    current: {
+      cropName: doc.cropName,
+      category: doc.category,
+      amount: doc.amount,
+      description: doc.description || '',
+      date: doc.date ? new Date(doc.date).toISOString().slice(0, 10) : '',
+    },
+  };
+}
+
+/**
+ * PHASE 8: STRUCTURED BACKEND TOOL REGISTRY
+ * Centralized registry with purpose, schema, validation, auth, confirmation requirements, and verification.
+ */
+const TOOL_REGISTRY = {
+  get_financial_budget_summary: {
+    name: 'get_financial_budget_summary',
+    intent: 'FARM_ANALYSIS',
+    purpose: 'Compute farmer revenue, expenses, worker wages, pending dues, and net profit/loss',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => getFinancialBudgetSummary(farmerId, args),
+    verifyResult: (res) => Boolean(res && typeof res.totalRevenue === 'number'),
+  },
+  get_crop_expenses: {
+    name: 'get_crop_expenses',
+    intent: 'DATA_RETRIEVAL',
+    purpose: 'Retrieve crop expenses filtered by crop, category, or date period',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => getCropExpenses(farmerId, args),
+    verifyResult: (res) => Boolean(res && typeof res.totalExpenses === 'number'),
+  },
+  get_crop_sales_and_income: {
+    name: 'get_crop_sales_and_income',
+    intent: 'SALES_QUERY',
+    purpose: 'Retrieve crop sales revenue, quantities, and pending buyer dues',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => getCropSalesAndIncome(farmerId, args),
+    verifyResult: (res) => Boolean(res && typeof res.totalSalesRevenue === 'number'),
+  },
+  get_worker_wages_and_dues: {
+    name: 'get_worker_wages_and_dues',
+    intent: 'SALARY_QUERY',
+    purpose: 'Retrieve worker attendance logs, earned wages, paid wages, and pending salary dues',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => getWorkerWagesAndDues(farmerId, args),
+    verifyResult: (res) => Boolean(res && Array.isArray(res.workers)),
+  },
+  detect_duplicate_records: {
+    name: 'detect_duplicate_records',
+    intent: 'DUPLICATE_DETECTION',
+    purpose: 'Scan expenses, sales, and attendance for likely duplicate database entries',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => detectDuplicateRecords(farmerId, args),
+    verifyResult: (res) => Boolean(res && typeof res.totalPotentialDuplicates === 'number'),
+  },
+  analyze_farm_performance: {
+    name: 'analyze_farm_performance',
+    intent: 'FARM_ANALYSIS',
+    purpose: 'Analyze crop ROI, top cost drivers, margins, and labor metrics',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => analyzeFarmPerformance(farmerId, args),
+    verifyResult: (res) => Boolean(res && typeof res.netProfitLoss === 'number'),
+  },
+  estimate_budget_plan: {
+    name: 'estimate_budget_plan',
+    intent: 'BUDGET_PLANNING',
+    purpose: 'Calculate projected monthly farming budget from historical Farm Ledger data',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId) => estimateBudgetPlan(farmerId),
+    verifyResult: (res) => Boolean(res && typeof res.estimatedTotalMonthlyBudget === 'number'),
+  },
+  compare_farm_data: {
+    name: 'compare_farm_data',
+    intent: 'DATA_COMPARISON',
+    purpose: 'Compare two periods or two crops using real revenue, expense, and profit metrics',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => compareFarmData(farmerId, args),
+    verifyResult: (res) => Boolean(res && res.a && res.b),
+  },
+  get_weather_preferences: {
+    name: 'get_weather_preferences',
+    intent: 'WEATHER_ALERT_SETTINGS',
+    purpose: 'Fetch active weather alert thresholds and location preferences',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId) => getWeatherPreferences(farmerId),
+    verifyResult: (res) => Boolean(res && res.alertLocationMode),
+  },
+  get_crop_advisory_grounded: {
+    name: 'get_crop_advisory_grounded',
+    intent: 'CROP_ADVISORY',
+    purpose: 'Fetch crop guidance grounded in Crop Doctor history, registered crops, and farm weather',
+    category: 'read',
+    requiresAuth: true,
+    farmerIsolated: true,
+    requiresConfirmation: false,
+    requiredParams: [],
+    validate: () => ({ valid: true }),
+    execute: (farmerId, args) => getCropAdvisoryGrounded(farmerId, args),
+    verifyResult: (res) => Boolean(res && Array.isArray(res.registeredCrops)),
+  },
+};
+
+/**
+ * AUTHORITATIVE WRITE / UPDATE / DELETE EXECUTOR (Post-Confirmation Only)
+ * Enforces farmerId isolation, WorkerConnection validation, idempotent clientTxId, and DB read-back verification.
+ */
+async function executeConfirmedOperation(farmerId, actionSpec = {}) {
+  const op = String(actionSpec.operation || actionSpec.transactionType || '').toLowerCase();
+  const payload = actionSpec.payload || actionSpec;
+  const clientTxId = payload.clientTxId || actionSpec.clientTxId || null;
+
+  if (op === 'expense' || op === 'expense_create') {
+    const amount = Number(payload.amount);
+    if (!(amount > 0)) return { success: false, error: 'Valid positive amount is required' };
+    if (clientTxId) {
+      const existing = await CropExpense.findOne({ farmer: farmerId, clientTxId });
+      if (existing) return { success: true, idempotent: true, verified: true, entityType: 'expense', record: existing };
+    }
+    const created = await CropExpense.create({
+      farmer: farmerId,
+      cropName: (payload.cropName || 'General Farm').trim(),
+      category: payload.category || 'other',
+      amount,
+      date: payload.transactionDate ? new Date(payload.transactionDate) : (payload.date ? new Date(payload.date) : new Date()),
+      vendor: payload.vendor || '',
+      description: payload.description || '',
+      paymentMode: payload.paymentMode || 'cash',
+      clientTxId: clientTxId || undefined,
+    });
+    const verifiedDoc = await CropExpense.findOne({ _id: created._id, farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'expense', record: verifiedDoc };
+  }
+
+  if (op === 'expense_update') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    if (!targetId) return { success: false, error: 'Expense record ID is required for update' };
+    const doc = await CropExpense.findOne({ _id: targetId, farmer: farmerId });
+    if (!doc) return { success: false, error: 'Expense record not found for your farm' };
+    const updates = payload.updates || payload;
+    if (updates.amount !== undefined) {
+      if (!(Number(updates.amount) > 0)) return { success: false, error: 'Amount must be positive' };
+      doc.amount = Number(updates.amount);
+    }
+    if (updates.category) doc.category = updates.category;
+    if (updates.cropName) doc.cropName = String(updates.cropName).trim();
+    if (updates.description !== undefined) doc.description = String(updates.description).trim();
+    if (updates.date) doc.date = new Date(updates.date);
+    await doc.save();
+    const verifiedDoc = await CropExpense.findOne({ _id: doc._id, farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'expense', updated: true, record: verifiedDoc };
+  }
+
+  if (op === 'expense_delete') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const deleted = await CropExpense.findOneAndDelete({ _id: targetId, farmer: farmerId });
+    if (!deleted) return { success: false, error: 'Expense record not found' };
+    return { success: true, verified: true, deleted: true, entityType: 'expense', deletedId: deleted._id.toString() };
+  }
+
+  if (op === 'sale' || op === 'sale_create') {
+    const qty = Number(payload.quantity);
+    const amount = Number(payload.amount || payload.totalRevenue);
+    const cropName = String(payload.cropName || '').trim();
+    if (!cropName || !(qty > 0) || !(amount > 0)) {
+      return { success: false, error: 'Crop name, quantity, and total amount are required' };
+    }
+    if (clientTxId) {
+      const existing = await CropSale.findOne({ farmer: farmerId, clientTxId });
+      if (existing) return { success: true, idempotent: true, verified: true, entityType: 'sale', record: existing };
+    }
+    const unitPrice = Number(payload.rate || payload.unitPrice) > 0 ? Number(payload.rate || payload.unitPrice) : Math.round((amount / qty) * 100) / 100;
+    const created = await CropSale.create({
+      farmer: farmerId,
+      cropName,
+      quantity: qty,
+      unit: payload.unit || 'quintal',
+      unitPrice,
+      totalRevenue: amount,
+      saleDate: payload.transactionDate ? new Date(payload.transactionDate) : (payload.saleDate ? new Date(payload.saleDate) : new Date()),
+      paymentStatus: payload.paymentStatus || 'received',
+      amountReceived: payload.paymentStatus === 'pending' ? 0 : amount,
+      buyerName: payload.buyerName || 'Local APMC Mandi',
+      clientTxId: clientTxId || undefined,
+    });
+    const verifiedDoc = await CropSale.findOne({ _id: created._id, farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'sale', record: verifiedDoc };
+  }
+
+  if (op === 'sale_update') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const doc = await CropSale.findOne({ _id: targetId, farmer: farmerId });
+    if (!doc) return { success: false, error: 'Crop sale record not found for your farm' };
+    const updates = payload.updates || payload;
+    if (updates.cropName) doc.cropName = String(updates.cropName).trim();
+    if (updates.quantity !== undefined && Number(updates.quantity) > 0) doc.quantity = Number(updates.quantity);
+    if (updates.unitPrice !== undefined && Number(updates.unitPrice) > 0) doc.unitPrice = Number(updates.unitPrice);
+    if (updates.unit) doc.unit = updates.unit;
+    if (updates.paymentStatus) doc.paymentStatus = updates.paymentStatus;
+    if (updates.amount !== undefined && Number(updates.amount) > 0 && updates.unitPrice === undefined) {
+      doc.totalRevenue = Number(updates.amount);
+      doc.unitPrice = Math.round((doc.totalRevenue / doc.quantity) * 100) / 100;
+    } else {
+      doc.totalRevenue = Math.round(doc.quantity * doc.unitPrice * 100) / 100;
+    }
+    if (doc.paymentStatus === 'received') doc.amountReceived = doc.totalRevenue;
+    await doc.save();
+    const verifiedDoc = await CropSale.findOne({ _id: doc._id, farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'sale', updated: true, record: verifiedDoc };
+  }
+
+  if (op === 'sale_delete') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const deleted = await CropSale.findOneAndDelete({ _id: targetId, farmer: farmerId });
+    if (!deleted) return { success: false, error: 'Sale record not found' };
+    return { success: true, verified: true, deleted: true, entityType: 'sale', deletedId: deleted._id.toString() };
+  }
+
+  if (op === 'attendance' || op === 'attendance_create') {
+    const workerId = payload.workerId;
+    const status = payload.attendanceStatus || payload.status || 'present';
+    if (!workerId) return { success: false, error: 'Connected worker selection is required' };
+    if (clientTxId) {
+      const existing = await Attendance.findOne({ farmer: farmerId, clientTxId }).populate('worker', 'name');
+      if (existing) return { success: true, idempotent: true, verified: true, entityType: 'attendance', record: existing };
+    }
+    const workers = await getConnectedFarmerWorkers(farmerId);
+    const workerObj = workers.find((w) => w._id.toString() === workerId.toString());
+    if (!workerObj) return { success: false, error: 'Worker is not connected to your farm' };
+
+    if (!['present', 'half_day', 'absent', 'overtime'].includes(status)) {
+      return { success: false, error: `Invalid attendance status: ${status}` };
+    }
+    const rawDt = String(payload.transactionDate || payload.date || getISTNowParts().isoDate).trim();
+    const isoDay = /^\d{4}-\d{2}-\d{2}$/.test(rawDt)
+      ? rawDt
+      : new Date(new Date(rawDt).getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+    const attDate = new Date(`${isoDay}T09:00:00.000+05:30`);
+    const dayStart = new Date(`${isoDay}T00:00:00.000+05:30`);
+    const dayEnd = new Date(`${isoDay}T23:59:59.999+05:30`);
+
+    const wageRate = Number(payload.wageRate || workerObj.dailyWageRate || 500);
+    let dailyWage = wageRate;
+    let hoursWorked = 8;
+    if (status === 'half_day') { dailyWage = Math.round(wageRate * 0.5 * 100) / 100; hoursWorked = 4; }
+    else if (status === 'overtime') { dailyWage = Math.round((wageRate + 2 * (wageRate / 8) * 1.5) * 100) / 100; hoursWorked = 10; }
+    else if (status === 'absent') { dailyWage = 0; hoursWorked = 0; }
+
+    const existingSameDay = await Attendance.findOne({
+      farmer: farmerId,
+      worker: workerObj._id,
+      date: { $gte: dayStart, $lte: dayEnd },
+    });
+    if (existingSameDay) {
+      if (payload.resolveConflict === 'overwrite' || actionSpec.resolveConflict === 'overwrite' || payload.resolveConflict === 'update') {
+        existingSameDay.status = status;
+        existingSameDay.hoursWorked = hoursWorked;
+        existingSameDay.wageRate = wageRate;
+        existingSameDay.dailyWage = dailyWage;
+        if (clientTxId) existingSameDay.clientTxId = clientTxId;
+        await existingSameDay.save();
+        const verifiedUpd = await Attendance.findOne({ _id: existingSameDay._id, farmer: farmerId }).populate('worker', 'name').lean();
+        return { success: true, updated: true, verified: Boolean(verifiedUpd), entityType: 'attendance', record: verifiedUpd };
+      }
+      if (existingSameDay.status === status && existingSameDay.dailyWage === dailyWage) {
+        const verifiedExisting = await Attendance.findOne({ _id: existingSameDay._id, farmer: farmerId }).populate('worker', 'name').lean();
+        return { success: true, idempotent: true, verified: Boolean(verifiedExisting), entityType: 'attendance', record: verifiedExisting };
+      }
+      return {
+        success: false,
+        conflict: true,
+        error: `Attendance for ${workerObj.name} on ${isoDay} already exists (${existingSameDay.status.toUpperCase()}).`,
+        existingRecord: existingSameDay,
+      };
+    }
+
+    const created = await Attendance.create({
+      farmer: farmerId,
+      worker: workerObj._id,
+      date: attDate,
+      status,
+      hoursWorked,
+      wageRate,
+      dailyWage,
+      cropField: payload.cropField || 'General Farm',
+      activity: payload.activity || 'Farm Work',
+      clientTxId: clientTxId || undefined,
+    });
+    const verifiedDoc = await Attendance.findOne({ _id: created._id, farmer: farmerId }).populate('worker', 'name').lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'attendance', record: verifiedDoc };
+  }
+
+  if (op === 'attendance_update') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const doc = await Attendance.findOne({ _id: targetId, farmer: farmerId });
+    if (!doc) return { success: false, error: 'Attendance record not found for your farm' };
+    const updates = payload.updates || payload;
+    const nextStatus = updates.status || updates.attendanceStatus || doc.status;
+    doc.status = nextStatus;
+    const rate = doc.wageRate;
+    if (nextStatus === 'present') { doc.dailyWage = rate; doc.hoursWorked = 8; }
+    else if (nextStatus === 'half_day') { doc.dailyWage = Math.round(rate * 0.5 * 100) / 100; doc.hoursWorked = 4; }
+    else if (nextStatus === 'overtime') { doc.dailyWage = Math.round((rate + 2 * (rate / 8) * 1.5) * 100) / 100; doc.hoursWorked = 10; }
+    else if (nextStatus === 'absent') { doc.dailyWage = 0; doc.hoursWorked = 0; }
+    await doc.save();
+    const verifiedDoc = await Attendance.findOne({ _id: doc._id, farmer: farmerId }).populate('worker', 'name').lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'attendance', updated: true, record: verifiedDoc };
+  }
+
+  if (op === 'payment' || op === 'payment_create') {
+    const workerId = payload.workerId;
+    const amount = Number(payload.amount);
+    if (!workerId || !(amount > 0)) return { success: false, error: 'Worker and positive payment amount are required' };
+    if (clientTxId) {
+      const existing = await Payment.findOne({ farmer: farmerId, clientTxId }).populate('worker', 'name');
+      if (existing) return { success: true, idempotent: true, verified: true, entityType: 'payment', record: existing };
+    }
+    const workers = await getConnectedFarmerWorkers(farmerId);
+    const workerObj = workers.find((w) => w._id.toString() === workerId.toString());
+    if (!workerObj) return { success: false, error: 'Worker is not connected to your farm' };
+
+    const created = await Payment.create({
+      farmer: farmerId,
+      worker: workerObj._id,
+      amount,
+      date: payload.transactionDate ? new Date(payload.transactionDate) : (payload.date ? new Date(payload.date) : new Date()),
+      paymentMode: payload.paymentMode || 'cash',
+      notes: payload.notes || 'Recorded via Shetisathi AI',
+      clientTxId: clientTxId || undefined,
+    });
+    const verifiedDoc = await Payment.findOne({ _id: created._id, farmer: farmerId }).populate('worker', 'name').lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'payment', record: verifiedDoc };
+  }
+
+  if (op === 'task' || op === 'task_create') {
+    if (!payload.title || !String(payload.title).trim()) return { success: false, error: 'Task title is required' };
+    if (clientTxId) {
+      const existing = await FarmTask.findOne({ farmer: farmerId, clientTxId });
+      if (existing) return { success: true, idempotent: true, verified: true, entityType: 'task', record: existing };
+    }
+    const created = await FarmTask.create({
+      farmer: farmerId,
+      title: String(payload.title).trim().slice(0, 200),
+      taskType: payload.taskType === 'reminder' ? 'reminder' : 'task',
+      cropName: payload.cropName || '',
+      dueDate: payload.dueDate ? new Date(payload.dueDate) : null,
+      priority: ['low', 'medium', 'high'].includes(payload.priority) ? payload.priority : 'medium',
+      status: 'pending',
+      clientTxId: clientTxId || undefined,
+    });
+    const verifiedDoc = await FarmTask.findOne({ _id: created._id, farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'task', record: verifiedDoc };
+  }
+
+  if (op === 'task_delete') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const deleted = await FarmTask.findOneAndDelete({ _id: targetId, farmer: farmerId });
+    if (!deleted) return { success: false, error: 'Task not found' };
+    return { success: true, verified: true, deleted: true, entityType: 'task', deletedId: deleted._id.toString() };
+  }
+
+  if (op === 'payment_delete') {
+    const targetId = payload.targetId || actionSpec.targetId;
+    const deleted = await Payment.findOneAndDelete({ _id: targetId, farmer: farmerId });
+    if (!deleted) return { success: false, error: 'Payment record not found' };
+    return { success: true, verified: true, deleted: true, entityType: 'payment', deletedId: deleted._id.toString() };
+  }
+
+  if (op === 'weather_alert_settings_update') {
+    let pref = await WeatherPreference.findOne({ farmer: farmerId });
+    if (!pref) pref = new WeatherPreference({ farmer: farmerId });
+    const updates = payload.updates || payload;
+    if (updates.alertLocationMode && ['farm', 'current', 'both'].includes(updates.alertLocationMode)) {
+      pref.alertLocationMode = updates.alertLocationMode;
+    }
+    if (updates.farmPreset && ['normal', 'sensitive', 'custom'].includes(updates.farmPreset)) {
+      pref.farmPreset = updates.farmPreset;
+    }
+    if (updates.rainAlert !== undefined) pref.farmThresholds.rainAlert = Boolean(updates.rainAlert);
+    if (updates.rainProbThreshold !== undefined) {
+      pref.farmThresholds.rainProbThreshold = Math.max(10, Math.min(100, Number(updates.rainProbThreshold) || 60));
+    }
+    if (updates.windAlert !== undefined) pref.farmThresholds.windAlert = Boolean(updates.windAlert);
+    if (updates.windThresholdKmh !== undefined) {
+      pref.farmThresholds.windThresholdKmh = Math.max(10, Math.min(120, Number(updates.windThresholdKmh) || 35));
+    }
+    if (updates.tempHighThresholdC !== undefined) {
+      pref.farmThresholds.tempHighThresholdC = Math.max(25, Math.min(55, Number(updates.tempHighThresholdC) || 38));
+    }
+    if (updates.browserNotifications !== undefined) pref.browserNotifications = Boolean(updates.browserNotifications);
+    if (updates.emailNotifications !== undefined) pref.emailNotifications = Boolean(updates.emailNotifications);
+    if (updates.smsNotifications !== undefined) pref.smsNotifications = Boolean(updates.smsNotifications);
+    await pref.save();
+    const verifiedDoc = await WeatherPreference.findOne({ farmer: farmerId }).lean();
+    return { success: true, verified: Boolean(verifiedDoc), entityType: 'weather_preferences', updated: true, record: verifiedDoc };
+  }
+
+  return { success: false, error: `Unsupported operation: ${op}` };
+}
+
 async function executeTool(toolName, args, farmerId) {
   switch (toolName) {
     case 'get_financial_budget_summary':
@@ -1125,6 +1955,18 @@ async function executeTool(toolName, args, farmerId) {
     case 'exportReportToPDF':
     case 'exportReportToExcel':
       return await generateFarmReportSnapshot(farmerId, args);
+    case 'detect_duplicate_records':
+      return await detectDuplicateRecords(farmerId, args);
+    case 'analyze_farm_performance':
+      return await analyzeFarmPerformance(farmerId, args);
+    case 'estimate_budget_plan':
+      return await estimateBudgetPlan(farmerId);
+    case 'compare_farm_data':
+      return await compareFarmData(farmerId, args);
+    case 'get_weather_preferences':
+      return await getWeatherPreferences(farmerId);
+    case 'get_crop_advisory_grounded':
+      return await getCropAdvisoryGrounded(farmerId, args);
     default:
       return { error: `Unknown tool name: ${toolName}` };
   }
@@ -1151,4 +1993,13 @@ module.exports = {
   getFarmTasks,
   generateFarmReportSnapshot,
   findLatestRecordForDeletePreview,
+  findRecordForUpdatePreview,
+  detectDuplicateRecords,
+  analyzeFarmPerformance,
+  estimateBudgetPlan,
+  compareFarmData,
+  getWeatherPreferences,
+  getCropAdvisoryGrounded,
+  executeConfirmedOperation,
+  TOOL_REGISTRY,
 };

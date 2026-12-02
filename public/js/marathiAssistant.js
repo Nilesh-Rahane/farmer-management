@@ -834,6 +834,108 @@ const MarathiAssistant = (() => {
     scrollToBottom();
   };
 
+
+  const renderUpdateConfirmCard = (updateDraft, lang = 'mr') => {
+    if (!updateDraft || !dom.body) return;
+    const isMr = lang !== 'en';
+    const cardWrap = document.createElement('div');
+    cardWrap.className = 'chat-msg bot';
+    cardWrap.style.maxWidth = '98%';
+
+    const curPairs = Object.entries(updateDraft.current || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+    const updPairs = Object.entries(updateDraft.updates || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+
+    const card = document.createElement('div');
+    card.className = 'assistant-action-card assistant-update-confirm-card';
+    card.innerHTML = `
+      <div class="assistant-action-card-header">
+        <h4 style="color:#b45309;"><i class="fas fa-pen-to-square"></i> ${isMr ? 'दुरुस्ती (Update) तपासा' : 'Confirm Update'}</h4>
+        <span class="action-conf-badge" style="background:#fef3c7;color:#92400e;">${escapeHtml(updateDraft.entityType)}</span>
+      </div>
+      <div class="action-summary-rows">
+        <div class="action-summary-row"><span class="action-summary-label">${isMr ? 'सध्याची नोंद' : 'Current'}</span><span class="action-summary-val" style="font-size:0.75rem;">${escapeHtml(curPairs || '-')}</span></div>
+        <div class="action-summary-row"><span class="action-summary-label">${isMr ? 'नवीन बदल' : 'New Changes'}</span><span class="action-summary-val" style="color:#047857;font-size:0.78rem;">${escapeHtml(updPairs || '-')}</span></div>
+      </div>
+      <div class="action-card-buttons">
+        <button type="button" class="btn-card-action is-cancel">${isMr ? 'रद्द करा' : 'Cancel'}</button>
+        <button type="button" class="btn-card-action is-confirm"><i class="fas fa-check"></i> ${isMr ? 'बदल जतन करा (Confirm Update)' : 'Confirm Update'}</button>
+      </div>
+    `;
+    cardWrap.appendChild(card);
+    dom.body.appendChild(cardWrap);
+
+    card.querySelector('.is-cancel')?.addEventListener('click', () => {
+      cardWrap.remove();
+      showBotMessage(isMr ? '❌ बदल रद्द केले गेले.' : '❌ Update cancelled.', null, [], { skipSpeak: true });
+    });
+
+    card.querySelector('.is-confirm')?.addEventListener('click', async () => {
+      const btn = card.querySelector('.is-confirm');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await API.farmer.confirmAssistantAction({
+          operation: updateDraft.operation,
+          payload: { targetId: updateDraft.targetId, updates: updateDraft.updates },
+        });
+        if (!res?.success) throw new Error(res?.message || 'Update failed');
+        card.querySelector('.action-card-buttons').innerHTML = `<span class="text-success" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-circle-check"></i> ${isMr ? 'अपडेट जतन झाले' : 'Updated'}</span>`;
+        if (typeof FarmerDashboard !== 'undefined') {
+          if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
+          if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
+        }
+        showBotMessage(isMr ? '✅ नोंद यशस्वीरित्या अपडेट व सत्यापित केली गेली!' : '✅ Record updated and verified!', null, [], { lang });
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+      }
+    });
+    scrollToBottom();
+  };
+
+  const renderMultiActionBundle = (actionDrafts = [], lang = 'mr') => {
+    if (!Array.isArray(actionDrafts) || actionDrafts.length === 0) return;
+    actionDrafts.forEach((d) => {
+      if (d.kind === 'task_draft' && d.extracted) {
+        renderTaskDraftCard(d.extracted, d.clientTxId, lang);
+      } else if (d.extracted) {
+        renderActionDraftCard(d.extracted, d.clientTxId, lang);
+      }
+    });
+
+    const readyOps = actionDrafts.filter((d) => d.extracted && !d.extracted.requiresClarification);
+    if (readyOps.length >= 2 && dom.body) {
+      const isMr = lang !== 'en';
+      const wrap = document.createElement('div');
+      wrap.className = 'chat-msg bot';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-card-action is-confirm-all';
+      btn.innerHTML = `<i class="fas fa-check-double"></i> ${isMr ? `सर्व तयार नोंदी एकत्र जतन करा (${readyOps.length})` : `Confirm & Save All (${readyOps.length})`}`;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          const operations = readyOps.map((d) => ({
+            operation: d.operation,
+            payload: { ...d.extracted, clientTxId: d.clientTxId },
+          }));
+          const res = await API.farmer.confirmAssistantAction({ operations });
+          readyOps.forEach((d) => savedClientTxIds.add(d.clientTxId));
+          btn.outerHTML = `<span class="text-success" style="font-weight:700;font-size:0.84rem;"><i class="fas fa-circle-check"></i> ${isMr ? 'सर्व नोंदी जतन व सत्यापित झाल्या!' : 'All entries verified & saved!'}</span>`;
+          if (typeof FarmerDashboard !== 'undefined') {
+            if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
+            if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
+          }
+        } catch (err) {
+          btn.disabled = false;
+          showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+        }
+      });
+      wrap.appendChild(btn);
+      dom.body.appendChild(wrap);
+      scrollToBottom();
+    }
+  };
+
   const evaluateDraftValidation = (draft) => {
     if (!draft) return { valid: false, missing: ['transcript'] };
     const missing = [];
@@ -884,8 +986,9 @@ const MarathiAssistant = (() => {
     const renderCardInner = () => {
       const validation = evaluateDraftValidation(draft);
       const needsClarify = !validation.valid || Boolean(draft.requiresClarification);
-      const pct = Math.round((Number(draft.confidence) || 0.9) * 100);
       const t = draft.transactionType || 'expense';
+      const existingAttConflict = t === 'attendance' && draft.existingAttendance && draft.existingAttendance.status !== (draft.attendanceStatus || 'present');
+      const pct = Math.round((Number(draft.confidence) || 0.9) * 100);
 
       const rows = [[isMr ? 'व्यवहार' : 'Type', isMr ? (typeMapMr[t] || t) : t]];
       if (t === 'expense') {
@@ -929,6 +1032,7 @@ const MarathiAssistant = (() => {
           <span class="action-conf-badge">${isMr ? `अचूकता ${pct}%` : `${pct}% match`}</span>
         </div>
         ${clarifyHtml}
+        ${existingAttConflict ? `<div class="action-clarify-banner" style="background:#fff7ed;border-color:#fb923c;color:#9a3412;"><i class="fas fa-circle-info"></i> ${isMr ? `${escapeHtml(draft.transactionDate)} साठी <strong>${escapeHtml(draft.workerName || '')}</strong> यांची हजेरी आधीच <strong>${escapeHtml(draft.existingAttendance.status)}</strong> (₹${Number(draft.existingAttendance.dailyWage || 0).toLocaleString('en-IN')}) नोंदलेली आहे.` : `Existing attendance on ${escapeHtml(draft.transactionDate)} is <strong>${escapeHtml(draft.existingAttendance.status)}</strong> (₹${Number(draft.existingAttendance.dailyWage || 0).toLocaleString('en-IN')}). Click below to update it.`}</div>` : ''}
         <div class="action-summary-rows">
           ${rows.map(([l, v]) => `<div class="action-summary-row"><span class="action-summary-label">${escapeHtml(l)}</span><span class="action-summary-val">${escapeHtml(v)}</span></div>`).join('')}
         </div>
@@ -985,7 +1089,7 @@ const MarathiAssistant = (() => {
           <button type="button" class="btn-card-action is-cancel">${isMr ? 'रद्द करा' : 'Cancel'}</button>
           <button type="button" class="btn-card-action is-edit-toggle">${isMr ? 'तपशील बदला' : 'Edit Details'}</button>
           <button type="button" class="btn-card-action is-confirm" ${!validation.valid || isSavingAction ? 'disabled' : ''}>
-            <i class="fas fa-check"></i> ${isMr ? 'पुष्टी करा आणि जतन करा' : 'Confirm & Save'}
+            <i class="fas fa-check"></i> ${existingAttConflict ? (isMr ? 'विद्यमान हजेरी अपडेट करा' : 'Update Existing Attendance') : (isMr ? 'पुष्टी करा आणि जतन करा' : 'Confirm & Save')}
           </button>
         </div>
       `;
@@ -1027,7 +1131,9 @@ const MarathiAssistant = (() => {
           draft.rate = draft.amount && draft.quantity ? Math.round((draft.amount / draft.quantity) * 100) / 100 : null;
         } else if (draft.transactionType === 'payment' || draft.transactionType === 'attendance') {
           const sel = card.querySelector('.edit-worker');
-          draft.workerId = sel?.value || null;
+          const nextWid = sel?.value || null;
+          if (nextWid !== draft.workerId) draft.existingAttendance = null;
+          draft.workerId = nextWid;
           draft.workerName = draft.workerId && sel?.selectedOptions?.[0] ? sel.selectedOptions[0].textContent : null;
           draft.attendanceStatus = card.querySelector('.edit-att-status')?.value || 'present';
         }
@@ -1091,30 +1197,65 @@ const MarathiAssistant = (() => {
               clientTxId,
             });
           } else if (draft.transactionType === 'attendance') {
-            await API.farmer.markAttendance({
+            const savePayload = {
               workerId: draft.workerId,
               date: dt,
               status: draft.attendanceStatus || 'present',
               clientTxId,
-            });
+            };
+            if (draft.existingAttendance && draft.existingAttendance.status !== savePayload.status) {
+              savePayload.resolveConflict = 'overwrite';
+            }
+            const attRes = await API.farmer.markAttendance(savePayload);
+            if (!attRes?.success || !attRes?.attendance?._id) {
+              throw new Error(attRes?.message || 'Attendance could not be verified after save');
+            }
+            draft.savedVerifiedAttendance = attRes.attendance;
           }
 
           savedClientTxIds.add(clientTxId);
-          card.querySelector('.action-card-buttons').innerHTML = `<span class="text-success" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-circle-check"></i> ${isMr ? 'जतन केले गेले' : 'Saved'}</span>`;
+          card.querySelector('.action-card-buttons').innerHTML = `<span class="text-success" style="font-weight:700;font-size:0.82rem;"><i class="fas fa-circle-check"></i> ${existingAttConflict ? (isMr ? 'अपडेट व सत्यापित' : 'Updated & Verified') : (isMr ? 'जतन केले गेले' : 'Saved')}</span>`;
+
+          const attDoc = draft.savedVerifiedAttendance;
+          const workerLabel = attDoc?.worker?.name || draft.workerName || (isMr ? 'कामगार' : 'Worker');
+          const confirmTextMr = attDoc
+            ? `✅ **${workerLabel}** यांची हजेरी (**${attDoc.status}**, ₹${Number(attDoc.dailyWage || 0).toLocaleString('en-IN')}) डेटाबेसमध्ये सत्यापित व जतन केली गेली!`
+            : '✅ तुमची नोंद यशस्वीरित्या जतन केली गेली आणि डॅशबोर्ड अपडेट केला आहे!';
+          const confirmTextEn = attDoc
+            ? `✅ Attendance saved & verified for **${workerLabel}** (${attDoc.status}, ₹${Number(attDoc.dailyWage || 0).toLocaleString('en-IN')})!`
+            : '✅ Your entry has been saved and your dashboard has been updated!';
+          showBotMessage(
+            isMr ? confirmTextMr : confirmTextEn,
+            isMr ? 'हजेरी यशस्वीरित्या जतन व सत्यापित केली गेली.' : 'Your entry has been saved.',
+            [],
+            { lang }
+          );
 
           if (typeof FarmerDashboard !== 'undefined') {
             if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
             if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
           }
-
-          showBotMessage(
-            isMr ? '✅ तुमची नोंद यशस्वीरित्या जतन केली गेली आणि डॅशबोर्ड अपडेट केला आहे!' : '✅ Your entry has been saved and your dashboard has been updated!',
-            isMr ? 'तुमची नोंद यशस्वीरित्या जतन केली गेली.' : 'Your entry has been saved.',
-            [],
-            { lang }
-          );
         } catch (err) {
-          showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+          if (Number(err?.status) === 409 && err?.data?.conflict && draft.transactionType === 'attendance') {
+            const ex = err.data.existingRecord || {};
+            draft.existingAttendance = {
+              id: ex._id || null,
+              status: ex.status || 'present',
+              dailyWage: ex.dailyWage || 0,
+              date: draft.transactionDate || getLocalTodayIso(),
+            };
+            renderCardInner();
+            showBotMessage(
+              isMr
+                ? `ℹ️ **${draft.workerName || ''}** यांची **${draft.existingAttendance.date}** ची हजेरी आधीच **${draft.existingAttendance.status}** म्हणून नोंदलेली आहे. ती **${draft.attendanceStatus || 'present'}** वर अपडेट करण्यासाठी वरील **विद्यमान हजेरी अपडेट करा** बटणावर क्लिक करा.`
+                : `ℹ️ Attendance already exists for **${draft.workerName || ''}** on ${draft.existingAttendance.date} as **${draft.existingAttendance.status}**. Click **Update Existing Attendance** above to update it.`,
+              null,
+              [],
+              { skipSpeak: true }
+            );
+          } else {
+            showBotMessage(`⚠️ ${formatAssistantError(err, 'save')}`, null, [], { skipSpeak: true });
+          }
         } finally {
           isSavingAction = false;
           if (confirmBtn && !savedClientTxIds.has(clientTxId)) confirmBtn.disabled = false;
@@ -1154,12 +1295,20 @@ const MarathiAssistant = (() => {
     if (status === 503) {
       return isEn ? 'AI service is currently unavailable.' : 'AI सेवा सध्या उपलब्ध नाही.';
     }
-    if (err?.isInvalidResponse || status === 502 || status === 500 || status === 404) {
-      return isEn
-        ? 'An error occurred while checking details. Please try again.'
-        : 'माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.';
+    if (status === 409 && rawMsg) {
+      return rawMsg;
     }
-    if (status === 400 && rawMsg) return rawMsg;
+    if (status === 403) {
+      return rawMsg || (isEn ? 'You are not authorized to perform this action.' : 'ही क्रिया करण्याची परवानगी नाही.');
+    }
+    if ((status === 400 || status === 404 || status === 422) && rawMsg) {
+      return rawMsg;
+    }
+    if (err?.isInvalidResponse || status === 502 || status === 500) {
+      return isEn
+        ? 'Server error while saving details. Please try again.'
+        : 'सर्व्हर त्रुटी आली आहे. कृपया पुन्हा प्रयत्न करा.';
+    }
     return context === 'save'
       ? isEn ? 'Failed to save entry. Please try again.' : 'नोंद जतन करताना त्रुटी आली.'
       : isEn ? 'Failed to process your request. Please try again.' : 'माहिती तपासताना त्रुटी आली.';
@@ -1282,6 +1431,9 @@ const MarathiAssistant = (() => {
           planSteps,
           reportDownloads,
           deleteDraft,
+          updateDraft,
+          actionDrafts,
+          confirmedOperations,
         } = response.data;
         showBotMessage(reply, speechText, quickReplies, { lang, inputMode, planSteps, reportDownloads });
         if ((kind === 'action_draft' || kind === 'clarification') && extracted && extracted.transactionType !== 'unknown') {
@@ -1290,6 +1442,16 @@ const MarathiAssistant = (() => {
           renderTaskDraftCard(extracted, clientTxId || `task_${Date.now()}`, lang || 'mr');
         } else if (kind === 'delete_confirm' && deleteDraft) {
           renderDeleteConfirmCard(deleteDraft, lang || 'mr');
+        } else if (kind === 'update_confirm' && updateDraft) {
+          renderUpdateConfirmCard(updateDraft, lang || 'mr');
+        } else if (kind === 'multi_action_draft' && Array.isArray(actionDrafts)) {
+          renderMultiActionBundle(actionDrafts, lang || 'mr');
+        }
+        if (Array.isArray(confirmedOperations) && confirmedOperations.some((op) => op.success)) {
+          if (typeof FarmerDashboard !== 'undefined') {
+            if (typeof FarmerDashboard.loadSummary === 'function') await FarmerDashboard.loadSummary();
+            if (typeof FarmerDashboard.refreshCurrentView === 'function') await FarmerDashboard.refreshCurrentView();
+          }
         }
       } else {
         showBotMessage('माहिती तपासताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.', null, [], { skipSpeak: true });

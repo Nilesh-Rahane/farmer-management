@@ -869,6 +869,21 @@
   box-shadow: 0 6px 18px rgba(99, 102, 241, 0.12);
 }
 
+.assistant-update-confirm-card {
+  border-color: #f59e0b;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.14);
+}
+.assistant-multi-bundle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-card-action.is-confirm-all {
+  background: linear-gradient(135deg, #047857 0%, #059669 100%);
+  border-color: #047857;
+  color: #ffffff;
+  width: 100%;
+}
 /* 3. Mobile Responsiveness */
 @media (max-width: 640px) {
   .marathi-assistant-fab {
