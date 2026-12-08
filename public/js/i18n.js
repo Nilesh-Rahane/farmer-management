@@ -203,11 +203,20 @@ const I18n = (() => {
       submitSupportQueryBtn: 'Submit Support Query',
 
       // Topbar & Header
-      searchGlobalPlaceholder: 'Search crops, workers, sales, records...',
+      searchGlobalPlaceholder: 'Search anything...',
       liveSyncMongoTitle: 'Live Sync Data with MongoDB',
       systemNotifications: 'System Notifications',
       switchLanguage: 'Switch Language / भाषा बदला',
       currentActiveFarm: 'Current Active Farm',
+      headerBrandName: 'Farm Ledger',
+      headerBrandTagline: 'Smart Farming Companion',
+      headerGreetingMain: 'Hello, Farmer! 👋',
+      farmOverviewBadgeSub: 'Farm Overview',
+      headerContextSub: "Today's overview of your Farm Ledger",
+      switchActiveFarm: 'Select Farm / Location',
+      manageFarmLocations: 'Manage Farm Locations',
+      headerMenuProfile: 'Profile',
+      headerMenuSettings: 'Settings',
 
       // Quick Banner & Status Pills
       activeWorkforce: 'Active Workforce:',
@@ -1209,11 +1218,20 @@ const I18n = (() => {
       submitSupportQueryBtn: 'चौकशी पाठवा',
 
       // Topbar & Header
-      searchGlobalPlaceholder: 'पिके, मजूर, विक्री, खर्च, नोंदी शोधा...',
+      searchGlobalPlaceholder: 'Search anything...',
       liveSyncMongoTitle: 'थेट डेटाबेस सिंक करा',
       systemNotifications: 'प्रणाली सूचना',
       switchLanguage: 'भाषा बदला / Switch Language',
       currentActiveFarm: 'सक्रिय शेत',
+      headerBrandName: 'फार्म लेजर',
+      headerBrandTagline: 'शेतीचा स्मार्ट साथी',
+      headerGreetingMain: 'नमस्कार, शेतकरी! 👋',
+      farmOverviewBadgeSub: 'Farm Overview',
+      headerContextSub: 'तुमच्या Farm Ledger चा आजचा आढावा',
+      switchActiveFarm: 'शेत / स्थान निवडा',
+      manageFarmLocations: 'शेत स्थाने व्यवस्थापित करा',
+      headerMenuProfile: 'प्रोफाइल',
+      headerMenuSettings: 'सेटिंग्ज',
 
       // Quick Banner & Status Pills
       activeWorkforce: 'सक्रिय मजूर:',
@@ -2115,6 +2133,14 @@ const I18n = (() => {
         }
         btn.setAttribute('title', currentLang === 'en' ? 'मराठी मध्ये बदला' : 'Switch to English');
       });
+
+      const farmerLangLabel = document.getElementById('farmer-lang-label');
+      if (farmerLangLabel) {
+        farmerLangLabel.textContent = currentLang === 'mr' ? 'मराठी' : 'English';
+      }
+      document.querySelectorAll('.topbar-lang-option').forEach((opt) => {
+        opt.classList.toggle('is-active', opt.dataset.lang === currentLang);
+      });
     }
 
     if (typeof document.getElementById === 'function') {
@@ -2205,8 +2231,8 @@ const I18n = (() => {
   const getFarmerTabTitles = () => {
     return {
       overview: {
-        title: t('chartFinancialTrajectory'),
-        sub: currentLang === 'mr' ? 'सर्वसमावेशक नफा-तोटा, पीक महसूल, खर्च आणि थेट विश्लेषण' : 'Comprehensive KPIs, Revenue, Expenses & Real-time Analytics'
+        title: t('myFarm'),
+        sub: t('farmOverviewBadgeSub') || 'Farm Overview'
       },
       crops: {
         title: t('cropsHeader'),
@@ -2322,6 +2348,10 @@ const I18n = (() => {
     getTranslations: (lang) => (lang ? translations[lang] : translations),
   };
 })();
+
+if (typeof window !== 'undefined') {
+  window.I18n = I18n;
+}
 
 // Auto-run translation on DOMContentLoaded if not already initialized
 if (document.readyState === 'loading') {

@@ -18,6 +18,8 @@ const {
   sendPasswordResetOtpEmail,
   verifyTransporter,
   getSmtpStatus,
+  isValidEmailFormat,
+  isNonDeliverableDomain,
 } = require('../utils/emailService');
 
 /**
@@ -353,7 +355,21 @@ router.post('/register', async (req, res) => {
     }
 
     const targetRole = role === 'worker' ? 'worker' : 'farmer';
-    const cleanEmail = email.toLowerCase().trim();
+    const cleanEmail = String(email).toLowerCase().trim();
+
+    if (!isValidEmailFormat(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address.',
+      });
+    }
+
+    if (process.env.NODE_ENV === 'production' && isNonDeliverableDomain(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid personal or business email address. Test or placeholder email domains are not allowed.',
+      });
+    }
 
     // Check if user already exists; upgrade to Dual-Role ONLY when password verifies & new role isn't already held
     const existingUser = await User.findOne({ email: cleanEmail }).select('+password');
@@ -429,7 +445,7 @@ router.post('/register', async (req, res) => {
 
       user = await User.create({
         name: name.trim(),
-        email: email.toLowerCase().trim(),
+        email: cleanEmail,
         password,
         role: 'worker',
         phone: phone ? phone.trim() : '',
@@ -452,7 +468,7 @@ router.post('/register', async (req, res) => {
     } else {
       user = await User.create({
         name: name.trim(),
-        email: email.toLowerCase().trim(),
+        email: cleanEmail,
         password,
         role: 'farmer',
         phone: phone ? phone.trim() : '',
@@ -960,15 +976,22 @@ router.post('/resend-welcome-email', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide user email' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const cleanEmail = String(email).toLowerCase().trim();
+    if (!isValidEmailFormat(cleanEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
     if (!user) {
       return res.status(404).json({ success: false, message: 'Account not found with this email' });
     }
 
     const result = await resendWelcomeEmail(user._id, { lang });
     if (!result.success) {
-      return res.status(500).json({
+      const statusCode = (result.code === 'INVALID_EMAIL_FORMAT' || result.code === 'NON_DELIVERABLE_DOMAIN' || result.code === 'UNDELIVERABLE_DOMAIN') ? 400 : 500;
+      return res.status(statusCode).json({
         success: false,
+        code: result.code || undefined,
         message: result.error || 'Failed to send welcome email',
       });
     }

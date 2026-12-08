@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 84" preserveAspectRatio="none">
+  <defs>
+    <!-- Soft sky wash across right 82%, solid white behind left Farm Ledger brand -->
+    <linearGradient id="skyBase" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="16%" stop-color="#ffffff"/>
+      <stop offset="32%" stop-color="#f3fbf6"/>
+      <stop offset="56%" stop-color="#e3f6ea"/>
+      <stop offset="80%" stop-color="#d2f2df"/>
+      <stop offset="100%" stop-color="#bcebd0"/>
+    </linearGradient>
+
+    <radialGradient id="sunGlow" cx="62%" cy="22%" r="45%">
+      <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#ecfccb" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="farHill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#d7f4df" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#9fe3b4" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#7fd69a" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <linearGradient id="midHill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="15%" stop-color="#c3efd0" stop-opacity="0.7"/>
+      <stop offset="52%" stop-color="#7cd695" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#4bc26e" stop-opacity="0.95"/>
+    </linearGradient>
+
+    <linearGradient id="foreField" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="14%" stop-color="#a7e9ba" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#58ca79" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#2eb457" stop-opacity="0.96"/>
+    </linearGradient>
+
+    <!-- Left white fade mask so branding stays 100% crisp on pure white -->
+    <linearGradient id="leftWhiteFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="13%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="21%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="84" fill="url(#skyBase)"/>
+  <rect width="1600" height="84" fill="url(#sunGlow)"/>
+
+  <!-- Far rolling hills -->
+  <path d="M180,62 C360,44 520,56 760,52 C980,48 1180,32 1380,45 C1490,52 1560,46 1600,42 L1600,84 L180,84 Z" fill="url(#farHill)"/>
+
+  <!-- Soft distant foliage silhouettes -->
+  <g fill="#40ad61" opacity="0.52">
+    <circle cx="460" cy="54" r="9"/>
+    <circle cx="473" cy="56" r="6"/>
+    <circle cx="965" cy="49" r="10"/>
+    <circle cx="980" cy="51" r="7"/>
+    <circle cx="1310" cy="42" r="11"/>
+    <circle cx="1328" cy="45" r="8"/>
+    <circle cx="1540" cy="46" r="12"/>
+    <circle cx="1558" cy="49" r="9"/>
+  </g>
+
+  <!-- Mid rolling meadow hills -->
+  <path d="M140,70 C360,56 620,68 910,58 C1160,49 1380,52 1600,60 L1600,84 L140,84 Z" fill="url(#midHill)"/>
+
+  <!-- Foreground vibrant agricultural meadow strip -->
+  <path d="M100,77 C390,65 710,74 1040,65 C1280,58 1455,64 1600,70 L1600,84 L100,84 Z" fill="url(#foreField)"/>
+
+  <!-- Sunlit crop field contour lines -->
+  <g stroke="#dcfce7" stroke-width="1.2" opacity="0.65" fill="none">
+    <path d="M480,84 Q620,74 750,69"/>
+    <path d="M590,84 Q725,75 840,70"/>
+    <path d="M980,84 Q1125,73 1255,66"/>
+    <path d="M1110,84 Q1245,74 1365,67"/>
+  </g>
+
+  <!-- Clean white fade on far left under Farm Ledger logo -->
+  <rect width="420" height="84" fill="url(#leftWhiteFade)"/>
+</svg>

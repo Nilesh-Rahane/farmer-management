@@ -134,15 +134,16 @@ a:hover {
    ========================================================================== */
 .app-container {
   display: flex;
-  max-width: 1680px;
-  width: calc(100% - 48px);
-  margin: 24px auto;
+  max-width: 1920px;
+  width: 100%;
+  margin: 0 auto;
   background: #ffffff;
-  border-radius: 32px;
-  box-shadow: 0 24px 60px rgba(35, 65, 25, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.3);
-  overflow: hidden;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  overflow-x: clip;
   position: relative;
-  min-height: calc(100vh - 48px);
+  min-height: 100vh;
 }
 
 /* Top Notification / Toast System */
@@ -2548,11 +2549,13 @@ textarea.form-control {
    ========================================================================== */
 .main-content {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   min-height: 100%;
   display: flex;
   flex-direction: column;
   background: #ffffff;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .topbar {
@@ -7513,7 +7516,1164 @@ textarea.form-control {
   }
 }
 
+/* ==========================================================================
+   FARMER DASHBOARD SHELL + EXACT COMPACT HEADER (#farmer-topbar)
+   Full-width compact horizontal header matching Image 1 target design cleanly
+   without modifying dashboard KPIs, charts, cards, or Worker Portal.
+   ========================================================================== */
+#view-farmer.app-container--farmer {
+  flex-direction: column;
+}
 
+#view-farmer .farmer-shell-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}
 
+#farmer-sidebar.sidebar--farmer {
+  position: sticky;
+  top: 76px;
+  align-self: flex-start;
+  height: auto;
+  max-height: calc(100vh - 76px);
+  border-bottom: 1px solid #dcfce7;
+  border-bottom-right-radius: 16px;
+}
 
+#view-farmer .sidebar-header-compact {
+  padding: 10px 14px 4px 14px;
+  flex-shrink: 0;
+}
+
+#view-farmer .sidebar-header-compact .sidebar-scenic-banner {
+  height: 50px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.14);
+}
+
+#view-farmer .sidebar-header-compact .sidebar-scenic-banner img {
+  object-fit: cover;
+  object-position: center;
+}
+
+#farmer-sidebar.sidebar--farmer .sidebar-nav {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 10px 6px 10px;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 163, 74, 0.28) transparent;
+}
+
+#farmer-sidebar.sidebar--farmer .sidebar-section-divider {
+  padding: 4px 8px 2px 8px;
+  margin-top: 2px;
+  font-size: 0.75rem;
+}
+
+#farmer-sidebar.sidebar--farmer .nav-link {
+  padding: 6.5px 11px;
+  font-size: 0.85rem;
+  gap: 10px;
+  border-radius: 10px;
+}
+
+#farmer-sidebar.sidebar--farmer .nav-link .nav-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#farmer-sidebar.sidebar--farmer .nav-link i {
+  font-size: 0.98rem;
+  width: 20px;
+  flex-shrink: 0;
+}
+
+#farmer-sidebar.sidebar--farmer .sidebar-profile-card-wrapper {
+  padding: 18px 12px 12px 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+#farmer-sidebar.sidebar--farmer .sidebar-farmer-card {
+  padding: 6px 9px;
+  gap: 9px;
+}
+
+#farmer-sidebar.sidebar--farmer .farmer-avatar-container {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+#farmer-sidebar.sidebar--farmer .btn-logout-card {
+  padding: 8px 14px;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 992px) {
+  #farmer-sidebar.sidebar--farmer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1050;
+    height: 100%;
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-bottom: none;
+    border-bottom-right-radius: 0;
+  }
+}
+
+#view-farmer .main-content .content-body {
+  padding: 16px 26px 76px;
+}
+
+#view-farmer .dash-quick-banner {
+  margin-bottom: 18px;
+  min-height: 46px;
+  padding: 0;
+}
+
+#farmer-topbar.topbar--farmer {
+  width: 100%;
+  max-width: 100%;
+  min-height: 76px;
+  height: auto;
+  background:
+    url('../images/header-farm-banner.svg') bottom center / 100% 100% no-repeat,
+    linear-gradient(180deg, #ffffff 0%, #f1fbf4 65%, #dcf5e3 100%);
+  border-bottom: 1.5px solid #bfe7c8;
+  box-shadow: 0 2px 10px rgba(22, 163, 74, 0.06);
+  padding: 8px 20px;
+  gap: 12px;
+  overflow: visible;
+  z-index: 120;
+}
+
+#farmer-topbar.topbar--farmer .topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 1. Farm Ledger Leaf Branding + Divider */
+#farmer-topbar .topbar-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .topbar-leaf-logo {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .topbar-leaf-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#farmer-topbar .topbar-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+
+#farmer-topbar .topbar-brand-name {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #15803d;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+#farmer-topbar .topbar-brand-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #4b6355;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+#farmer-topbar .topbar-brand-divider {
+  width: 1px;
+  height: 34px;
+  background: #d5e6da;
+  flex-shrink: 0;
+}
+
+/* 2. Green Pill Navigation Button (माझे शेत / Farm Overview) */
+#farmer-topbar .topbar-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+#farmer-topbar .topbar-myfarm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 5px 14px 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #15803d;
+  background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(21, 128, 61, 0.22);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+  font-family: inherit;
+}
+
+#farmer-topbar .topbar-myfarm-pill:hover,
+#farmer-topbar .topbar-myfarm-pill[aria-expanded="true"] {
+  filter: brightness(1.04);
+  box-shadow: 0 5px 14px rgba(21, 128, 61, 0.28);
+  transform: translateY(-1px);
+}
+
+#farmer-topbar .topbar-myfarm-icon {
+  font-size: 1.05rem;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .topbar-myfarm-text {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  min-width: 0;
+}
+
+#farmer-topbar .topbar-myfarm-pill .page-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.16;
+  margin: 0;
+  white-space: nowrap;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#farmer-topbar .topbar-myfarm-pill .page-subtitle {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.14;
+  white-space: nowrap;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#farmer-topbar .topbar-myfarm-chevron {
+  color: rgba(255, 255, 255, 0.92) !important;
+  margin-left: 2px;
+}
+
+/* 3. White Rounded Farm Selector Pill */
+#farmer-topbar .farm-select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  max-width: 190px;
+  background: #ffffff;
+  border: 1px solid #d7e6dc;
+  border-radius: 999px;
+  padding: 0 13px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #14532d;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  font-family: inherit;
+}
+
+#farmer-topbar .farm-select-pill:hover,
+#farmer-topbar .farm-select-pill[aria-expanded="true"] {
+  border-color: #86efac;
+  background: #f8fdf9;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.12);
+}
+
+#farmer-topbar .farm-pill-icon-badge {
+  color: #15803d;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .farm-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#farmer-topbar .pill-chevron {
+  font-size: 0.65rem;
+  color: #4b6355;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+#farmer-topbar button[aria-expanded="true"] .pill-chevron {
+  transform: rotate(180deg);
+}
+
+/* 4 & 5. Center Greeting + Search */
+#farmer-topbar.topbar--farmer .topbar-center {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+#farmer-topbar .topbar-greeting-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+#farmer-topbar .topbar-greeting-text {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #14532d;
+  line-height: 1.22;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 225px;
+}
+
+#farmer-topbar .topbar-context-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #3f5747;
+  margin: 2px 0 0;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+#farmer-topbar .topbar-search-wrap {
+  flex: 1 1 160px;
+  max-width: 235px;
+  min-width: 120px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #d7e6dc;
+  border-radius: 999px;
+  padding: 0 13px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#farmer-topbar .topbar-search-wrap:focus-within {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+}
+
+#farmer-topbar .topbar-search-wrap .search-icon {
+  color: #475569;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .topbar-search-input {
+  border: none;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  font-size: 0.84rem;
+  color: #0f172a;
+  font-family: inherit;
+}
+
+#farmer-topbar .topbar-search-input::placeholder {
+  color: #64748b;
+}
+
+#farmer-topbar .topbar-search-clear {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.78rem;
+}
+
+#farmer-topbar .topbar-search-clear:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+/* F–J. Right Controls */
+#farmer-topbar.topbar--farmer .topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#farmer-topbar .topbar-mobile-search-btn {
+  display: none;
+}
+
+/* F. Online Status Pill matching bright green pill in reference */
+#farmer-topbar .offline-status-pill {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  gap: 6px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.18);
+}
+
+#farmer-topbar .offline-status-pill.online {
+  background: #22c55e;
+  border: 1px solid #16a34a;
+  color: #ffffff;
+}
+
+#farmer-topbar .offline-status-pill.online .status-indicator-dot {
+  width: 8px;
+  height: 8px;
+  background: #dcfce7;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+#farmer-topbar .offline-status-pill.offline {
+  background: #ef4444;
+  border: 1px solid #dc2626;
+  color: #ffffff;
+}
+
+#farmer-topbar .offline-status-pill.offline .status-indicator-dot {
+  background: #fee2e2;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+}
+
+/* G & H. Circular Refresh & Bell Buttons */
+#farmer-topbar .btn-topbar-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #d5e5da;
+  color: #0f172a;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+}
+
+#farmer-topbar .btn-topbar-icon:hover {
+  background: #ffffff;
+  border-color: #86efac;
+  color: #15803d;
+  transform: translateY(-1px);
+}
+
+#farmer-topbar .topbar-bell-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  line-height: 1;
+  box-shadow: 0 2px 4px rgba(239, 68, 68, 0.28);
+}
+
+/* I. Language Selector Pill */
+#farmer-topbar .farmer-lang-trigger {
+  height: 32px;
+  padding: 0 9px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #d5e5da;
+  color: #0f172a;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+  transition: background 0.16s ease, border-color 0.16s ease;
+  font-family: inherit;
+}
+
+#farmer-topbar .farmer-lang-trigger:hover,
+#farmer-topbar .farmer-lang-trigger[aria-expanded="true"] {
+  background: #ffffff;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+/* J. Circular Green User Profile Trigger */
+#farmer-topbar .topbar-profile-trigger {
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #16a34a;
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.28);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+#farmer-topbar .topbar-profile-trigger:hover,
+#farmer-topbar .topbar-profile-trigger[aria-expanded="true"] {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(22, 163, 74, 0.36);
+}
+
+#farmer-topbar .topbar-avatar-circle {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #16a34a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+#farmer-topbar .topbar-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+#farmer-topbar .topbar-avatar-icon {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+/* Shared Dropdown Menus */
+#farmer-topbar .topbar-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 195px;
+  background: #ffffff;
+  border: 1px solid #e2ece5;
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.13), 0 2px 6px rgba(15, 23, 42, 0.04);
+  z-index: 160;
+}
+
+#farmer-topbar .topbar-nav-menu,
+#farmer-topbar .topbar-farm-menu {
+  left: 0;
+  right: auto;
+  min-width: 230px;
+}
+
+#farmer-topbar .topbar-lang-menu {
+  min-width: 160px;
+}
+
+#farmer-topbar .topbar-dropdown-header {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding: 6px 10px 4px;
+}
+
+#farmer-topbar .topbar-farm-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+#farmer-topbar .topbar-dropdown-divider {
+  height: 1px;
+  background: #f1f5f9;
+  margin: 5px 4px;
+}
+
+#farmer-topbar .topbar-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e293b;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+#farmer-topbar .topbar-dropdown-item:hover {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+#farmer-topbar .topbar-dropdown-item.is-active {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+#farmer-topbar .topbar-dropdown-item .topbar-check-icon {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: #16a34a;
+  opacity: 0;
+}
+
+#farmer-topbar .topbar-dropdown-item.is-active .topbar-check-icon {
+  opacity: 1;
+}
+
+#farmer-topbar .topbar-dropdown-item--danger {
+  color: #ef4444;
+}
+
+#farmer-topbar .topbar-dropdown-item--danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+#farmer-topbar .lang-option-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+#farmer-topbar .topbar-profile-summary {
+  padding: 7px 11px 5px;
+}
+
+#farmer-topbar .topbar-profile-summary-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+#farmer-topbar .topbar-profile-summary-meta {
+  font-size: 0.73rem;
+  color: #64748b;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Laptop / Compact Desktop (1025px - 1400px): Single aligned row across full card width */
+@media (max-width: 1400px) and (min-width: 1025px) {
+  #farmer-topbar.topbar--farmer {
+    padding: 8px 14px;
+    gap: 8px;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-left {
+    gap: 8px;
+  }
+
+  #farmer-topbar .topbar-leaf-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  #farmer-topbar .topbar-brand-name {
+    font-size: 1.02rem;
+  }
+
+  #farmer-topbar .topbar-brand-sub {
+    font-size: 0.63rem;
+  }
+
+  #farmer-topbar .topbar-brand-divider {
+    height: 30px;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill {
+    height: 40px;
+    padding: 4px 11px 4px 10px;
+    gap: 7px;
+  }
+
+  #farmer-topbar .topbar-myfarm-icon {
+    font-size: 0.92rem;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill .page-title {
+    font-size: 0.86rem;
+    max-width: 115px;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill .page-subtitle {
+    font-size: 0.6rem;
+    max-width: 115px;
+  }
+
+  #farmer-topbar .farm-select-pill {
+    height: 35px;
+    max-width: 160px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-center {
+    gap: 10px;
+  }
+
+  #farmer-topbar .topbar-greeting-text {
+    font-size: 0.9rem;
+    max-width: 185px;
+  }
+
+  #farmer-topbar .topbar-context-sub {
+    font-size: 0.66rem;
+    max-width: 215px;
+  }
+
+  #farmer-topbar .topbar-search-wrap {
+    flex: 1 1 130px;
+    min-width: 105px;
+    max-width: 185px;
+    height: 35px;
+    padding: 0 11px;
+  }
+
+  #farmer-topbar .topbar-search-input {
+    font-size: 0.78rem;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-right {
+    gap: 5px;
+  }
+
+  #farmer-topbar .offline-status-pill {
+    height: 31px;
+    padding: 0 9px;
+    font-size: 0.73rem;
+  }
+
+  #farmer-topbar .btn-topbar-icon {
+    width: 31px;
+    height: 31px;
+    font-size: 0.78rem;
+  }
+
+  #farmer-topbar .farmer-lang-trigger {
+    height: 31px;
+    padding: 0 9px;
+    font-size: 0.73rem;
+  }
+
+  #farmer-topbar .topbar-profile-trigger {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Tablet & Compact Viewports (<= 1120px): clean 2-row responsive header */
+@media (max-width: 1120px) {
+  #farmer-topbar.topbar--farmer {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 10px 16px;
+    min-height: 0;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-center {
+    display: flex !important;
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid rgba(22, 163, 74, 0.14);
+  }
+
+  #farmer-topbar .topbar-greeting-block {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  #farmer-topbar .topbar-search-wrap {
+    flex: 0 1 260px;
+  }
+}
+
+/* Mobile Viewports (<= 768px): compact header + collapsible search, zero horizontal overflow */
+@media (max-width: 768px) {
+  #farmer-topbar.topbar--farmer {
+    padding: 9px 12px;
+    gap: 7px;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-left {
+    gap: 7px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #farmer-topbar .topbar-brand-lockup,
+  #farmer-topbar .topbar-brand-divider {
+    display: none;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill {
+    height: 38px;
+    padding: 4px 10px 4px 9px;
+    gap: 6px;
+  }
+
+  #farmer-topbar .topbar-myfarm-icon {
+    font-size: 0.88rem;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill .page-title {
+    font-size: 0.82rem;
+    max-width: 90px;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill .page-subtitle {
+    font-size: 0.6rem;
+    max-width: 90px;
+  }
+
+  #farmer-topbar .farm-select-pill {
+    height: 34px;
+    max-width: 115px;
+    padding: 0 9px;
+    font-size: 0.72rem;
+    gap: 5px;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-right {
+    gap: 5px;
+  }
+
+  #farmer-topbar .topbar-mobile-search-btn {
+    display: inline-flex;
+  }
+
+  #farmer-topbar .offline-status-pill {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 0.7rem;
+  }
+
+  #farmer-topbar .btn-topbar-icon {
+    width: 31px;
+    height: 31px;
+    font-size: 0.78rem;
+  }
+
+  #farmer-topbar .farmer-lang-trigger {
+    height: 31px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  #farmer-topbar .topbar-right .farmer-lang-trigger .lang-current-label {
+    display: inline;
+  }
+
+  #farmer-topbar .topbar-profile-trigger {
+    width: 34px;
+    height: 34px;
+  }
+
+  #farmer-topbar.topbar--farmer .topbar-center {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding-top: 6px;
+  }
+
+  #farmer-topbar .topbar-greeting-text {
+    font-size: 0.86rem;
+    max-width: none;
+  }
+
+  #farmer-topbar .topbar-context-sub {
+    font-size: 0.68rem;
+    max-width: none;
+  }
+
+  #farmer-topbar .topbar-search-wrap {
+    display: none;
+    flex: 1 1 100%;
+    max-width: none;
+    height: 36px;
+  }
+
+  #farmer-topbar.is-mobile-search-open .topbar-search-wrap {
+    display: flex;
+  }
+}
+
+/* Narrow Mobile (<= 480px) */
+@media (max-width: 480px) {
+  #farmer-topbar.topbar--farmer {
+    padding: 8px 10px;
+  }
+
+  #farmer-topbar .farm-select-pill {
+    max-width: 92px;
+    padding: 0 7px;
+    font-size: 0.69rem;
+  }
+
+  #farmer-topbar .topbar-myfarm-pill .page-subtitle {
+    display: none;
+  }
+
+  #farmer-topbar .offline-status-pill .status-text {
+    display: none;
+  }
+
+  #farmer-topbar .offline-status-pill {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  #farmer-topbar .farmer-lang-trigger .pill-chevron {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   APPLICATION-WIDE RESPONSIVE LAYOUT & COMPONENT POLISH (FARMER & WORKER)
+   ========================================================================== */
+.farmer-tab-pane,
+.worker-tab-pane,
+.content-body,
+.data-card,
+.chart-card,
+.portal-card,
+.weather-card,
+.weather-hero-card,
+.report-summary-banner,
+.table-responsive,
+.worker-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-responsive,
+.worker-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Inline Search Input Icon Positioning (Workers & Archived Workers Toolbars) */
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-box > i {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  font-size: 0.84rem;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.search-box > input.form-control {
+  padding-left: 33px;
+  width: 100%;
+}
+
+/* Consistent Overview KPI Row Alignment */
+.stat-grid.stat-grid-overview {
+  align-items: stretch;
+}
+
+.stat-grid-overview .stat-card {
+  min-height: 104px;
+  height: 100%;
+}
+
+/* Weather Location Dropdown Minimum Width */
+#weather-farm-location-select {
+  min-width: 185px;
+}
+
+/* Clean Button Icon + Text Vertical Centering */
+.btn,
+.quick-action-card,
+.btn-action-pill,
+.btn-period-pill,
+.btn-lower-outline {
+  align-items: center;
+}
+
+/* Modals Fit Cleanly Inside Any Viewport */
+.modal-backdrop {
+  padding: 12px;
+}
+
+.modal-dialog,
+.modal-card {
+  max-width: min(100%, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-body {
+  overflow-y: auto;
+}
+
+@media (min-width: 993px) {
+  .sidebar {
+    transform: none !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+}
+
+@media (max-width: 992px) {
+  .sidebar {
+    transform: translateX(-110%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.25s ease, visibility 0.25s ease;
+  }
+
+  .sidebar.mobile-open,
+  .sidebar.active {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  #view-farmer .main-content .content-body {
+    padding: 14px 16px 76px;
+  }
+}
+
+@media (max-width: 768px) {
+  #view-farmer .main-content .content-body,
+  #view-worker .main-content .content-body {
+    padding: 12px 12px 76px;
+  }
+
+  .data-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .data-card-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .crop-detail-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .filter-bar > div {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .filter-bar .search-box,
+  .filter-bar .search-input-wrap,
+  .filter-bar select.form-control,
+  .filter-bar input[type="date"] {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .dual-location-pills,
+  .dual-pill-card {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
 

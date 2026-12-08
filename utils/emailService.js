@@ -4,8 +4,111 @@
  * idempotent dispatch, safe fallback logging, verification, and retry mechanisms.
  */
 
+const dns = require('dns').promises;
 const nodemailer = require('nodemailer');
 const User = require('../models/User');
+
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const NON_DELIVERABLE_DOMAINS = new Set([
+  'test.com',
+  'example.com',
+  'example.org',
+  'example.net',
+  'testfarm.com',
+  'testmail.com',
+  'localhost',
+  'invalid',
+  'domain.com',
+]);
+const NON_DELIVERABLE_SUFFIXES = ['.test', '.example', '.invalid', '.local', '.localhost'];
+
+const isValidEmailFormat = (email) => {
+  if (!email || typeof email !== 'string') return false;
+  return EMAIL_FORMAT_REGEX.test(email.trim().toLowerCase());
+};
+
+const getEmailDomain = (email) => {
+  if (!email || typeof email !== 'string') return '';
+  const atIdx = email.lastIndexOf('@');
+  if (atIdx === -1) return '';
+  return email.slice(atIdx + 1).trim().toLowerCase();
+};
+
+const isNonDeliverableDomain = (email) => {
+  const domain = getEmailDomain(email);
+  if (!domain) return true;
+  if (NON_DELIVERABLE_DOMAINS.has(domain)) return true;
+  return NON_DELIVERABLE_SUFFIXES.some((suffix) => domain.endsWith(suffix));
+};
+
+/**
+ * Verifies recipient email syntax, blocks reserved/test domains, and performs
+ * a fast non-blocking DNS MX/A check so live SMTP never fires guaranteed-bounce emails.
+ */
+const verifyRecipientDeliverability = async (rawEmail) => {
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  if (!isValidEmailFormat(email)) {
+    return {
+      deliverable: false,
+      code: 'INVALID_EMAIL_FORMAT',
+      reason: 'Recipient email address format is invalid.',
+    };
+  }
+
+  const domain = getEmailDomain(email);
+  if (isNonDeliverableDomain(email)) {
+    return {
+      deliverable: false,
+      code: 'NON_DELIVERABLE_DOMAIN',
+      reason: `Skipped live SMTP delivery for non-deliverable/test domain (${domain}).`,
+    };
+  }
+
+  // Only run DNS MX check when a real SMTP transporter is configured
+  const config = getSmtpConfig();
+  if (!config.isConfigured) {
+    return { deliverable: true, email };
+  }
+
+  try {
+    const mxResult = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise((resolve) => setTimeout(() => resolve({ dnsTimeout: true }), 2000)),
+    ]);
+
+    if (mxResult && mxResult.dnsTimeout) {
+      return { deliverable: true, email };
+    }
+    if (Array.isArray(mxResult) && mxResult.length > 0) {
+      return { deliverable: true, email };
+    }
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'ENOTFOUND' || code === 'ENODATA' || code === 'ENOTIMP') {
+      // RFC 5321 fallback: check A record if no MX record exists
+      try {
+        const aRecords = await Promise.race([
+          dns.resolve4(domain),
+          new Promise((resolve) => setTimeout(() => resolve({ dnsTimeout: true }), 1500)),
+        ]);
+        if ((aRecords && aRecords.dnsTimeout) || (Array.isArray(aRecords) && aRecords.length > 0)) {
+          return { deliverable: true, email };
+        }
+      } catch (aErr) {
+        const aCode = aErr && aErr.code;
+        if (aCode === 'ENOTFOUND' || aCode === 'ENODATA') {
+          return {
+            deliverable: false,
+            code: 'UNDELIVERABLE_DOMAIN',
+            reason: `Recipient domain "${domain}" has no valid MX or DNS mail records (${aCode}).`,
+          };
+        }
+      }
+    }
+  }
+
+  return { deliverable: true, email };
+};
 
 /**
  * Masks an email or username for safe logging without exposing credentials
@@ -388,31 +491,61 @@ const buildWelcomeEmailTemplate = ({ name, email, role, lang = 'en' }) => {
  */
 const sendWelcomeEmail = async (user, options = {}) => {
   if (!user || !user.email) {
-    return { success: false, error: 'No user email provided' };
+    return { success: false, code: 'NO_EMAIL', error: 'No user email provided' };
   }
+
+  let recipientEmail = String(user.email).trim().toLowerCase();
 
   try {
     // 1. Check if user already received welcome email (Prevent duplicate emails!)
     if (user.welcomeEmailSent) {
-      console.log(`[EmailService] User ${user.email} already received welcome email. Skipping.`);
+      console.log(`[EmailService] User ${maskEmail(recipientEmail)} already received welcome email. Skipping.`);
       return { success: true, alreadySent: true, message: 'Welcome email was already sent.' };
     }
 
-    // 2. Fetch fresh user if id provided to ensure state accuracy
+    // 2. Fetch fresh user from MongoDB when _id is provided so we strictly use the persisted registered email
     let userDoc = user;
-    if (user._id && typeof user.save !== 'function') {
-      userDoc = await User.findById(user._id);
+    if (user._id) {
+      const dbUser = typeof user.save === 'function' ? user : await User.findById(user._id);
+      if (dbUser) {
+        userDoc = dbUser;
+        if (dbUser.email) {
+          recipientEmail = String(dbUser.email).trim().toLowerCase();
+        }
+      }
     }
     if (userDoc && userDoc.welcomeEmailSent) {
-      console.log(`[EmailService] User ${user.email} already marked as sent in DB. Skipping.`);
+      console.log(`[EmailService] User ${maskEmail(recipientEmail)} already marked as sent in DB. Skipping.`);
       return { success: true, alreadySent: true, message: 'Welcome email was already sent.' };
+    }
+
+    // 3. Validate email format and ensure recipient domain is deliverable before touching SMTP
+    const deliverability = await verifyRecipientDeliverability(recipientEmail);
+    if (!deliverability.deliverable) {
+      console.warn(`[EmailService] Skipping welcome email for ${maskEmail(recipientEmail)}: ${deliverability.reason}`);
+      try {
+        if (userDoc && userDoc._id) {
+          await User.findByIdAndUpdate(userDoc._id, {
+            welcomeEmailSent: false,
+            welcomeEmailError: `[${deliverability.code}] ${deliverability.reason}`,
+          });
+        }
+      } catch (dbErr) {
+        console.error('[EmailService] Failed to record validation skip in user doc:', dbErr.message);
+      }
+      return {
+        success: false,
+        skipped: true,
+        code: deliverability.code,
+        error: deliverability.reason,
+      };
     }
 
     const lang = options.lang || 'en';
     const { subject, html, text } = buildWelcomeEmailTemplate({
-      name: user.name || 'Farmer',
-      email: user.email,
-      role: user.role || 'farmer',
+      name: (userDoc && userDoc.name) || user.name || 'Farmer',
+      email: recipientEmail,
+      role: (userDoc && userDoc.role) || user.role || 'farmer',
       lang,
     });
 
@@ -422,18 +555,18 @@ const sendWelcomeEmail = async (user, options = {}) => {
 
     const mailOptions = {
       from: fromAddress,
-      to: user.email,
+      to: recipientEmail,
       subject,
       text,
       html,
     };
 
-    console.log(`[EmailService] Delivering Welcome Email to ${user.email} using ${config.isConfigured ? `${config.host}:${config.port}` : 'Mock Transport'} (From: ${fromAddress})...`);
+    console.log(`[EmailService] Delivering Welcome Email to ${maskEmail(recipientEmail)} using ${config.isConfigured ? `${config.host}:${config.port}` : 'Mock Transport'} (From: ${maskEmail(config.user || 'no-reply@farmledger.com')})...`);
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`[EmailService]  Welcome Email sent successfully to ${user.email}! Message ID: ${info.messageId}`);
+    console.log(`[EmailService] Welcome Email sent successfully to ${maskEmail(recipientEmail)}! Message ID: ${info.messageId}`);
 
-    // 3. Mark as sent in database to prevent duplicates
+    // 4. Mark as sent in database to prevent duplicates
     if (userDoc && typeof userDoc.save === 'function') {
       userDoc.welcomeEmailSent = true;
       userDoc.welcomeEmailSentAt = new Date();
@@ -449,21 +582,19 @@ const sendWelcomeEmail = async (user, options = {}) => {
 
     return {
       success: true,
+      recipient: recipientEmail,
       messageId: info.messageId,
       message: 'Welcome email sent successfully.',
     };
   } catch (error) {
-    console.error(`[EmailService] ❌ Failed to send welcome email to ${user.email}:`);
+    console.error(`[EmailService] Failed to send welcome email to ${maskEmail(recipientEmail)}:`);
     console.error(`   - Error Message: ${error.message}`);
     console.error(`   - Error Code: ${error.code || 'N/A'}`);
     if (error.response) {
       console.error(`   - SMTP Server Response: ${error.response}`);
     }
     if (error.message.includes('534') || error.message.includes('Application-specific password')) {
-      console.error('   👉 [Google SMTP Notice] Google requires a 16-character App Password instead of your normal account password.');
-      console.error('      1. Enable 2-Step Verification at https://myaccount.google.com/security');
-      console.error('      2. Generate an App Password at https://myaccount.google.com/apppasswords');
-      console.error('      3. Update SMTP_PASS=<your_16_digit_app_password> in .env and Vercel.');
+      console.error('   [Google SMTP Notice] Google requires a 16-character App Password instead of your normal account password.');
     }
 
     // Record error in database safely without crashing registration
@@ -578,9 +709,15 @@ const buildWeatherAlertEmailTemplate = (farmer, alertData, locationName, isMarat
  * Sends a Weather Alert email to the farmer
  */
 const sendWeatherAlertEmail = async (farmer, alertData, locationName, isMarathi = true) => {
-  const email = (farmer && farmer.email ? String(farmer.email).trim() : '');
+  const email = (farmer && farmer.email ? String(farmer.email).trim().toLowerCase() : '');
   if (!email) {
     return { success: false, skipped: true, reason: 'Farmer has no email registered' };
+  }
+
+  const deliverability = await verifyRecipientDeliverability(email);
+  if (!deliverability.deliverable) {
+    console.warn(`[EmailService] Skipping weather alert email for ${maskEmail(email)}: ${deliverability.reason}`);
+    return { success: false, skipped: true, code: deliverability.code, reason: deliverability.reason };
   }
 
   const isSevere = alertData.severity === 'severe';
@@ -731,6 +868,15 @@ const sendPasswordResetOtpEmail = async (user, otp, options = {}) => {
     return { success: false, error: 'Recipient email address is required' };
   }
 
+  const deliverability = await verifyRecipientDeliverability(email);
+  if (!deliverability.deliverable) {
+    return {
+      success: false,
+      code: deliverability.code,
+      error: deliverability.reason,
+    };
+  }
+
   const smtpConfig = getSmtpConfig();
   if (!smtpConfig.isConfigured) {
     console.error('[EmailService] Password Reset OTP cannot be sent: SMTP credentials are not configured.');
@@ -803,4 +949,7 @@ module.exports = {
   createTransporter,
   verifyTransporter,
   getSmtpStatus,
+  isValidEmailFormat,
+  isNonDeliverableDomain,
+  verifyRecipientDeliverability,
 };

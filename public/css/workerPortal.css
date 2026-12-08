@@ -40,10 +40,19 @@
 #view-worker {
   background-color: var(--wp-bg) !important;
   min-height: 100vh;
+  align-items: flex-start;
 }
 
 #view-worker .main-content {
   background-color: var(--wp-bg) !important;
+  min-width: 0;
+  max-width: 100%;
+}
+
+#view-worker .content-body {
+  min-width: 0;
+  max-width: 100%;
+  padding: 20px 24px 76px;
 }
 
 /* ==========================================================================
@@ -53,8 +62,16 @@
   width: 270px;
   background: #ffffff;
   border-right: 1px solid #e7efe7;
+  border-bottom: 1px solid #e7efe7;
+  border-bottom-right-radius: 16px;
   display: flex;
   flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: auto;
+  max-height: 100vh;
+  overflow: hidden;
   z-index: 100;
   box-shadow: 2px 0 12px rgba(0, 0, 0, 0.02);
 }
@@ -101,15 +118,16 @@
 
 /* Sidebar Worker Profile Card */
 .sidebar-worker-profile-card {
-  margin: 22px 16px 10px 16px;
-  padding: 10px 14px;
+  margin: 14px 14px 8px 14px;
+  padding: 10px 12px;
   background: #f8faf8;
   border: 1px solid #eef4ee;
   border-radius: var(--wp-radius-md);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   position: relative;
+  flex-shrink: 0;
 }
 
 .sidebar-mobile-close-btn {
@@ -176,19 +194,21 @@
 
 /* Sidebar Nav */
 #worker-sidebar .sidebar-nav {
-  padding: 12px 14px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  flex: 1;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 #worker-sidebar .nav-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 16px;
+  gap: 11px;
+  padding: 9px 14px;
   border-radius: var(--wp-radius-md);
   font-size: 0.9rem;
   font-weight: 600;
@@ -241,34 +261,35 @@
 
 /* Sidebar Artwork */
 .sidebar-farm-artwork {
-  margin: 8px 16px 14px 16px;
+  margin: 8px 14px 10px 14px;
   border-radius: var(--wp-radius-lg);
   overflow: hidden;
   background: #ffffff;
   border: 1px solid #e2ece2;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   text-align: center;
+  flex-shrink: 0;
 }
 
 .sidebar-farm-artwork img {
   width: 100%;
-  height: 115px;
+  height: 98px;
   object-fit: cover;
   display: block;
 }
 
 .sidebar-farm-artwork .artwork-caption {
-  padding: 10px 12px;
-  font-size: 0.82rem;
+  padding: 8px 10px;
+  font-size: 0.8rem;
   color: var(--wp-slate-700);
   background: #ffffff;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 /* Sidebar Logout Button */
 .btn-logout-sidebar {
-  margin: 0 16px 18px 16px;
-  padding: 10px 16px;
+  margin: 0 14px 14px 14px;
+  padding: 9px 14px;
   border-radius: 9999px;
   background: #ffffff;
   border: 1.5px solid #e2e8f0;
@@ -281,6 +302,7 @@
   gap: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
+  flex-shrink: 0;
 }
 
 .btn-logout-sidebar:hover {
@@ -1253,12 +1275,18 @@
     top: 0;
     left: 0;
     bottom: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-bottom: none;
+    border-bottom-right-radius: 0;
     width: 280px;
     max-width: 85vw;
     z-index: 1050;
-    transform: translateX(-100%);
+    transform: translateX(-110%);
+    visibility: hidden;
+    pointer-events: none;
     box-shadow: 6px 0 28px rgba(0, 0, 0, 0.3);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -1266,6 +1294,8 @@
   #worker-sidebar.active,
   #worker-sidebar.mobile-open {
     transform: translateX(0) !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
   }
 
   #view-worker {

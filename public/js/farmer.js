@@ -37,12 +37,16 @@ const FarmerDashboard = (() => {
     bindEvents();
     initCropDoctor();
     initWeatherModule();
+    syncTopbarGreetingAndDate();
     await loadSummary();
+    refreshUnreadNotificationCount();
+    syncTopbarFarmDropdown();
   };
 
   const bindEvents = () => {
     if (eventsBound) return;
     eventsBound = true;
+    bindTopbarControls();
     bindProfilePhotoModalEvents();
     // Navigation tabs in sidebar
     document.querySelectorAll('.farmer-nav-btn').forEach((btn) => {
@@ -72,6 +76,8 @@ const FarmerDashboard = (() => {
       refreshBtn.addEventListener('click', async () => {
         refreshBtn.classList.add('spin-anim');
         await loadActiveTab();
+        refreshUnreadNotificationCount();
+        syncTopbarFarmDropdown();
         setTimeout(() => refreshBtn.classList.remove('spin-anim'), 600);
         App.showToast('Data synced with MongoDB', 'success');
       });
@@ -417,6 +423,8 @@ const FarmerDashboard = (() => {
         if (pageTitleEl) pageTitleEl.textContent = titles[activeTab].title;
         if (pageSubEl) pageSubEl.textContent = titles[activeTab].sub;
       }
+      syncTopbarGreetingAndDate();
+      renderTopbarFarmDropdownList();
       if (activeTab === 'overview' && dashboardData && dashboardData.summary) {
         const profitBadge = document.getElementById('kpi-profit-margin');
         if (profitBadge) {
@@ -539,7 +547,7 @@ const FarmerDashboard = (() => {
     });
 
     // Update topbar breadcrumb
-    const tabTitles = window.I18n && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : {
+    const tabTitles = typeof I18n !== 'undefined' && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : {
       overview: { title: 'Farm Financial Overview', sub: 'Comprehensive KPIs, Revenue, Expenses & Real-time Analytics' },
       crops: { title: 'Crop Records & Cultivation Ledger', sub: 'Track Planting Dates, Sowing Schedules, Acreage & Expected Harvests' },
       workers: { title: 'Worker Directory & Wage Ledgers', sub: 'Manage Farm Hands, Daily Wage Rates & Outstanding Balances' },
@@ -6035,21 +6043,46 @@ const FarmerDashboard = (() => {
   };
 
   /**
-   * Update Sidebar Weather Alert Badge
+   * Update Sidebar & Topbar Notification Alert Badges
    */
   const updateWeatherSidebarBadge = (count) => {
+    const safeCount = Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
     const badge = document.getElementById('nav-weather-badge');
     if (badge) {
-      if (count > 0) {
-        badge.textContent = count;
+      if (safeCount > 0) {
+        badge.textContent = safeCount;
         badge.style.display = 'inline-block';
       } else {
         badge.style.display = 'none';
       }
     }
+    const bellBadge = document.getElementById('farmer-bell-badge');
+    if (bellBadge) {
+      if (safeCount > 0) {
+        bellBadge.textContent = safeCount > 99 ? '99+' : String(safeCount);
+        bellBadge.style.display = 'inline-flex';
+      } else {
+        bellBadge.textContent = '0';
+        bellBadge.style.display = 'none';
+      }
+    }
     const bellDot = document.querySelector('.btn-topbar-bell .bell-dot');
     if (bellDot) {
-      bellDot.style.display = count > 0 ? 'block' : 'none';
+      bellDot.style.display = !bellBadge && safeCount > 0 ? 'block' : 'none';
+    }
+  };
+
+  /**
+   * Fetch real unread notification count dynamically without hardcoded values
+   */
+  const refreshUnreadNotificationCount = async () => {
+    try {
+      const res = await API.farmer.getWeatherNotifications();
+      if (res && res.success) {
+        updateWeatherSidebarBadge(res.unreadCount || 0);
+      }
+    } catch (_) {
+      // Non-blocking background sync
     }
   };
 
@@ -6083,6 +6116,12 @@ const FarmerDashboard = (() => {
   const onFarmLocationSelected = async (locationId) => {
     if (!locationId) return;
     selectedLocationId = locationId;
+    const matched = (currentFarmLocations || []).find((loc) => String(loc._id) === String(locationId));
+    const farmTopEl = document.getElementById('farmer-farm-name-top');
+    if (matched && farmTopEl) {
+      farmTopEl.textContent = matched.farmName || matched.village || matched.taluka || matched.district || farmTopEl.textContent;
+    }
+    renderTopbarFarmDropdownList();
     await loadWeather(false);
   };
 
@@ -7634,6 +7673,7 @@ const FarmerDashboard = (() => {
           if (typeof App !== 'undefined' && App.renderFarmerAvatar) {
             await App.renderFarmerAvatar(updatedUser);
           }
+          syncTopbarAvatar();
           selectedProfilePhotoFile = null;
           App.closeModal('modal-farmer-profile-photo');
           App.showToast('Profile photo updated successfully', 'success');
@@ -7666,6 +7706,7 @@ const FarmerDashboard = (() => {
           if (typeof App !== 'undefined' && App.renderFarmerAvatar) {
             await App.renderFarmerAvatar(updatedUser);
           }
+          syncTopbarAvatar();
           App.closeModal('modal-farmer-profile-photo');
           App.showToast('Profile photo reset to default', 'info');
         } catch (err) {
@@ -7677,6 +7718,339 @@ const FarmerDashboard = (() => {
     }
   };
 
+
+  // =========================================================================
+  // FARMER TOPBAR CONTROLLER (Dynamic Greeting, Date, Farm Switcher & Menus)
+  // =========================================================================
+  let topbarControlsBound = false;
+  let sidebarAvatarObserver = null;
+
+  const getHeaderUser = () => {
+    if (typeof App !== 'undefined' && typeof App.getCurrentUser === 'function') {
+      const u = App.getCurrentUser();
+      if (u) return u;
+    }
+    return (typeof API !== 'undefined' && typeof API.getUser === 'function' ? API.getUser() : null) || {};
+  };
+
+  const syncTopbarAvatar = () => {
+    const user = getHeaderUser();
+    const sidebarImg = document.getElementById('farmer-sidebar-avatar-img');
+    const topImg = document.getElementById('farmer-topbar-avatar-img');
+    const topIconWrap = document.getElementById('farmer-topbar-avatar-letter');
+    if (!topImg || !topIconWrap) return;
+
+    const avatarPath = (user && typeof user.avatar === 'string') ? user.avatar.trim() : '';
+    const hasCustomPhoto = Boolean(
+      avatarPath &&
+      (avatarPath.startsWith('/api/farmer/profile-photo/') ||
+        avatarPath.startsWith('http://') ||
+        avatarPath.startsWith('https://'))
+    );
+
+    if (hasCustomPhoto && sidebarImg && sidebarImg.style.display !== 'none' && sidebarImg.getAttribute('src')) {
+      topImg.style.objectPosition = sidebarImg.style.objectPosition || 'center';
+      topImg.style.display = 'block';
+      topIconWrap.style.display = 'none';
+      if (topImg.src !== sidebarImg.src) {
+        topImg.src = sidebarImg.src;
+      }
+      return;
+    }
+
+    // Default clean green user silhouette matching reference header
+    topImg.style.display = 'none';
+    topIconWrap.style.display = 'inline-flex';
+  };
+
+  const syncTopbarGreetingAndDate = () => {
+    const user = getHeaderUser();
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : true;
+    const greetingEl = document.getElementById('farmer-header-greeting');
+    const dateEl = document.getElementById('farmer-header-date');
+    const menuNameEl = document.getElementById('farmer-topbar-menu-name');
+    const menuFarmEl = document.getElementById('farmer-topbar-menu-farm');
+
+    const rawName = (user && user.name) ? String(user.name).trim() : '';
+    if (greetingEl) {
+      greetingEl.textContent = isMr ? 'नमस्कार, शेतकरी! 👋' : 'Hello, Farmer! 👋';
+      if (rawName) greetingEl.title = rawName;
+    }
+
+    if (dateEl) {
+      dateEl.textContent = new Date().toLocaleDateString(isMr ? 'mr-IN' : 'en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
+
+    if (menuNameEl) menuNameEl.textContent = rawName || (isMr ? 'शेतकरी' : 'Farmer');
+    if (menuFarmEl) menuFarmEl.textContent = (user && (user.farmName || user.email)) || '';
+
+    const farmTopEl = document.getElementById('farmer-farm-name-top');
+    if (farmTopEl && !selectedLocationId) {
+      farmTopEl.textContent = (user && user.farmName) ? user.farmName : (window.I18n ? I18n.t('myFarm') : 'My Farm');
+    }
+
+    syncTopbarAvatar();
+  };
+
+  const closeAllTopbarDropdowns = (exceptMenuId = '') => {
+    const pairs = [
+      ['farmer-nav-dropdown-menu', 'farmer-nav-pill-btn'],
+      ['farmer-farm-dropdown-menu', 'farmer-farm-selector-btn'],
+      ['farmer-lang-menu', 'farmer-lang-btn'],
+      ['farmer-profile-dropdown-menu', 'farmer-profile-menu-btn'],
+    ];
+    pairs.forEach(([menuId, triggerId]) => {
+      if (menuId === exceptMenuId) return;
+      const menu = document.getElementById(menuId);
+      const trigger = document.getElementById(triggerId);
+      if (menu) menu.style.display = 'none';
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    });
+  };
+
+  const toggleTopbarDropdown = (menuId, triggerId) => {
+    const menu = document.getElementById(menuId);
+    const trigger = document.getElementById(triggerId);
+    if (!menu || !trigger) return;
+    const willOpen = menu.style.display === 'none' || !menu.style.display;
+    closeAllTopbarDropdowns(willOpen ? menuId : '');
+    menu.style.display = willOpen ? 'block' : 'none';
+    trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  };
+
+  const renderTopbarFarmDropdownList = () => {
+    const listEl = document.getElementById('farmer-farm-dropdown-list');
+    if (!listEl) return;
+
+    const user = getHeaderUser();
+    const isMr = window.I18n ? I18n.getLanguage() === 'mr' : true;
+    const primaryName = (user && user.farmName) ? user.farmName : (isMr ? 'माझे शेत' : 'My Farm');
+    const items = [
+      {
+        id: '__primary__',
+        label: primaryName,
+        sub: isMr ? 'मुख्य शेत' : 'Primary Farm',
+        active: !selectedLocationId,
+      },
+    ];
+
+    (currentFarmLocations || []).forEach((loc) => {
+      const locName = loc.farmName || [loc.village, loc.taluka, loc.district].filter(Boolean).join(', ');
+      if (!locName) return;
+      items.push({
+        id: String(loc._id),
+        label: locName,
+        sub: [loc.taluka, loc.district].filter(Boolean).join(', ') || (loc.isDefault ? (isMr ? 'डीफॉल्ट स्थान' : 'Default Plot') : ''),
+        active: selectedLocationId && String(selectedLocationId) === String(loc._id),
+      });
+    });
+
+    listEl.innerHTML = items.map((item) => `
+      <button type="button" class="topbar-dropdown-item topbar-farm-option ${item.active ? 'is-active' : ''}" data-farm-id="${escapeHtml(item.id)}" role="menuitem">
+        <i class="fas fa-seedling" aria-hidden="true"></i>
+        <span style="display:flex;flex-direction:column;min-width:0;">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.label)}</span>
+          ${item.sub ? `<small style="font-size:0.68rem;font-weight:500;color:#64748b;">${escapeHtml(item.sub)}</small>` : ''}
+        </span>
+        <i class="fas fa-check topbar-check-icon" aria-hidden="true"></i>
+      </button>
+    `).join('');
+
+    listEl.querySelectorAll('.topbar-farm-option').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pickedId = btn.dataset.farmId;
+        const pickedItem = items.find((it) => it.id === pickedId);
+        const farmTopEl = document.getElementById('farmer-farm-name-top');
+
+        if (pickedId === '__primary__') {
+          selectedLocationId = null;
+          if (farmTopEl) farmTopEl.textContent = primaryName;
+        } else {
+          selectedLocationId = pickedId;
+          if (farmTopEl && pickedItem) farmTopEl.textContent = pickedItem.label;
+          const weatherSelect = document.getElementById('weather-farm-location-select');
+          if (weatherSelect) weatherSelect.value = pickedId;
+        }
+
+        renderTopbarFarmDropdownList();
+        closeAllTopbarDropdowns();
+
+        if (getActiveTab() === 'weather') {
+          await loadWeather(false);
+        } else {
+          await loadActiveTab();
+        }
+      });
+    });
+  };
+
+  const syncTopbarFarmDropdown = async () => {
+    renderTopbarFarmDropdownList();
+    try {
+      const res = await API.farmer.getFarmLocations();
+      if (res && Array.isArray(res.locations)) {
+        currentFarmLocations = res.locations;
+        renderTopbarFarmDropdownList();
+      }
+    } catch (_) {
+      // Primary farm still stays cleanly selectable
+    }
+  };
+
+  const bindTopbarControls = () => {
+    if (topbarControlsBound) return;
+    topbarControlsBound = true;
+
+    const navPillBtn = document.getElementById('farmer-nav-pill-btn');
+    if (navPillBtn) {
+      navPillBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const activeTab = getActiveTab();
+        document.querySelectorAll('#farmer-nav-dropdown-menu .topbar-tab-link').forEach((item) => {
+          item.classList.toggle('is-active', item.dataset.navTab === activeTab);
+        });
+        toggleTopbarDropdown('farmer-nav-dropdown-menu', 'farmer-nav-pill-btn');
+      });
+    }
+
+    document.querySelectorAll('#farmer-nav-dropdown-menu .topbar-tab-link').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextTab = btn.dataset.navTab;
+        closeAllTopbarDropdowns();
+        if (nextTab) switchTab(nextTab);
+      });
+    });
+
+    const farmBtn = document.getElementById('farmer-farm-selector-btn');
+    if (farmBtn) {
+      farmBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        renderTopbarFarmDropdownList();
+        toggleTopbarDropdown('farmer-farm-dropdown-menu', 'farmer-farm-selector-btn');
+      });
+    }
+
+    const manageFarmsBtn = document.getElementById('farmer-farm-manage-btn');
+    if (manageFarmsBtn) {
+      manageFarmsBtn.addEventListener('click', () => {
+        closeAllTopbarDropdowns();
+        openLocationModal();
+      });
+    }
+
+    const langBtn = document.getElementById('farmer-lang-btn');
+    if (langBtn) {
+      langBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleTopbarDropdown('farmer-lang-menu', 'farmer-lang-btn');
+      });
+    }
+
+    document.querySelectorAll('.topbar-lang-option').forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextLang = opt.dataset.lang;
+        if (nextLang && typeof I18n !== 'undefined' && typeof I18n.setLanguage === 'function') {
+          I18n.setLanguage(nextLang);
+        }
+        closeAllTopbarDropdowns();
+      });
+    });
+
+    const profileBtn = document.getElementById('farmer-profile-menu-btn');
+    if (profileBtn) {
+      profileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleTopbarDropdown('farmer-profile-dropdown-menu', 'farmer-profile-menu-btn');
+      });
+    }
+
+    const menuProfileBtn = document.getElementById('farmer-menu-profile-btn');
+    if (menuProfileBtn) {
+      menuProfileBtn.addEventListener('click', () => {
+        closeAllTopbarDropdowns();
+        openProfilePhotoModal();
+      });
+    }
+
+    const menuSettingsBtn = document.getElementById('farmer-menu-settings-btn');
+    if (menuSettingsBtn) {
+      menuSettingsBtn.addEventListener('click', () => {
+        closeAllTopbarDropdowns();
+        openWeatherPreferencesModal();
+      });
+    }
+
+    const offlinePill = document.getElementById('offline-status-pill');
+    if (offlinePill) {
+      offlinePill.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          App.openModal('modal-offline-sync-center');
+        }
+      });
+    }
+
+    const globalSearch = document.getElementById('farmer-global-search');
+    const clearSearchBtn = document.getElementById('farmer-global-search-clear');
+    if (globalSearch && clearSearchBtn) {
+      globalSearch.addEventListener('input', () => {
+        clearSearchBtn.style.display = globalSearch.value ? 'inline-flex' : 'none';
+      });
+      clearSearchBtn.addEventListener('click', () => {
+        globalSearch.value = '';
+        clearSearchBtn.style.display = 'none';
+        globalSearch.dispatchEvent(new Event('input', { bubbles: true }));
+        globalSearch.focus();
+      });
+    }
+
+    const mobileSearchToggle = document.getElementById('farmer-mobile-search-toggle');
+    const topbarEl = document.getElementById('farmer-topbar');
+    if (mobileSearchToggle && topbarEl) {
+      mobileSearchToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = topbarEl.classList.toggle('is-mobile-search-open');
+        mobileSearchToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen && globalSearch) {
+          setTimeout(() => globalSearch.focus(), 50);
+        }
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest || !e.target.closest('#farmer-topbar .topbar-dropdown')) {
+        closeAllTopbarDropdowns();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllTopbarDropdowns();
+      }
+    });
+
+    const sidebarImg = document.getElementById('farmer-sidebar-avatar-img');
+    if (sidebarImg && typeof MutationObserver !== 'undefined' && !sidebarAvatarObserver) {
+      sidebarAvatarObserver = new MutationObserver(() => syncTopbarAvatar());
+      sidebarAvatarObserver.observe(sidebarImg, { attributes: true, attributeFilter: ['src', 'style'] });
+    }
+
+    if (window.I18n && typeof I18n.getLanguage === 'function') {
+      const langLabel = document.getElementById('farmer-lang-label');
+      const cur = I18n.getLanguage();
+      if (langLabel) langLabel.textContent = cur === 'mr' ? 'मराठी' : 'English';
+      document.querySelectorAll('.topbar-lang-option').forEach((opt) => {
+        opt.classList.toggle('is-active', opt.dataset.lang === cur);
+      });
+    }
+  };
 
   return {
     init,

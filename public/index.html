@@ -583,26 +583,265 @@
   <!-- ========================================================================= -->
   <!-- 2. FARMER DASHBOARD VIEW                                                  -->
   <!-- ========================================================================= -->
-  <div id="view-farmer" class="app-container" style="display: none;">
-    <!-- Farmer Sidebar Navigation (Modern Organic Agriculture Theme) -->
-    <aside id="farmer-sidebar" class="sidebar">
-      <!-- Top Branding Section -->
-      <div class="sidebar-header-custom">
-        <div class="sidebar-brand-lockup">
-          <div class="sidebar-leaf-icon">
-            <svg class="leaf-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <div id="view-farmer" class="app-container app-container--farmer" style="display: none;">
+    <!-- Full-Width Exact Reference Topbar Header -->
+    <header id="farmer-topbar" class="topbar topbar--farmer">
+      <div class="topbar-left">
+        <button id="farmer-menu-toggle" class="menu-toggle-btn" type="button" aria-label="Toggle menu">
+          <i class="fas fa-bars" aria-hidden="true"></i>
+        </button>
+
+        <!-- 1. Farm Ledger Logo and Marathi Branding -->
+        <div class="topbar-brand-lockup" title="Farm Ledger">
+          <div class="topbar-leaf-logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M14 48C14 48 10 30 28 14C46 -2 58 10 58 10C58 10 58 28 42 44C26 60 14 48 14 48Z" fill="#16a34a"/>
               <path d="M14 48C24 40 38 32 58 10" stroke="#bbf7d0" stroke-width="3" stroke-linecap="round"/>
-              <path d="M6 56C6 56 4 42 16 30C28 18 36 26 36 26C36 26 36 38 26 48C16 58 6 56 6 56Z" fill="#22c55e" opacity="0.9"/>
+              <path d="M6 56C6 56 4 42 16 30C28 18 36 26 36 26C36 26 36 38 26 48C16 58 6 56 6 56Z" fill="#22c55e" opacity="0.92"/>
             </svg>
           </div>
-          <div class="sidebar-brand-text">
-            <h2 class="brand-title" data-i18n="appName">Farm Ledger</h2>
-            <span class="brand-subtitle">शेतीचा स्मार्ट साथी</span>
+          <div class="topbar-brand-copy">
+            <span class="topbar-brand-name" data-i18n="headerBrandName">फार्म लेजर</span>
+            <span class="topbar-brand-sub" data-i18n="headerBrandTagline">शेतीचा स्मार्ट साथी</span>
           </div>
         </div>
 
-        <!-- Scenic Farm / Tractor Banner -->
+        <span class="topbar-brand-divider" aria-hidden="true"></span>
+
+        <!-- 2. Green माझे शेत Button with Tractor Icon -->
+        <div class="topbar-dropdown topbar-nav-dropdown" id="farmer-nav-dropdown">
+          <button
+            type="button"
+            id="farmer-nav-pill-btn"
+            class="topbar-myfarm-pill"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >
+            <span class="topbar-myfarm-icon" aria-hidden="true">
+              <i class="fas fa-tractor"></i>
+            </span>
+            <span class="topbar-myfarm-text">
+              <span id="farmer-page-title" class="page-title" data-i18n="myFarm">माझे शेत</span>
+              <span id="farmer-page-subtitle" class="page-subtitle" data-i18n="farmOverviewBadgeSub">Farm Overview</span>
+            </span>
+            <i class="fas fa-chevron-down pill-chevron topbar-myfarm-chevron" aria-hidden="true"></i>
+          </button>
+          <div id="farmer-nav-dropdown-menu" class="topbar-dropdown-menu topbar-nav-menu" role="menu" aria-labelledby="farmer-nav-pill-btn" style="display: none;">
+            <div class="topbar-dropdown-header" data-i18n="mainNavigation">मुख्य नेव्हिगेशन</div>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link is-active" data-nav-tab="overview" role="menuitem">
+              <i class="fas fa-house" aria-hidden="true"></i>
+              <span data-i18n="myFarm">माझे शेत</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="crops" role="menuitem">
+              <i class="fas fa-seedling" aria-hidden="true"></i>
+              <span data-i18n="navCrops">पिकांची नोंद</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="workers" role="menuitem">
+              <i class="fas fa-users" aria-hidden="true"></i>
+              <span data-i18n="navWorkers">मजूर व मजुरी</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="attendance" role="menuitem">
+              <i class="fas fa-calendar-check" aria-hidden="true"></i>
+              <span data-i18n="navAttendance">हजेरी नोंदवही</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="expenses" role="menuitem">
+              <i class="fas fa-receipt" aria-hidden="true"></i>
+              <span data-i18n="navExpenses">पिकांचा खर्च</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="sales" role="menuitem">
+              <i class="fas fa-sack-dollar" aria-hidden="true"></i>
+              <span data-i18n="navSales">पीक विक्री</span>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-tab-link" data-nav-tab="weather" role="menuitem">
+              <i class="fas fa-cloud-sun" aria-hidden="true"></i>
+              <span data-i18n="navWeatherAdvisory">हवामान अंदाज</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Dynamic Farm Selector Dropdown -->
+        <div class="topbar-dropdown topbar-farm-dropdown" id="farmer-farm-dropdown">
+          <button
+            type="button"
+            id="farmer-farm-selector-btn"
+            class="farm-select-pill"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Current Active Farm"
+            data-i18n-title="currentActiveFarm"
+          >
+            <span class="farm-pill-icon-badge" aria-hidden="true">
+              <i class="fas fa-warehouse"></i>
+            </span>
+            <span id="farmer-farm-name-top" class="farm-pill-label"></span>
+            <i class="fas fa-chevron-down pill-chevron" aria-hidden="true"></i>
+          </button>
+          <div id="farmer-farm-dropdown-menu" class="topbar-dropdown-menu topbar-farm-menu" role="menu" aria-labelledby="farmer-farm-selector-btn" style="display: none;">
+            <div class="topbar-dropdown-header" data-i18n="switchActiveFarm">शेत / स्थान निवडा</div>
+            <div id="farmer-farm-dropdown-list" class="topbar-farm-list"></div>
+            <div class="topbar-dropdown-divider"></div>
+            <button type="button" id="farmer-farm-manage-btn" class="topbar-dropdown-item" role="menuitem">
+              <i class="fas fa-map-location-dot" aria-hidden="true"></i>
+              <span data-i18n="manageFarmLocations">शेत स्थाने व्यवस्थापित करा</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 & 5. Personalized Greeting + Compact Search Bar -->
+      <div class="topbar-center">
+        <div class="topbar-greeting-block">
+          <div id="farmer-header-greeting" class="topbar-greeting-text" data-i18n="headerGreetingMain">नमस्कार, शेतकरी! 👋</div>
+          <p id="farmer-header-context" class="topbar-context-sub" data-i18n="headerContextSub">तुमच्या Farm Ledger चा आजचा आढावा</p>
+        </div>
+
+        <div class="topbar-search-wrap" id="farmer-search-wrap">
+          <i class="fas fa-search search-icon" aria-hidden="true"></i>
+          <input
+            type="text"
+            id="farmer-global-search"
+            class="topbar-search-input"
+            placeholder="Search anything..."
+            autocomplete="off"
+            aria-label="Search anything"
+          >
+          <button type="button" id="farmer-global-search-clear" class="topbar-search-clear" aria-label="Clear search" style="display: none;">
+            <i class="fas fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 6–10. Online Pill, Refresh, Notifications, Language, User Profile -->
+      <div class="topbar-right">
+        <button
+          type="button"
+          id="farmer-mobile-search-toggle"
+          class="btn-topbar-icon topbar-mobile-search-btn"
+          aria-label="Toggle search"
+          aria-expanded="false"
+          title="Search"
+        >
+          <i class="fas fa-search" aria-hidden="true"></i>
+        </button>
+
+        <!-- 6. Online Status Pill -->
+        <div
+          id="offline-status-pill"
+          class="offline-status-pill online"
+          role="button"
+          tabindex="0"
+          title="Click to view Offline Sync Center"
+          data-i18n-title="offlineSyncCenterTitle"
+          onclick="App.openModal('modal-offline-sync-center');"
+        >
+          <span class="status-indicator-dot"></span>
+          <span id="network-status-text" class="status-text">Online</span>
+          <span id="offline-pending-badge" class="sync-count-badge badge-pending" style="display: none;">0 pending</span>
+        </div>
+
+        <!-- 7. Refresh Button -->
+        <button
+          type="button"
+          id="farmer-refresh-btn"
+          class="btn-topbar-icon"
+          title="Live Sync Data with MongoDB"
+          data-i18n-title="liveSyncMongoTitle"
+          aria-label="Refresh Dashboard"
+        >
+          <i class="fas fa-rotate" aria-hidden="true"></i>
+        </button>
+
+        <!-- 8. Notification Bell with Dynamic Unread Badge -->
+        <button
+          type="button"
+          id="farmer-bell-btn"
+          class="btn-topbar-icon btn-topbar-bell"
+          title="System Notifications"
+          data-i18n-title="systemNotifications"
+          aria-label="Notifications"
+          onclick="FarmerDashboard.openNotificationCenter()"
+        >
+          <i class="fas fa-bell" aria-hidden="true"></i>
+          <span id="farmer-bell-badge" class="topbar-bell-count" style="display: none;">0</span>
+          <span class="bell-dot" style="display: none;"></span>
+        </button>
+
+        <!-- 9. Language Selector (Marathi / English) -->
+        <div class="topbar-dropdown topbar-lang-dropdown" id="farmer-lang-dropdown">
+          <button
+            type="button"
+            id="farmer-lang-btn"
+            class="btn-lang-pill farmer-lang-trigger"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Switch Language / भाषा बदला"
+            data-i18n-title="switchLanguage"
+          >
+            <i class="fas fa-globe" aria-hidden="true"></i>
+            <span id="farmer-lang-label" class="lang-current-label">मराठी</span>
+            <i class="fas fa-chevron-down pill-chevron" aria-hidden="true"></i>
+          </button>
+          <div id="farmer-lang-menu" class="topbar-dropdown-menu topbar-lang-menu" role="menu" aria-labelledby="farmer-lang-btn" style="display: none;">
+            <button type="button" class="topbar-dropdown-item topbar-lang-option" data-lang="mr" role="menuitem">
+              <span class="lang-option-badge">मरा</span>
+              <span>मराठी</span>
+              <i class="fas fa-check topbar-check-icon" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="topbar-dropdown-item topbar-lang-option" data-lang="en" role="menuitem">
+              <span class="lang-option-badge">EN</span>
+              <span>English</span>
+              <i class="fas fa-check topbar-check-icon" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 10. User Profile Circular Icon & Dropdown -->
+        <div class="topbar-dropdown topbar-profile-dropdown" id="farmer-profile-dropdown">
+          <button
+            type="button"
+            id="farmer-profile-menu-btn"
+            class="topbar-profile-trigger"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-label="User Profile Menu"
+          >
+            <span class="topbar-avatar-circle">
+              <img id="farmer-topbar-avatar-img" src="images/farmer-man.png" alt="Farmer" class="topbar-avatar-img" style="display: none;" referrerpolicy="no-referrer">
+              <span id="farmer-topbar-avatar-letter" class="topbar-avatar-icon">
+                <i class="fas fa-user" aria-hidden="true"></i>
+              </span>
+            </span>
+          </button>
+
+          <div id="farmer-profile-dropdown-menu" class="topbar-dropdown-menu topbar-profile-menu" role="menu" aria-labelledby="farmer-profile-menu-btn" style="display: none;">
+            <div class="topbar-profile-summary">
+              <div class="topbar-profile-summary-name" id="farmer-topbar-menu-name"></div>
+              <div class="topbar-profile-summary-meta" id="farmer-topbar-menu-farm"></div>
+            </div>
+            <div class="topbar-dropdown-divider"></div>
+            <button type="button" id="farmer-menu-profile-btn" class="topbar-dropdown-item" role="menuitem">
+              <i class="fas fa-user" aria-hidden="true"></i>
+              <span>Profile</span>
+            </button>
+            <button type="button" id="farmer-menu-settings-btn" class="topbar-dropdown-item" role="menuitem">
+              <i class="fas fa-gear" aria-hidden="true"></i>
+              <span>Settings</span>
+            </button>
+            <div class="topbar-dropdown-divider"></div>
+            <button type="button" id="farmer-menu-logout-btn" class="topbar-dropdown-item topbar-dropdown-item--danger btn-logout" role="menuitem" title="Sign Out">
+              <i class="fas fa-arrow-right-from-bracket" aria-hidden="true"></i>
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="farmer-shell-body">
+    <!-- Farmer Sidebar Navigation (Compact Landscape Strip + Nav) -->
+    <aside id="farmer-sidebar" class="sidebar sidebar--farmer">
+      <div class="sidebar-header-custom sidebar-header-compact">
+        <!-- Small Farm Landscape Thumbnail matching Image 1 Secondary Strip -->
         <div class="sidebar-scenic-banner">
           <img src="images/tractor-banner.jpg" alt="Farm Ledger Banner" onerror="this.style.display='none';">
         </div>
@@ -728,65 +967,6 @@
 
     <!-- Farmer Main Content Shell -->
     <main class="main-content">
-      <!-- Modern Topbar Navigation (Matching Reference Screenshot) -->
-      <header class="topbar">
-        <div class="topbar-left">
-          <button id="farmer-menu-toggle" class="menu-toggle-btn" aria-label="Toggle menu">
-            <i class="fas fa-bars"></i>
-          </button>
-          
-          <div class="topbar-brand-group">
-            <div class="topbar-brand-title">
-              <span class="topbar-logo-icon"><i class="fas fa-leaf"></i></span>
-              <h2 data-i18n="myFarm">My Farm</h2>
-            </div>
-            <div class="farm-select-pill" title="current active farm" data-i18n-title="currentActiveFarm">
-              <span id="farmer-farm-name-top">Green Acres Farm</span>
-              <i class="fas fa-chevron-down pill-chevron"></i>
-            </div>
-          </div>
-
-          <div class="page-breadcrumb">
-            <h1 id="farmer-page-title" class="page-title" data-i18n="navOverview">Farm Financial Overview</h1>
-            <span id="farmer-page-subtitle" class="page-subtitle" data-i18n="cropsSub">Comprehensive KPIs, Revenue, Expenses & Real-time Analytics</span>
-          </div>
-        </div>
-
-        <div class="topbar-center">
-          <div class="topbar-search-wrap">
-            <i class="fas fa-search search-icon"></i>
-            <input type="text" id="farmer-global-search" class="topbar-search-input" placeholder="Search crops, workers, sales, records..." data-i18n-placeholder="searchGlobalPlaceholder">
-          </div>
-        </div>
-
-        <div class="topbar-right">
-          <!-- Offline / Online Mode & Sync Status Widget -->
-          <div id="offline-status-pill" class="offline-status-pill online" title="Click to view Offline Sync Center" data-i18n-title="offlineSyncCenterTitle" onclick="App.openModal('modal-offline-sync-center');">
-            <span class="status-indicator-dot"></span>
-            <span id="network-status-text" class="status-text" data-i18n="onlineStatus">Online</span>
-            <span id="offline-pending-badge" class="sync-count-badge badge-pending" style="display: none;">0 pending</span>
-          </div>
-
-          <button type="button" id="farmer-refresh-btn" class="btn-topbar-icon" title="Live Sync Data with MongoDB" data-i18n-title="liveSyncMongoTitle">
-            <i class="fas fa-rotate"></i>
-          </button>
-          
-          <button type="button" id="farmer-bell-btn" class="btn-topbar-icon btn-topbar-bell" title="System Notifications" data-i18n-title="systemNotifications" onclick="FarmerDashboard.openNotificationCenter()">
-            <i class="fas fa-bell"></i>
-            <span class="bell-dot"></span>
-          </button>
-
-
-          <button type="button" class="btn btn-sm btn-lang-toggle btn-lang-pill" title="Switch Language / भाषा बदला" data-i18n-title="switchLanguage">
-            <i class="fas fa-globe"></i> <span class="lang-current-label">मराठी</span>
-          </button>
-
-          <button class="btn btn-secondary btn-sm btn-logout" title="Sign Out">
-            <i class="fas fa-arrow-right-from-bracket"></i> <span data-i18n="signOut">Sign Out</span>
-          </button>
-        </div>
-      </header>
-
       <!-- Content Body Panes -->
       <div class="content-body">
 
@@ -2113,7 +2293,7 @@
           </div>
 
           <!-- Two-column diagnosis layout -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; margin-bottom: 28px;">
+          <div class="crop-doctor-two-col" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; margin-bottom: 28px;">
             <!-- Column 1: Image Upload & Crop Metadata Form -->
             <div class="data-card">
               <div class="data-card-header">
@@ -2560,6 +2740,7 @@
 
       </div>
     </main>
+    </div><!-- /.farmer-shell-body -->
   </div>
 
   <!-- ========================================================================= -->

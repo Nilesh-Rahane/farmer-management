@@ -680,6 +680,23 @@ const Auth = (() => {
       return;
     }
 
+    const cleanEmail = email.toLowerCase();
+    const emailInputEl = document.getElementById('reg-email');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      App.showToast('Please enter a valid email address.', 'warning');
+      if (emailInputEl) emailInputEl.focus();
+      return;
+    }
+
+    const emailDomain = cleanEmail.split('@')[1] || '';
+    const blockedDummyDomains = ['test.com', 'example.com', 'example.org', 'example.net', 'testfarm.com', 'testmail.com', 'localhost', 'invalid'];
+    const blockedDummySuffixes = ['.test', '.example', '.invalid', '.local', '.localhost'];
+    if (blockedDummyDomains.includes(emailDomain) || blockedDummySuffixes.some((s) => emailDomain.endsWith(s))) {
+      App.showToast('Please enter your real email address (test or placeholder domains cannot receive emails).', 'warning');
+      if (emailInputEl) emailInputEl.focus();
+      return;
+    }
+
     if (password.length < 6) {
       App.showToast('Password must be at least 6 characters long', 'warning');
       return;
