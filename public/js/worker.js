@@ -105,6 +105,7 @@ const WorkerDashboard = (() => {
     if (formCorrection) formCorrection.addEventListener('submit', handleCorrectionSubmit);
 
     window.addEventListener('languageChanged', async () => {
+      if (!API.isAuthenticated() || API.getUserRole() !== 'worker') return;
       await loadFarmerConnections();
       await loadWorkerInvitations();
       await loadActiveTab();

@@ -1373,8 +1373,9 @@ router.post('/forgot-password/reset-password', async (req, res) => {
       });
     }
 
-    // Assign new password; User schema pre('save') hook hashes it via bcryptjs
+    // Assign new password & revoke any active JWT sessions via tokenVersion increment
     user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     user.markModified('password');
     await user.save();
 

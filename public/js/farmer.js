@@ -415,6 +415,7 @@ const FarmerDashboard = (() => {
     }
 
     window.addEventListener('languageChanged', (e) => {
+      if (!API.isAuthenticated() || API.getUserRole() !== 'farmer') return;
       const activeTab = getActiveTab();
       const titles = typeof I18n !== 'undefined' && typeof I18n.getFarmerTabTitles === 'function' ? I18n.getFarmerTabTitles() : null;
       if (titles && titles[activeTab]) {
@@ -4848,6 +4849,7 @@ const FarmerDashboard = (() => {
       );
 
       if (hasValidOutput) {
+        if (!API.isAuthenticated() || API.getUserRole() !== 'farmer') return;
         currentActiveCropDiagnosis = diagnosisData;
         if (diagnosisData.isUnclearImage) {
           App.showToast(
@@ -5459,6 +5461,7 @@ const FarmerDashboard = (() => {
 
     // 3. Listen for language changes to re-render localized UI
     window.addEventListener('languageChanged', () => {
+      if (!API.isAuthenticated() || API.getUserRole() !== 'farmer') return;
       if (currentWeatherData) {
         renderWeatherDashboard(currentWeatherData);
       }

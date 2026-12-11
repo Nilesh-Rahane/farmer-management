@@ -13,6 +13,21 @@ const { requireWorker } = require('../middleware/roles');
 // Apply protection & Worker role check to all routes in this router
 router.use(protect, requireWorker);
 
+const isValidObjectId = (id) => Boolean(id && mongoose.Types.ObjectId.isValid(id));
+
+const sendWorkerRouteError = (res, error, fallbackMsg) => {
+  if (error && (error.name === 'ValidationError' || error.name === 'CastError')) {
+    return res.status(400).json({
+      success: false,
+      message: error.name === 'CastError' ? `Invalid identifier: ${error.value}` : error.message,
+    });
+  }
+  return res.status(500).json({
+    success: false,
+    message: (error && error.message) || fallbackMsg,
+  });
+};
+
 /**
  * Format approved connection for client consumption
  */
@@ -331,6 +346,13 @@ router.get('/invitations', async (req, res) => {
 // POST /api/worker/invitations/:id/accept - Worker accepts farmer invitation
 router.post('/invitations/:id/accept', async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid invitation ID: ${req.params.id}`,
+      });
+    }
+
     const workerId = req.user._id;
     const connection = await WorkerConnection.findOne({
       _id: req.params.id,
@@ -355,16 +377,20 @@ router.post('/invitations/:id/accept', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error accepting invitation',
-    });
+    return sendWorkerRouteError(res, error, 'Error accepting invitation');
   }
 });
 
 // POST /api/worker/invitations/:id/reject - Worker rejects farmer invitation
 router.post('/invitations/:id/reject', async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid invitation ID: ${req.params.id}`,
+      });
+    }
+
     const workerId = req.user._id;
     const connection = await WorkerConnection.findOne({
       _id: req.params.id,
@@ -388,10 +414,7 @@ router.post('/invitations/:id/reject', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error rejecting invitation',
-    });
+    return sendWorkerRouteError(res, error, 'Error rejecting invitation');
   }
 });
 
@@ -840,11 +863,26 @@ router.post('/corrections', async (req, res) => {
       });
     }
 
+    if (attendanceId && !isValidObjectId(attendanceId)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid attendance ID: ${attendanceId}`,
+      });
+    }
+
+    const parsedTargetDate = new Date(targetDate);
+    if (isNaN(parsedTargetDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid target date format',
+      });
+    }
+
     const correction = await CorrectionRequest.create({
       worker: req.user._id,
       farmer: targetFarmerId,
       requestType,
-      targetDate: new Date(targetDate),
+      targetDate: parsedTargetDate,
       attendanceId: attendanceId || null,
       currentStatus: currentStatus || '',
       requestedStatus: requestedStatus || '',
@@ -862,10 +900,7 @@ router.post('/corrections', async (req, res) => {
       correction,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error submitting correction request',
-    });
+    return sendWorkerRouteError(res, error, 'Error submitting correction request');
   }
 });
 

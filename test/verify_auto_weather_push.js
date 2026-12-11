@@ -212,22 +212,30 @@ async function runAutoWeatherPushVerification() {
     if (cronBadSecret.status !== 401) throw new Error(`Scheduled cron allowed invalid secret! Got ${cronBadSecret.status}`);
     console.log('✓ Invalid secret rejected with 401');
 
-    // Test with valid CRON_SECRET
+    // Query-string secret & spoofed x-vercel-cron header must also be rejected (HTTP 401)
     const validCronSecret = process.env.CRON_SECRET || 'farm_ledger_cron_secret_2026_secure';
-    const cronValid = await apiRequest(`/api/cron/weather-alerts?secret=${validCronSecret}`);
-    console.log('3.3 Request with valid secret query param:', cronValid.status, cronValid.data.summary);
-    if (cronValid.status !== 200 || !cronValid.data.success) {
-      throw new Error(`Scheduled cron failed with valid secret: ${JSON.stringify(cronValid.data)}`);
+    const cronQueryRejected = await apiRequest(`/api/cron/weather-alerts?secret=${validCronSecret}`);
+    console.log('3.3 Request with query-string secret (deprecated):', cronQueryRejected.status);
+    if (cronQueryRejected.status !== 401) {
+      throw new Error(`Scheduled cron allowed deprecated query-string secret! Got ${cronQueryRejected.status}`);
     }
-    console.log('✓ Scheduled cron authenticated & executed successfully');
+    const cronHeaderSpoof = await apiRequest('/api/cron/weather-alerts', {
+      headers: { 'x-vercel-cron': '1' },
+    });
+    if (cronHeaderSpoof.status !== 401) {
+      throw new Error(`Scheduled cron allowed unauthenticated x-vercel-cron header! Got ${cronHeaderSpoof.status}`);
+    }
+    console.log('✓ Query-string secret and spoofed x-vercel-cron header rejected with 401');
 
-    // Also test Vercel header authentication: Authorization: Bearer <CRON_SECRET>
+    // Test Vercel Bearer authentication: Authorization: Bearer <CRON_SECRET>
     const cronHeaderAuth = await apiRequest('/api/cron/weather-alerts', {
       headers: { Authorization: `Bearer ${validCronSecret}` },
     });
-    console.log('3.4 Request with Vercel Bearer token header:', cronHeaderAuth.status);
-    if (cronHeaderAuth.status !== 200) throw new Error('Vercel Bearer header auth failed');
-    console.log('✓ Vercel Bearer token header auth verified');
+    console.log('3.4 Request with Bearer token header:', cronHeaderAuth.status, cronHeaderAuth.data?.summary);
+    if (cronHeaderAuth.status !== 200 || !cronHeaderAuth.data?.success) {
+      throw new Error(`Bearer header auth failed: ${JSON.stringify(cronHeaderAuth.data)}`);
+    }
+    console.log('✓ Strict Bearer token header auth verified');
 
     // =========================================================================
     // SCENARIO 4: Qualifying Weather Forecast & Alert Generation

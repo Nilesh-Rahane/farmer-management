@@ -66,6 +66,19 @@ router.use(protect, requireFarmer);
 const hasWorkerRole = (u) =>
   Boolean(u && ((Array.isArray(u.roles) && u.roles.includes('worker')) || u.role === 'worker'));
 
+const sendRouteError = (res, error, fallbackMsg) => {
+  if (error && (error.name === 'ValidationError' || error.name === 'CastError')) {
+    return res.status(400).json({
+      success: false,
+      message: error.name === 'CastError' ? `Invalid identifier: ${error.value}` : error.message,
+    });
+  }
+  return res.status(500).json({
+    success: false,
+    message: (error && error.message) || fallbackMsg,
+  });
+};
+
 // ==========================================
 // SMART WEATHER & CROP ADVISORY SUB-ROUTER
 // ==========================================
@@ -999,6 +1012,7 @@ router.post('/workers/invite', async (req, res) => {
 // POST /api/farmer/workers/connections/:id/approve - Approve pending worker connection request
 router.post('/workers/connections/:id/approve', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid connection ID' });
     const farmerId = req.user._id;
     const connection = await WorkerConnection.findOne({
       _id: req.params.id,
@@ -1022,16 +1036,14 @@ router.post('/workers/connections/:id/approve', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error approving connection request',
-    });
+    return sendRouteError(res, error, 'Error approving connection request');
   }
 });
 
 // POST /api/farmer/workers/connections/:id/reject - Reject pending worker connection request
 router.post('/workers/connections/:id/reject', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid connection ID' });
     const farmerId = req.user._id;
     const connection = await WorkerConnection.findOne({
       _id: req.params.id,
@@ -1054,16 +1066,14 @@ router.post('/workers/connections/:id/reject', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error rejecting connection request',
-    });
+    return sendRouteError(res, error, 'Error rejecting connection request');
   }
 });
 
 // POST /api/farmer/workers/:id/revoke - Farmers can revoke worker access at any time
 router.post('/workers/:id/revoke', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid worker ID' });
     const farmerId = req.user._id;
     const workerId = req.params.id;
 
@@ -1094,16 +1104,14 @@ router.post('/workers/:id/revoke', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error revoking worker access',
-    });
+    return sendRouteError(res, error, 'Error revoking worker access');
   }
 });
 
 // POST /api/farmer/workers/:id/reconnect - Restore access for a revoked worker
 router.post('/workers/:id/reconnect', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid worker ID' });
     const farmerId = req.user._id;
     const workerId = req.params.id;
 
@@ -1126,10 +1134,7 @@ router.post('/workers/:id/reconnect', async (req, res) => {
       connection,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error reconnecting worker',
-    });
+    return sendRouteError(res, error, 'Error reconnecting worker');
   }
 });
 
@@ -1149,8 +1154,9 @@ router.get('/workers/:id/history', async (req, res) => {
 
     const isConnected = await isWorkerConnected(farmerId, workerId);
     const connection = await WorkerConnection.findOne({ farmer: farmerId, worker: workerId }).lean();
+    const hasHistoryAccess = isConnected || (connection && ['approved', 'revoked'].includes(connection.status));
 
-    if (!isConnected && !connection) {
+    if (!hasHistoryAccess) {
       return res.status(404).json({
         success: false,
         message: 'Worker is not connected to your farm',
@@ -1735,6 +1741,24 @@ router.post('/crops', async (req, res) => {
       });
     }
 
+    if (areaAcres !== undefined && areaAcres !== '' && (Number.isNaN(Number(areaAcres)) || Number(areaAcres) < 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Area in acres cannot be negative',
+      });
+    }
+
+    if (
+      estimatedYieldQuintals !== undefined &&
+      estimatedYieldQuintals !== '' &&
+      (Number.isNaN(Number(estimatedYieldQuintals)) || Number(estimatedYieldQuintals) < 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Estimated yield cannot be negative',
+      });
+    }
+
     const cropRecordDate = date ? new Date(date) : (sowingDate ? new Date(sowingDate) : new Date());
 
     const crop = await Crop.create({
@@ -1742,7 +1766,7 @@ router.post('/crops', async (req, res) => {
       cropName: cropName.trim(),
       variety: variety ? variety.trim() : '',
       season: season || 'kharif',
-      areaAcres: Number(areaAcres) >= 0 ? Number(areaAcres) : 1,
+      areaAcres: areaAcres !== undefined && areaAcres !== '' ? Number(areaAcres) : 1,
       date: cropRecordDate,
       sowingDate: cropRecordDate,
       expectedHarvestDate: expectedHarvestDate ? new Date(expectedHarvestDate) : null,
@@ -1759,10 +1783,7 @@ router.post('/crops', async (req, res) => {
       crop,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error creating crop record',
-    });
+    return sendRouteError(res, error, 'Error creating crop record');
   }
 });
 
@@ -1795,7 +1816,13 @@ router.put('/crops/:id', async (req, res) => {
     if (cropName) crop.cropName = cropName.trim();
     if (variety !== undefined) crop.variety = variety.trim();
     if (season) crop.season = season;
-    if (areaAcres !== undefined) crop.areaAcres = Number(areaAcres);
+    if (areaAcres !== undefined && areaAcres !== '') {
+      const parsedArea = Number(areaAcres);
+      if (Number.isNaN(parsedArea) || parsedArea < 0) {
+        return res.status(400).json({ success: false, message: 'Area in acres cannot be negative' });
+      }
+      crop.areaAcres = parsedArea;
+    }
     if (date) {
       crop.date = new Date(date);
       crop.sowingDate = new Date(date);
@@ -1822,10 +1849,7 @@ router.put('/crops/:id', async (req, res) => {
       crop,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error updating crop record',
-    });
+    return sendRouteError(res, error, 'Error updating crop record');
   }
 });
 
@@ -1846,10 +1870,7 @@ router.delete('/crops/:id', async (req, res) => {
       crop,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error deleting crop record',
-    });
+    return sendRouteError(res, error, 'Error deleting crop record');
   }
 });
 
@@ -2005,6 +2026,11 @@ router.post('/attendance', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid attendance date format' });
     }
 
+    const todayIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+    if (isoDay > todayIst) {
+      return res.status(400).json({ success: false, message: 'Cannot record attendance for a future date' });
+    }
+
     // 2. Conflict Detection: Check if attendance for this worker on this IST calendar day already exists
     const startOfDay = new Date(`${isoDay}T00:00:00.000+05:30`);
     const endOfDay = new Date(`${isoDay}T23:59:59.999+05:30`);
@@ -2131,10 +2157,7 @@ router.post('/attendance', async (req, res) => {
       status: req.body?.status,
       message: error.message,
     });
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error recording attendance',
-    });
+    return sendRouteError(res, error, 'Error recording attendance');
   }
 });
 
@@ -2155,7 +2178,20 @@ router.put('/attendance/:id', async (req, res) => {
 
     const { status, hoursWorked, wageRate, cropField, activity, notes, date } = req.body;
 
-    if (date) attendance.date = new Date(date);
+    if (date) {
+      const parsedDate = new Date(date);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return res.status(400).json({ success: false, message: 'Invalid attendance date format' });
+      }
+      const editIsoDay = /^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())
+        ? String(date).trim()
+        : new Date(parsedDate.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+      const todayIstEdit = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+      if (editIsoDay > todayIstEdit) {
+        return res.status(400).json({ success: false, message: 'Cannot record attendance for a future date' });
+      }
+      attendance.date = parsedDate;
+    }
     if (status) attendance.status = status;
     if (cropField !== undefined) attendance.cropField = cropField.trim();
     if (activity !== undefined) attendance.activity = activity.trim();
@@ -2195,10 +2231,7 @@ router.put('/attendance/:id', async (req, res) => {
       attendance: updated,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error updating attendance record',
-    });
+    return sendRouteError(res, error, 'Error updating attendance record');
   }
 });
 
@@ -2222,10 +2255,7 @@ router.delete('/attendance/:id', async (req, res) => {
       message: 'Attendance record deleted',
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error deleting attendance record',
-    });
+    return sendRouteError(res, error, 'Error deleting attendance record');
   }
 });
 
@@ -2575,10 +2605,7 @@ router.post('/expenses', async (req, res) => {
       expense,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error creating expense record',
-    });
+    return sendRouteError(res, error, 'Error creating expense record');
   }
 });
 
@@ -2615,10 +2642,7 @@ router.put('/expenses/:id', async (req, res) => {
       expense,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error updating expense record',
-    });
+    return sendRouteError(res, error, 'Error updating expense record');
   }
 });
 
@@ -2642,10 +2666,7 @@ router.delete('/expenses/:id', async (req, res) => {
       message: 'Expense record deleted',
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error deleting expense record',
-    });
+    return sendRouteError(res, error, 'Error deleting expense record');
   }
 });
 
@@ -3330,10 +3351,7 @@ router.post('/sales', async (req, res) => {
       sale,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error recording crop sale',
-    });
+    return sendRouteError(res, error, 'Error recording crop sale');
   }
 });
 
@@ -3426,10 +3444,7 @@ router.put('/sales/:id', async (req, res) => {
       sale,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error updating crop sale',
-    });
+    return sendRouteError(res, error, 'Error updating crop sale');
   }
 });
 
@@ -3453,10 +3468,7 @@ router.delete('/sales/:id', async (req, res) => {
       message: 'Sale record deleted',
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error deleting sale record',
-    });
+    return sendRouteError(res, error, 'Error deleting sale record');
   }
 });
 
@@ -4071,6 +4083,7 @@ router.get('/corrections', async (req, res) => {
 // PUT /api/farmer/corrections/:id - Approve or Reject correction request
 router.put('/corrections/:id', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid correction request ID' });
     const farmerId = req.user._id;
     const { status, farmerRemarks } = req.body;
 
@@ -4205,10 +4218,7 @@ router.put('/corrections/:id', async (req, res) => {
       correction: populated,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || 'Error reviewing correction request',
-    });
+    return sendRouteError(res, error, 'Error reviewing correction request');
   }
 });
 

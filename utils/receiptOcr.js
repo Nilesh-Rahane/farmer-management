@@ -1,7 +1,100 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const Tesseract = require('tesseract.js');
+
+const DEFAULT_TESSERACT_CACHE_DIR = path.join(os.tmpdir(), 'farm-ledger-tesseract');
+
+/**
+ * Resolve a filesystem path to its real canonical target by resolving the nearest existing
+ * ancestor via fs.realpathSync (resolving symlinks and Windows junctions before creating dirs).
+ */
+function resolveRealPathWithAncestors(targetPath) {
+  let current = path.resolve(targetPath);
+  const trailing = [];
+
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) {
+      throw new Error('No existing filesystem ancestor found');
+    }
+    trailing.unshift(path.basename(current));
+    current = parent;
+  }
+
+  const realBase = typeof fs.realpathSync.native === 'function'
+    ? fs.realpathSync.native(current)
+    : fs.realpathSync(current);
+
+  return trailing.length > 0 ? path.join(realBase, ...trailing) : realBase;
+}
+
+/**
+ * Returns true if candidatePath equals basePath or is contained anywhere inside basePath.
+ */
+function isPathInsideOrEqual(candidatePath, basePath) {
+  const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const rel = path.relative(norm(basePath), norm(candidatePath));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+/**
+ * Prepare a writable Tesseract cache directory (using os.tmpdir(), i.e. /tmp on Linux/Vercel)
+ * strictly verified to resolve outside the repository root and current working directory.
+ * Returns null if validation or directory creation fails (never falls back to '.' or repo root).
+ */
+function prepareTesseractCacheDir(langs) {
+  const configuredPath = (process.env.TESSERACT_CACHE_PATH || '').trim();
+  const rawDir = configuredPath || DEFAULT_TESSERACT_CACHE_DIR;
+
+  try {
+    if (rawDir === '.') {
+      console.warn('[Local OCR] Refusing relative "." as Tesseract cache path.');
+      return null;
+    }
+
+    const appRootReal = resolveRealPathWithAncestors(path.resolve(__dirname, '..'));
+    const cwdReal = resolveRealPathWithAncestors(process.cwd());
+    const candidateReal = resolveRealPathWithAncestors(rawDir);
+
+    if (isPathInsideOrEqual(candidateReal, appRootReal) || isPathInsideOrEqual(candidateReal, cwdReal)) {
+      console.warn('[Local OCR] Refusing Tesseract cache path inside repository or working directory.');
+      return null;
+    }
+
+    fs.mkdirSync(candidateReal, { recursive: true });
+    fs.accessSync(candidateReal, fs.constants.R_OK | fs.constants.W_OK);
+
+    // Re-verify post-creation canonical path to close any symlink race
+    const verifiedReal = typeof fs.realpathSync.native === 'function'
+      ? fs.realpathSync.native(candidateReal)
+      : fs.realpathSync(candidateReal);
+
+    if (isPathInsideOrEqual(verifiedReal, appRootReal) || isPathInsideOrEqual(verifiedReal, cwdReal)) {
+      console.warn('[Local OCR] Refusing post-creation Tesseract cache path inside repository.');
+      return null;
+    }
+
+    for (const lang of String(langs || '').split('+').filter(Boolean)) {
+      const targetFile = path.join(verifiedReal, `${lang}.traineddata`);
+      if (!fs.existsSync(targetFile)) {
+        const bundledFile = path.join(appRootReal, `${lang}.traineddata`);
+        if (fs.existsSync(bundledFile)) {
+          try {
+            fs.copyFileSync(bundledFile, targetFile);
+          } catch (copyErr) {
+            console.warn(`[Local OCR] Unable to copy bundled ${lang}.traineddata:`, copyErr?.message || copyErr);
+          }
+        }
+      }
+    }
+    return verifiedReal;
+  } catch (err) {
+    console.warn('[Local OCR] Safe Tesseract cache directory unavailable:', err?.message || err);
+    return null;
+  }
+}
 
 /**
  * Calculate SHA-256 hash of file buffer or file path
@@ -691,17 +784,28 @@ async function extractWithLocalOcr(filePathOrBuffer, mimeType, originalName) {
     }
   } else {
     // Image OCR with Tesseract (accepts either string path or Buffer)
-    // Try mar+eng first; gracefully fall back to eng if Marathi traineddata is not downloaded
+    // Supply errorHandler so tesseract.js worker rejections reject the Promise cleanly
+    // instead of throwing uncaught exceptions from the worker message listener.
+    const recognizeSafe = async (lang) => {
+      const cachePath = prepareTesseractCacheDir(lang);
+      if (!cachePath) {
+        throw new Error(`Safe Tesseract cache directory unavailable for ${lang}`);
+      }
+      const { data } = await Tesseract.recognize(filePathOrBuffer, lang, {
+        cachePath,
+        logger: () => {},
+        errorHandler: (err) => {
+          console.warn(`[Local OCR] Tesseract (${lang}) worker error:`, err?.message || err);
+        },
+      });
+      return data?.text || '';
+    };
+
+    // Try mar+eng first; gracefully fall back to eng if Marathi traineddata fails
     try {
-      const { data } = await Tesseract.recognize(filePathOrBuffer, 'mar+eng', {
-        logger: () => {},
-      });
-      text = data.text || '';
+      text = await recognizeSafe('mar+eng');
     } catch {
-      const { data } = await Tesseract.recognize(filePathOrBuffer, 'eng', {
-        logger: () => {},
-      });
-      text = data.text || '';
+      text = await recognizeSafe('eng');
     }
   }
 
@@ -846,6 +950,7 @@ async function extractWithLocalOcr(filePathOrBuffer, mimeType, originalName) {
 module.exports = {
   extractReceiptData,
   normalizeAndValidateSaleData,
+  prepareTesseractCacheDir,
   CROP_NAME_MAP,
   calculateFileHash,
   detectReceiptLanguage,

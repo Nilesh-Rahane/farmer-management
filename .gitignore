@@ -1,3 +1,6 @@
+# Dependencies
+node_modules/
+
 # Environment variables (Keep credentials private!)
 .env
 .env.local
@@ -12,6 +15,13 @@ npm-debug.log*
 
 # Uploads
 uploads/
+
+# QA & Automated Test Outputs
+test-results/
+playwright-report/
+
+# Local backup patches
+*.patch
 
 # OS files
 .DS_Store

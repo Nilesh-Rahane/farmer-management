@@ -3977,8 +3977,9 @@ textarea.form-control {
 }
 
 .farm-op-img-wrap {
-  height: 200px;
   width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
   position: relative;
   overflow: hidden;
   border-radius: 20px 20px 0 0;
@@ -3997,15 +3998,15 @@ textarea.form-control {
 }
 
 .farm-op-img--irrigation {
-  object-position: center 58%;
+  object-position: center 48%;
 }
 
 .farm-op-img--soil {
-  object-position: center 32%;
+  object-position: center 20%;
 }
 
 .farm-op-img--harvest {
-  object-position: center 22%;
+  object-position: center top;
 }
 
 .farm-op-card:hover .farm-op-img {
@@ -5633,7 +5634,8 @@ textarea.form-control {
   }
 
   .farm-op-img-wrap {
-    height: 190px;
+    height: auto;
+    aspect-ratio: 3 / 2;
   }
 
   .dash-quick-banner {
@@ -7533,6 +7535,8 @@ textarea.form-control {
 }
 
 #farmer-sidebar.sidebar--farmer {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 76px;
   align-self: flex-start;
@@ -7543,27 +7547,33 @@ textarea.form-control {
 }
 
 #view-farmer .sidebar-header-compact {
-  padding: 10px 14px 4px 14px;
+  padding: 10px 12px 6px 12px;
   flex-shrink: 0;
 }
 
 #view-farmer .sidebar-header-compact .sidebar-scenic-banner {
-  height: 50px;
-  border-radius: 10px;
+  width: 100%;
+  height: 96px;
+  border-radius: 12px;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.14);
 }
 
 #view-farmer .sidebar-header-compact .sidebar-scenic-banner img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
+  display: block;
 }
 
 #farmer-sidebar.sidebar--farmer .sidebar-nav {
+  display: flex;
+  flex-direction: column;
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 10px 6px 10px;
+  padding: 4px 10px 8px 10px;
   gap: 2px;
   scrollbar-width: thin;
   scrollbar-color: rgba(22, 163, 74, 0.28) transparent;
@@ -7576,16 +7586,20 @@ textarea.form-control {
 }
 
 #farmer-sidebar.sidebar--farmer .nav-link {
-  padding: 6.5px 11px;
-  font-size: 0.85rem;
-  gap: 10px;
+  padding: 6.5px 10px;
+  font-size: 0.83rem;
+  gap: 9px;
   border-radius: 10px;
+  align-items: center;
 }
 
 #farmer-sidebar.sidebar--farmer .nav-link .nav-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.25;
+  flex: 1;
+  min-width: 0;
 }
 
 #farmer-sidebar.sidebar--farmer .nav-link i {
@@ -7594,10 +7608,30 @@ textarea.form-control {
   flex-shrink: 0;
 }
 
+#farmer-sidebar.sidebar--farmer .nav-link .badge-amber-pill {
+  flex-shrink: 0;
+}
+
 #farmer-sidebar.sidebar--farmer .sidebar-profile-card-wrapper {
-  padding: 18px 12px 12px 12px;
+  margin-top: 0;
+  padding: 12px 12px 4px 12px;
   gap: 10px;
   flex-shrink: 0;
+}
+
+#farmer-sidebar.sidebar--farmer .sidebar-bottom-landscape {
+  width: 100%;
+  height: 76px;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  border-bottom-right-radius: 15px;
+  background-color: #ffffff;
+  background-image: url('../images/sidebar-bottom-landscape.svg');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
 }
 
 #farmer-sidebar.sidebar--farmer .sidebar-farmer-card {
@@ -7617,6 +7651,12 @@ textarea.form-control {
   font-size: 0.86rem;
 }
 
+@media (max-height: 760px) and (min-width: 993px) {
+  #farmer-sidebar.sidebar--farmer .sidebar-bottom-landscape {
+    height: 46px;
+  }
+}
+
 @media (max-width: 992px) {
   #farmer-sidebar.sidebar--farmer {
     position: fixed;
@@ -7628,6 +7668,21 @@ textarea.form-control {
     max-height: 100vh;
     max-height: 100dvh;
     border-bottom: none;
+    border-bottom-right-radius: 0;
+  }
+
+  #farmer-sidebar.sidebar--farmer .sidebar-nav {
+    flex: 0 1 auto;
+    overflow-y: auto;
+  }
+
+  #farmer-sidebar.sidebar--farmer .sidebar-profile-card-wrapper {
+    margin-top: 0;
+    padding: 12px 12px 4px 12px;
+  }
+
+  #farmer-sidebar.sidebar--farmer .sidebar-bottom-landscape {
+    height: 64px;
     border-bottom-right-radius: 0;
   }
 }
